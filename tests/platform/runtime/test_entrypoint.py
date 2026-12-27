@@ -3,9 +3,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-import teamEvolver.app as application
-import teamEvolver.runtime.entrypoint as entrypoint
-from teamEvolver.config import TeamEvolverConfig
+import teamevolver.app as application
+import teamevolver.runtime.entrypoint as entrypoint
+from teamevolver.config import TeamEvolverConfig
 
 
 @pytest.mark.parametrize("role", ["worker", "api", "all"])

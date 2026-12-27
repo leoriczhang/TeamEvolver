@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 export type StudioLang = "zh" | "en";
 
-const STORAGE_KEY = "teamEvolver.promptStudioLang";
+const STORAGE_KEY = "teamevolver.promptStudioLang";
 const LANG_EVENT = "console-prompt-studio-lang-changed";
 
 export function getStudioLang(): StudioLang {

@@ -47,7 +47,7 @@ from team_skills.library.repository import (
     validate_bundle,
     validate_skill_name,
 )
-from teamEvolver.database.transaction import TransactionManager
+from teamevolver.database.transaction import TransactionManager
 
 STATUSES = ("open", "validating", "published", "rejected", "archived")
 TERMINAL = frozenset({"published", "rejected", "archived"})
@@ -732,7 +732,7 @@ class CandidateRepository:
         audit = {"verdict": verdict, **{
             key: replay[key] for key in ("validation_method", "ab_verdict") if key in replay
         }}
-        from teamEvolver.storage.artifacts import ArtifactStore
+        from teamevolver.storage.artifacts import ArtifactStore
         evaluation = await ArtifactStore(self._tx, tenant_id).pack_result(conn, evaluation)
         await conn.execute(
             f"UPDATE {self._schema}.skill_candidates SET status = $2, verdict = $3, "

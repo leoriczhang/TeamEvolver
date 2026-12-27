@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from teamEvolver.prompts.mining.workflow import (
+from teamevolver.prompts.mining.workflow import (
     RESERVED_NAME_RULE,
     SELECTION_COVERAGE_RULE,
 )

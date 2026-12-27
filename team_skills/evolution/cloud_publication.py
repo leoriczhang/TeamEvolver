@@ -73,7 +73,7 @@ async def _carry_cleanup_forward(conn, tx, task, request, result, binding):
     """Keep the pending proposal and its evidence on a boilerplate-only release."""
     from team_skills.config import load_skills_config
     from team_skills.evolution.rebase import same_identity
-    from teamEvolver.config_runtime import ConfigRepository
+    from teamevolver.config_runtime import ConfigRepository
 
     repo = CandidateRepository(tx)
     item = await repo.live_for_skill(conn, request["name"])

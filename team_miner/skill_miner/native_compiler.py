@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-from teamEvolver.prompts.mining.native import (
+from teamevolver.prompts.mining.native import (
     EVIDENCE_POLICY_SCOPE,
     EVIDENCE_REVIEW,
     EVIDENCE_SCOPE,

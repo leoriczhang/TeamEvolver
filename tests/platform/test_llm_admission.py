@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from teamEvolver import llm
+from teamevolver import llm
 
 
 @pytest.mark.asyncio
@@ -110,8 +110,8 @@ async def test_provider_throttle_parks_only_requests_for_the_same_model(monkeypa
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["rpm", "tpm"])
 async def test_configured_budget_wakes_without_polling_and_does_not_block_another_model(monkeypatch, mode):
-    from teamEvolver import model_quota
-    from teamEvolver.model_quota import ModelEndpoint
+    from teamevolver import model_quota
+    from teamevolver.model_quota import ModelEndpoint
 
     monkeypatch.setattr(model_quota, "WINDOW_SECONDS", 0.2)
     tenant = "rolling-budget-" + mode
@@ -142,7 +142,7 @@ async def test_configured_budget_wakes_without_polling_and_does_not_block_anothe
 async def test_timing_distinguishes_admission_timeout_from_started_model_work(caplog):
     dispatcher = llm._dispatcher_for("timed-model")
     dispatcher.configure(1, None, None)
-    caplog.set_level("DEBUG", logger="teamEvolver.llm")
+    caplog.set_level("DEBUG", logger="teamevolver.llm")
     try:
         await dispatcher.acquire()
         with pytest.raises(llm.ModelAdmissionTimeout):

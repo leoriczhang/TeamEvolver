@@ -5,9 +5,9 @@ from __future__ import annotations
 import base64
 from urllib.parse import unquote
 
-from teamEvolver.openviking import OpenVikingClient
-from teamEvolver.openviking.compile import CompileClient
-from teamEvolver.prompts.memory.templates import DEFAULT_MAINTENANCE_SKILL_BODY, DEFAULT_OKF_SKILL_BODY
+from teamevolver.openviking import OpenVikingClient
+from teamevolver.openviking.compile import CompileClient
+from teamevolver.prompts.memory.templates import DEFAULT_MAINTENANCE_SKILL_BODY, DEFAULT_OKF_SKILL_BODY
 
 
 def target_uri(value):
@@ -38,7 +38,7 @@ async def request(client, method, path, *, body=None, params=None, key="", share
     result = await client.request(method, path, json_body=body, params=params, idempotency_key=key,
                                   shared_admin=shared_admin)
     if not result.ok:
-        from teamEvolver.openviking import OpenVikingError
+        from teamevolver.openviking import OpenVikingError
         raise OpenVikingError(f"OpenViking HTTP {result.status_code}", status_code=result.status_code)
     return result.data
 
@@ -55,7 +55,7 @@ async def publish_skill(client, uri, body):
 
 async def snapshot_tree(client, source, target, key):
     """Copy an existing tree; an absent tree represents an empty baseline."""
-    from teamEvolver.openviking import OpenVikingError
+    from teamevolver.openviking import OpenVikingError
     try:
         await copy_tree(client, source, target, key)
     except OpenVikingError as exc:
@@ -78,7 +78,7 @@ async def ensure_skill(client, compiler, stage, uri, key):
                       key=key, shared_admin=True)
         current = await get_skill(compiler, name)
     if not current.ok:
-        from teamEvolver.openviking import OpenVikingError
+        from teamevolver.openviking import OpenVikingError
         raise OpenVikingError("Memory Skill unavailable", status_code=current.status_code)
     return current
 

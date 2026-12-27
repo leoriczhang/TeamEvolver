@@ -6,7 +6,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from teamEvolver.prompts.mining.common import (
+from teamevolver.prompts.mining.common import (
     EXACT_UNIT_GUIDANCE,
 )
 

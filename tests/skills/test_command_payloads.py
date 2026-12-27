@@ -5,7 +5,7 @@ import pytest
 
 from team_skills.commands import load_command
 from team_skills.evolution.repository import EvolutionRepository, digest
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.storage.postgres import PostgresObjectStore
 from tests.support.postgres import _run
 
 pytestmark = pytest.mark.postgres

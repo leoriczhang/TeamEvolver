@@ -6,8 +6,8 @@ import pytest
 
 from team_miner.skill_miner.handlers import register_handlers
 from team_miner.skill_miner.repository import make_repository
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.miner.skill_miner.support.platform import SOURCE, PlatformRemote
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run

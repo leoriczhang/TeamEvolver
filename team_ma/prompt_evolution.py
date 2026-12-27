@@ -6,14 +6,14 @@ import json
 from openai import APIStatusError
 
 from session_ingestion.schemas import session_payload_hash
-from teamEvolver.managed_agents import MAError
-from teamEvolver.observability.langfuse import private_trace_content
-from teamEvolver.prompts.ma.evolution import (
+from teamevolver.managed_agents import MAError
+from teamevolver.observability.langfuse import private_trace_content
+from teamevolver.prompts.ma.evolution import (
     SYSTEM_PROMPT_EVOLUTION,
     SYSTEM_PROMPT_NORMALIZATION,
     SYSTEM_PROMPT_NORMALIZATION_REVIEW,
 )
-from teamEvolver.runtime import HandlerResult, TaskAttemptStopped
+from teamevolver.runtime import HandlerResult, TaskAttemptStopped
 
 from .commands import enqueue
 from .prompt_context import agent_prompt, client_for

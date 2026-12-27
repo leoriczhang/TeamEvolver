@@ -9,7 +9,7 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
-from teamEvolver.prompts.mining.identity import (
+from teamevolver.prompts.mining.identity import (
     IDENTITY_CONSOLIDATION_RULE,
     LEGACY_PARTITION_RULE,
     PARTITION_RULE,

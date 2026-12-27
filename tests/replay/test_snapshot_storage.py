@@ -9,8 +9,8 @@ from team_replay.datasets.repository import DatasetRepository
 from team_replay.datasets.schema import make_document
 from team_replay.repository import ReplayRepository
 from team_skills.evolution.repository import EvolutionRepository, digest
-from teamEvolver.storage.json_snapshots import SNAPSHOT_REFERENCE, JsonSnapshots
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.storage.json_snapshots import SNAPSHOT_REFERENCE, JsonSnapshots
+from teamevolver.storage.postgres import PostgresObjectStore
 from tests.support.postgres import _run
 from tests.support.replay import document
 

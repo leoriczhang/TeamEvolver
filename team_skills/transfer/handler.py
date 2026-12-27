@@ -4,7 +4,7 @@ import threading
 
 from team_skills.evolution.repository import digest
 from team_skills.library.repository import SkillLibraryError
-from teamEvolver.runtime import HandlerResult
+from teamevolver.runtime import HandlerResult
 
 from .commands import TransferCommands
 from .packages import TransferError

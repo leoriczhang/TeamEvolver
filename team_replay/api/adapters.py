@@ -6,7 +6,7 @@ import hashlib
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..adapters.loader import validate_content
 from ..adapters.repository import ReplayAdapterRepository

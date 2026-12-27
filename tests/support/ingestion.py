@@ -20,7 +20,7 @@ from session_ingestion.schemas import (
     IngestionTaskPayload,
     session_payload_hash,
 )
-from teamEvolver.runtime import WorkerStats, WorkerTaskRepository, build_services, process_once
+from teamevolver.runtime import WorkerStats, WorkerTaskRepository, build_services, process_once
 
 _OP_RE = re.compile(r"--\s*te:op=([a-z_]+)")
 

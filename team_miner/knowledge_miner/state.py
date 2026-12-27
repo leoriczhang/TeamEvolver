@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.storage.postgres import PostgresObjectStore
 
 
 def digest(value):

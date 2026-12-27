@@ -1,7 +1,7 @@
 """Short Memory acceptance and fenced run mutations."""
 from __future__ import annotations
 
-from teamEvolver.context.repository import stable_hash
+from teamevolver.context.repository import stable_hash
 
 from .repository import MemoryRepository
 

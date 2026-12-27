@@ -2,7 +2,7 @@ import pytest
 
 from team_ma.discovery import replay_capability
 from team_skills.evolution.session_processing import evidence_gap
-from teamEvolver.managed_agents.events import child_threads, stable_end, turns
+from teamevolver.managed_agents.events import child_threads, stable_end, turns
 
 
 def test_mounts_are_not_skill_usage_and_children_stay_with_parent():

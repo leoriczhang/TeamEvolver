@@ -2,7 +2,7 @@
 
 from contextlib import asynccontextmanager
 
-from teamEvolver.managed_agents import MAClient
+from teamevolver.managed_agents import MAClient
 
 from .repository import MARepository
 from .schemas import digest

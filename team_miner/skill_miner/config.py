@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from teamEvolver.config_runtime import ConfigRepository
+from teamevolver.config_runtime import ConfigRepository
 
 from .repository import MiningRevisionConflict, decode, encode
 

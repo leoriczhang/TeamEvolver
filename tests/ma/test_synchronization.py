@@ -66,7 +66,7 @@ def test_public_release_exposes_stable_alias_and_actual_environment_name():
 
 
 def test_release_environment_create_reuse_and_transport_recovery():
-    from teamEvolver.managed_agents import MAError
+    from teamevolver.managed_agents import MAError
     base = {"name": "codingvideo-dev-runtime", "config": {"type": "cloud", "setup_script": "old"}}
     current = {"id": "env-old", **base}
     runtime = {"type": "cloud", "setup_script": "new"}
@@ -208,7 +208,7 @@ def test_conflict_refetches_and_merges_new_system():
     class Client:
         async def request(self, method, path, **kwargs):
             if method == "POST":
-                from teamEvolver.managed_agents import MAError
+                from teamevolver.managed_agents import MAError
                 attempts.append(kwargs["json"])
                 if len(attempts) == 1:
                     cloud.update(version=3, system="concurrent edit")
@@ -241,7 +241,7 @@ def test_unknown_create_cleanup_requires_unique_match_and_never_sweeps_prefix():
 def test_transport_failure_after_http_rejection_keeps_unknown_intent():
     # This contract is checked through PG elsewhere; MA protocol errors must be
     # typed so a lost response is distinguishable from a definite rejection.
-    from teamEvolver.managed_agents import MAClient, MAError
+    from teamevolver.managed_agents import MAClient, MAError
     async def run():
         def timeout(request):
             raise httpx.ReadTimeout("lost", request=request)

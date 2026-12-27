@@ -5,13 +5,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from teamEvolver.observability.task_logs import (
+from teamevolver.observability.task_logs import (
     TaskLogBuffer,
     record_task_log,
     record_task_log_from_thread,
     task_log_scope,
 )
-from teamEvolver.runtime import HandlerResult, build_lifecycle, build_services, process_once
+from teamevolver.runtime import HandlerResult, build_lifecycle, build_services, process_once
 from tests.support.runtime import _DB, _Clock, _FakeTx
 
 

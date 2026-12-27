@@ -4,7 +4,7 @@ import hashlib
 
 from team_skills.library.hub import SkillHub
 from team_skills.library.mutations import SkillMutationService
-from teamEvolver.storage import InMemoryObjectStore
+from teamevolver.storage import InMemoryObjectStore
 
 
 class TransactionalMemoryStore(InMemoryObjectStore):

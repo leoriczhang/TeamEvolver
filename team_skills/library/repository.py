@@ -28,7 +28,7 @@ from team_skills.library.publication_policy import (
     experience_only,
     experience_review_errors,
 )
-from teamEvolver.database.transaction import TransactionManager
+from teamevolver.database.transaction import TransactionManager
 
 _ENTRYPOINT = "SKILL.md"
 MUTATION_ACTIONS = ("publish", "update", "rollback", "delete")

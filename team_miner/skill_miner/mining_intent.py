@@ -6,7 +6,7 @@ import copy
 import hashlib
 import json
 
-from teamEvolver.prompts.mining.common import (
+from teamevolver.prompts.mining.common import (
     MINING_INTENT_GUIDANCE as GUIDANCE,  # noqa: F401 - legacy import path
 )
 

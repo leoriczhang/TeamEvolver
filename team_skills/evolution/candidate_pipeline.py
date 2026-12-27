@@ -34,8 +34,8 @@ from team_skills.library.publication_policy import (
 )
 from team_skills.library.repository import SkillLibraryError, SkillLibraryRepository
 from team_skills.library.store import snapshot
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime import HandlerResult
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime import HandlerResult
 
 
 async def validation_evidence(conn, tx, item):
@@ -319,7 +319,7 @@ async def run_validation(task, services) -> HandlerResult:
     if command["result"] is not None:
         return HandlerResult.succeed(task.payload_ref)
     p = command["payload"]
-    from teamEvolver.prompt_runtime import prompt_context
+    from teamevolver.prompt_runtime import prompt_context
     with prompt_context(p.get("config", {})):
         return await _run_selected_validation(task, services, p)
 
@@ -580,7 +580,7 @@ async def _run_selected_validation(task, services, p):
         verdict = "inconclusive"
     live_check = services.extras.get("ma_check_live_replay_skills")
     if live_check and verdict == "accept" and job["ma_records"]:
-        from teamEvolver.managed_agents import MAError
+        from teamevolver.managed_agents import MAError
 
         records = [record for cid, record in job["ma_records"].items() if cid not in job["ma_errors"]]
         targets = {record["connection_id"]: {"versions": record.get("live_skill_versions"),

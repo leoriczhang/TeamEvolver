@@ -72,8 +72,8 @@ curl -i "http://localhost:52010/sync/skills?user_id=alice" \
 ## CLI
 
 ```bash
-teamEvolver skills --tenant demo list
-teamEvolver skills --tenant demo pull --user-id alice
+teamevolver skills --tenant demo list
+teamevolver skills --tenant demo pull --user-id alice
 ```
 
 `list` 使用 `TEAMEVOLVER_ROOT_API_KEY` 调用 `GET /api/skills`。`pull` 使用 `TEAMEVOLVER_TENANT_TOKEN` 调用 `/sync/skills`，并把 bundle 写入本机可重建缓存（`skills_runtime_cache_dir`）。

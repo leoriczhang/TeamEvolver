@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from teamEvolver.prompts.mining.common import MINING_INTENT_GUIDANCE
-from teamEvolver.prompts.mining.workflow import (
+from teamevolver.prompts.mining.common import MINING_INTENT_GUIDANCE
+from teamevolver.prompts.mining.workflow import (
     METADATA_RULES_TEMPLATE,
     PARTITION_RULES_TEMPLATE,
 )

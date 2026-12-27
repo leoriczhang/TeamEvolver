@@ -14,7 +14,7 @@ from pathlib import Path
 
 from starlette.exceptions import HTTPException
 
-from teamEvolver.prompts.mining.native import (
+from teamevolver.prompts.mining.native import (
     COMPLETION_REVISION_PREFIX,
     COMPLETION_SOURCE_RULE,
     COMPLETION_TASK_TEMPLATE,

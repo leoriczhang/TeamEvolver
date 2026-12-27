@@ -2,8 +2,8 @@
 
 from datetime import datetime, timezone
 
-from teamEvolver.managed_agents import MAError
-from teamEvolver.managed_agents.events import tag_values
+from teamevolver.managed_agents import MAError
+from teamevolver.managed_agents.events import tag_values
 
 from .commands import enqueue
 from .repository import MARepository

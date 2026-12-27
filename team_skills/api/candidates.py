@@ -45,9 +45,9 @@ from team_skills.library.publication_policy import (
 from team_skills.library.repository import SkillLibraryError, SkillLibraryRepository, SkillNotFound
 from team_skills.library.store import evolution_skill_unmounted, skill_unmounted, snapshot
 from team_skills.prompt_studio import blacklist
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.config_runtime import TenantConfigMissing
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.config_runtime import TenantConfigMissing
+from teamevolver.tenants.registry import current_tenant_id
 
 REJECTION_CATEGORIES = frozenset({
     "", "insufficient_evidence", "unsuitable_approach", "team_policy", "deferred", "other",

@@ -14,7 +14,7 @@ import tempfile
 from itertools import chain, zip_longest
 from pathlib import Path
 
-from teamEvolver.prompts.mining.review import (
+from teamevolver.prompts.mining.review import (
     LEGACY_REVIEW_SCOPE,
     QUOTE_ALIAS_INSTRUCTIONS,
     REVIEW_INSTRUCTIONS,

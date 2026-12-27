@@ -2,7 +2,7 @@
 
 ## Startup settings
 
-The API and Worker read environment variables at startup. `TEAMEVOLVER_CONFIG_FILE` can point to a read-only YAML file. Environment variables take precedence. Restart the affected service after a change and use `teamEvolver config show` to inspect redacted settings.
+The API and Worker read environment variables at startup. `TEAMEVOLVER_CONFIG_FILE` can point to a read-only YAML file. Environment variables take precedence. Restart the affected service after a change and use `teamevolver config show` to inspect redacted settings.
 
 | Setting | Purpose |
 | --- | --- |

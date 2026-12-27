@@ -5,8 +5,8 @@ import time
 import pytest
 
 from team_skills.library.bundle import bundle_tree_sha256
-from teamEvolver.client import bundles, reporting, trae_harness
-from teamEvolver.client.local import atomic_json, profile_key, set_runtime_capture_scope
+from teamevolver.client import bundles, reporting, trae_harness
+from teamevolver.client.local import atomic_json, profile_key, set_runtime_capture_scope
 
 
 def bundle(files, *, version=1, name="workflow"):

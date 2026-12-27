@@ -10,8 +10,8 @@ import pytest
 
 from team_replay.datasets.repository import DatasetRepository
 from team_replay.repository import ReplayRepository
-from teamEvolver.storage.json_snapshots import JsonSnapshots
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.storage.json_snapshots import JsonSnapshots
+from teamevolver.storage.postgres import PostgresObjectStore
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 from tests.support.replay import document
@@ -52,7 +52,7 @@ def test_dataset_page_and_history_do_not_load_session_snapshots(pg_env, tmp_path
         _login(client, bootstrap=True)
         path = "/api/datasets/ds-test"
 
-        from teamEvolver.managed_agents import MAError
+        from teamevolver.managed_agents import MAError
 
         async def unavailable(*args, **kwargs):
             raise MAError(503, "Offline")

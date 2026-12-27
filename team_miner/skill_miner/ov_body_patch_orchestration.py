@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from teamEvolver.prompts.mining.artifacts import (
+from teamevolver.prompts.mining.artifacts import (
     ADDITIVE_BODY_PATCH_RULE as RULE,  # noqa: F401 - legacy import path
 )
 

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import asyncio
 
-from teamEvolver.context.repository import stable_hash
-from teamEvolver.openviking import CompileState
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.context.repository import stable_hash
+from teamevolver.openviking import CompileState
+from teamevolver.storage.postgres import PostgresObjectStore
 
 from .repository import MemoryRepository
 from .runs import guard
@@ -25,7 +25,7 @@ async def compile_stage(task, services, client, compiler, key, payload, renew):
         dedupe = stable_hash([task.tenant_id, task.task_id, key])
         submitted = None
         if stage and stage["status"] == "running":
-            from teamEvolver.openviking import OpenVikingError
+            from teamevolver.openviking import OpenVikingError
             try:
                 submitted = await compiler.submission(dedupe)
             except OpenVikingError as exc:

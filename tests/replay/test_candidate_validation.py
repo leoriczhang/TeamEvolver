@@ -140,7 +140,7 @@ async def test_execution_deadline_preserves_unlimited_and_long_explicit_limits(c
 
 @pytest.mark.asyncio
 async def test_stopped_validation_does_not_run_the_cases_queued_behind_it():
-    from teamEvolver.runtime.repository import TaskCancelled
+    from teamevolver.runtime.repository import TaskCancelled
 
     calls = []
 

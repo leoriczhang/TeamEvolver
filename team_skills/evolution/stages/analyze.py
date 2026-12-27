@@ -58,25 +58,25 @@ from team_skills.evolution.stages.summarize import (
     build_session_trajectory,
 )
 from team_skills.prompt_studio.entity_references import with_entity_references
-from teamEvolver.evidence import bounded_evidence
-from teamEvolver.llm import AsyncLLMClient
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.evidence import bounded_evidence
+from teamevolver.llm import AsyncLLMClient
+from teamevolver.prompts.sessions.analysis import (
     ANALYSIS_EVIDENCE_RULES as _ANALYSIS_EVIDENCE_RULES,
 )
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.prompts.sessions.analysis import (
     ANALYZE_SYSTEM as _ANALYZE_SYSTEM,
 )
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.prompts.sessions.analysis import (
     CHILD_THREAD_FOCUS,
     SOP_ANALYSIS_FOCUS,
 )
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.prompts.sessions.analysis import (
     EXPERIENCE_OUTPUT_ADDENDUM as _EXPERIENCE_OUTPUT_ADDENDUM,
 )
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.prompts.sessions.analysis import (
     FOCUS_NO_SKILLS as _FOCUS_NO_SKILLS,
 )
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.prompts.sessions.analysis import (
     FOCUS_WITH_SKILLS as _FOCUS_WITH_SKILLS,
 )
 

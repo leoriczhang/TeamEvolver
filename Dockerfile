@@ -39,9 +39,9 @@ FROM python:3.11-slim-trixie AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    HOME=/var/lib/teamEvolver \
-    VIRTUAL_ENV=/opt/teamEvolver-venv \
-    PATH=/opt/teamEvolver-venv/bin:$PATH \
+    HOME=/var/lib/teamevolver \
+    VIRTUAL_ENV=/opt/teamevolver-venv \
+    PATH=/opt/teamevolver-venv/bin:$PATH \
     OPENVIKING_CLI_BIN=/usr/local/bin/ov
 
 COPY --from=openviking-cli /usr/local/bin/ov /usr/local/bin/ov
@@ -53,13 +53,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && python -m venv "$VIRTUAL_ENV" \
     && PYTHON_BIN="$VIRTUAL_ENV/bin/python" sh /tmp/release/install.sh \
-    && install -m 0755 /tmp/release/container_start.sh /usr/local/bin/teamEvolver-start \
+    && install -m 0755 /tmp/release/container_start.sh /usr/local/bin/teamevolver-start \
     && rm -rf /tmp/release \
     && "$OPENVIKING_CLI_BIN" --version >/dev/null \
     && git --version >/dev/null \
-    && mkdir -p "$HOME/.teamEvolver"
+    && mkdir -p "$HOME/.teamevolver"
 
-WORKDIR /var/lib/teamEvolver
+WORKDIR /var/lib/teamevolver
 EXPOSE 52010 52011
 
-ENTRYPOINT ["/usr/local/bin/teamEvolver-start"]
+ENTRYPOINT ["/usr/local/bin/teamevolver-start"]

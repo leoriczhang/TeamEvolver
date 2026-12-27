@@ -4,13 +4,13 @@ import ast
 import re
 from types import SimpleNamespace
 
-from teamEvolver.app import create_app
-from teamEvolver.config import TeamEvolverConfig
+from teamevolver.app import create_app
+from teamevolver.config import TeamEvolverConfig
 from tests.support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
 PACKAGES = (
-    "teamEvolver",
+    "teamevolver",
     "session_ingestion",
     "team_skills",
     "team_replay",
@@ -19,17 +19,17 @@ PACKAGES = (
     "team_ma",
 )
 RETIRED = (
-    "teamEvolver/config_store",
-    "teamEvolver/launcher.py",
-    "teamEvolver/proxy",
-    "teamEvolver/session_store.py",
-    "teamEvolver/true_replay.py",
-    "teamEvolver/replay_adapter.py",
-    "teamEvolver/local_state.py",
-    "teamEvolver/integrations/context_workspace.py",
-    "teamEvolver/integrations/delivery_spool.py",
-    "teamEvolver/integrations/agent_principal.py",
-    "teamEvolver/storage/pg_pool.py",
+    "teamevolver/config_store",
+    "teamevolver/launcher.py",
+    "teamevolver/proxy",
+    "teamevolver/session_store.py",
+    "teamevolver/true_replay.py",
+    "teamevolver/replay_adapter.py",
+    "teamevolver/local_state.py",
+    "teamevolver/integrations/context_workspace.py",
+    "teamevolver/integrations/delivery_spool.py",
+    "teamevolver/integrations/agent_principal.py",
+    "teamevolver/storage/pg_pool.py",
     "session_ingestion/push/routes.py",
     "session_ingestion/pull/routes.py",
     "team_skills/evolution/runtime/orchestrator.py",
@@ -86,7 +86,7 @@ def test_fastapi_only_in_http_boundaries_and_no_lazy_package_exports():
                 else ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [])
             )
             if any(name.startswith("fastapi") for name in names) and not (
-                "/api/" in relative or relative in {"teamEvolver/app.py", "teamEvolver/runtime/http_runtime.py"}
+                "/api/" in relative or relative in {"teamevolver/app.py", "teamevolver/runtime/http_runtime.py"}
             ):
                 errors.append(relative)
             if path.name == "__init__.py" and isinstance(node, ast.FunctionDef) and node.name == "__getattr__":
@@ -213,7 +213,7 @@ def test_old_workbench_wire_names_removed_from_frontend():
 def test_bootstrap_rejects_retired_sections_and_worker_config_keys(tmp_path):
     import pytest
 
-    from teamEvolver.bootstrap import load_bootstrap
+    from teamevolver.bootstrap import load_bootstrap
 
     path = tmp_path / "config.yaml"
     for value in (
@@ -227,7 +227,7 @@ def test_bootstrap_rejects_retired_sections_and_worker_config_keys(tmp_path):
 
 
 def test_shipped_bootstrap_templates_use_current_fields():
-    from teamEvolver.bootstrap import load_bootstrap
+    from teamevolver.bootstrap import load_bootstrap
 
     for path in (ROOT / "config").glob("*.yaml"):
         load_bootstrap(path=path, environ={})

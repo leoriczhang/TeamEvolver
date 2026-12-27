@@ -7,8 +7,8 @@ from starlette.exceptions import HTTPException
 
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.reports.snapshot import BEIJING, command_id
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.tenants.registry import current_tenant_id
 
 
 def create_router(services):

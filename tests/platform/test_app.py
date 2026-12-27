@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 import pytest
 from fastapi.testclient import TestClient
 
-from teamEvolver.app import create_app
-from teamEvolver.runtime import build_services
+from teamevolver.app import create_app
+from teamevolver.runtime import build_services
 from tests.support.paths import REPO_ROOT
 
 _OP_RE = re.compile(r"--\s*te:op=([a-z_]+)")
@@ -231,7 +231,7 @@ def test_app_py_declares_no_business_endpoint():
     own ."""
     import ast
 
-    src = REPO_ROOT / "teamEvolver" / "app.py"
+    src = REPO_ROOT / "teamevolver" / "app.py"
     tree = ast.parse(src.read_text(encoding="utf-8"))
     http_methods = {"get", "post", "put", "delete", "patch", "head", "options"}
     offenders = []

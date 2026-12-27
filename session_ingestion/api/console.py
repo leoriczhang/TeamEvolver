@@ -9,9 +9,9 @@ import re
 from fastapi import APIRouter, Query, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.security.agent_principal import normalize_user_id
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.security.agent_principal import normalize_user_id
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..conversation_page import combine, conversation_page
 from ..identifiers import tenant_user_session_id

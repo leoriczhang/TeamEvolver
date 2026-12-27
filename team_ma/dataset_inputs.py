@@ -4,8 +4,8 @@ import hashlib
 import json
 
 from team_replay.datasets.office_inputs import archived_document_materials
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.managed_agents import MAClient
+from teamevolver.storage.postgres import PostgresObjectStore
 
 from .collection import materials
 from .repository import MARepository

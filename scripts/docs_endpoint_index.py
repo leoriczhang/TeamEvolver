@@ -5,12 +5,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 MODULES = (
-    "teamEvolver/observability",
-    "teamEvolver/operations",
-    "teamEvolver/admin",
-    "teamEvolver/tenants",
-    "teamEvolver/platform_docs",
-    "teamEvolver/context",
+    "teamevolver/observability",
+    "teamevolver/operations",
+    "teamevolver/admin",
+    "teamevolver/tenants",
+    "teamevolver/platform_docs",
+    "teamevolver/context",
     "session_ingestion",
     "team_skills",
     "team_replay",
@@ -26,8 +26,8 @@ def composed_routes():
     import inspect
     from pathlib import Path
 
-    from teamEvolver.app import create_app
-    from teamEvolver.config import TeamEvolverConfig
+    from teamevolver.app import create_app
+    from teamevolver.config import TeamEvolverConfig
 
     extras = {
         "config": TeamEvolverConfig(),

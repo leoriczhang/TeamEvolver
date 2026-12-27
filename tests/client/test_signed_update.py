@@ -11,8 +11,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 
-from teamEvolver.client import capture
-from teamEvolver.client.local import atomic_json, authorize_project, profile_key
+from teamevolver.client import capture
+from teamevolver.client.local import atomic_json, authorize_project, profile_key
 from tests.support.client import write_jsonl
 from tests.support.paths import REPO_ROOT
 
@@ -61,9 +61,9 @@ def make_client(tmp_path, version):
         with ZipFile(output) as original, ZipFile(stage, "w", compression=ZIP_DEFLATED) as target:
             for name in original.namelist():
                 content = original.read(name)
-                if name == "teamEvolver/client/skill/SKILL.md":
+                if name == "teamevolver/client/skill/SKILL.md":
                     content += f"\nRelease {version} documentation.\n".encode()
-                if name == "teamEvolver/client/skill/references/setup.md":
+                if name == "teamevolver/client/skill/references/setup.md":
                     content += f"\nRelease {version} reference.\n".encode()
                 target.writestr(name, content)
         stage.replace(output)

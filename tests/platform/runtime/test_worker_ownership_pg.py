@@ -4,9 +4,9 @@ import asyncio
 
 import pytest
 
-from teamEvolver.database import SchemaRunner, discover_migrations
-from teamEvolver.observability.task_logs import TaskLogBuffer, TaskLogRepository
-from teamEvolver.runtime import HandlerResult, WorkerStats, WorkerTaskRepository, build_services, process_once
+from teamevolver.database import SchemaRunner, discover_migrations
+from teamevolver.observability.task_logs import TaskLogBuffer, TaskLogRepository
+from teamevolver.runtime import HandlerResult, WorkerStats, WorkerTaskRepository, build_services, process_once
 
 
 @pytest.mark.postgres

@@ -1,6 +1,6 @@
 """Knowledge-point teaching compiler with model-owned incremental work selection."""
 
-from teamEvolver.prompts.mining.knowledge_compiler_v2 import (
+from teamevolver.prompts.mining.knowledge_compiler_v2 import (
     POINT_AUTHORING_TEXT,
     POINT_PLANNING_TEXT,
     SKILL_BODY_TEMPLATE,

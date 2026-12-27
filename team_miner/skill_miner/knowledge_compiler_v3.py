@@ -1,6 +1,6 @@
 """Knowledge-point compiler with bounded source fragments and incremental writing."""
 
-from teamEvolver.prompts.mining.knowledge_compiler_v3 import (
+from teamevolver.prompts.mining.knowledge_compiler_v3 import (
     POINT_AUTHORING_TEXT,
     POINT_PLANNING_TEXT,
     SKILL_BODY_TEMPLATE,

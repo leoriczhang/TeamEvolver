@@ -28,8 +28,8 @@ from team_skills.library.repository import (
     SkillNotFound,
 )
 from team_skills.library.store import evolution_skill_unmounted, snapshot
-from teamEvolver.managed_agents import MAError
-from teamEvolver.runtime import HandlerResult
+from teamevolver.managed_agents import MAError
+from teamevolver.runtime import HandlerResult
 
 logger = logging.getLogger(__name__)
 _RETRY = {"baseline_changed", "baseline_unavailable", "publication_in_progress", "candidate_changed",
@@ -41,7 +41,7 @@ async def run_experience(task, services):
     if command["result"] is not None:
         return HandlerResult.succeed(task.task_id)
     payload = command["payload"]
-    from teamEvolver.prompt_runtime import prompt_context
+    from teamevolver.prompt_runtime import prompt_context
     with prompt_context(payload.get("config", {})):
         return await _run_selected(task, services, command, payload)
 

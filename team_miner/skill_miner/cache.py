@@ -15,7 +15,7 @@ from .storage import PgMiningFileStore, file_path
 
 def cache_root(services, tenant_id) -> Path:
     root = services.extras.get("skill_mining_cache_root")
-    base = Path(root) if root else Path(tempfile.gettempdir()) / "teamEvolver-skill-mining"
+    base = Path(root) if root else Path(tempfile.gettempdir()) / "teamevolver-skill-mining"
     schema = hashlib.sha256(services.tx.pool.schema.encode()).hexdigest()[:16]
     tenant = hashlib.sha256(str(tenant_id).encode()).hexdigest()[:24]
     return base.resolve() / schema / tenant / uuid.uuid4().hex

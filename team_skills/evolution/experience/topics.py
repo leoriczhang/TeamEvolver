@@ -20,8 +20,8 @@ from team_skills.library.publication_policy import (
     safe_experience_markdown,
 )
 from team_skills.prompt_studio.catalog import effective_prompt
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.experience.maintenance import (
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.experience.maintenance import (
     COMPOSE_TOPIC,
     MERGE_EXPERIENCE_TOPICS,
     RESCAN_EXPERIENCE_TOPICS,

@@ -5,9 +5,9 @@ import os
 
 import pytest
 
-from teamEvolver.context.repository import ContextRepository
-from teamEvolver.runtime.services import build_services
-from teamEvolver.security.agent_principal import AgentPrincipal
+from teamevolver.context.repository import ContextRepository
+from teamevolver.runtime.services import build_services
+from teamevolver.security.agent_principal import AgentPrincipal
 from tests.support.postgres import _run
 
 
@@ -71,7 +71,7 @@ def test_context_snapshots_incremental_reads_usage_and_revocation(pg_env):
 
 @pytest.mark.postgres
 def test_context_usage_snapshot_is_fixed_expiring_and_user_bound(pg_env):
-    from teamEvolver.context.usage import verify_usage
+    from teamevolver.context.usage import verify_usage
 
     repo = ContextRepository(pg_env.tx)
     p = AgentPrincipal("default", "account", "alice")

@@ -11,8 +11,8 @@ from team_skills.library.repository import SkillLibraryError
 from team_skills.transfer.commands import TransferCommands
 from team_skills.transfer.packages import TransferError
 from team_skills.transfer.service import SkillTransferService
-from teamEvolver.config_runtime import TenantConfigMissing
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.config_runtime import TenantConfigMissing
+from teamevolver.tenants.registry import current_tenant_id
 
 
 def create_router(services=None, **kwargs):

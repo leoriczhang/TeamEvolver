@@ -9,7 +9,7 @@ from team_skills.library.publication_policy import (
     experience_path,
     safe_experience_markdown,
 )
-from teamEvolver.prompts.experience.distillation import INDEX_GUIDANCE, LEGACY_INDEX_POINTER
+from teamevolver.prompts.experience.distillation import INDEX_GUIDANCE, LEGACY_INDEX_POINTER
 
 HEADING = SCENE_INDEX_HEADING
 _SECTION = re.compile(rf"(?m)^{re.escape(HEADING)}[ \t]*\n(.*?)(?=^#{{1,2}}[ \t]|\Z)", re.S)

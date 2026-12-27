@@ -1,18 +1,18 @@
 """Stateful OpenViking transport for Miner API → Worker acceptance tests."""
 
-from teamEvolver.openviking import OpenVikingResult
+from teamevolver.openviking import OpenVikingResult
 
 
 def worker(pg_env, ov):
     from team_miner.knowledge_miner.handlers import register_handlers
-    from teamEvolver.runtime.services import build_services
+    from teamevolver.runtime.services import build_services
 
     return build_services(role="worker", tx=pg_env.tx, handlers=register_handlers(),
                           extras={"miner_client_factory": lambda *_: ov})
 
 
 def run_job(pg_env, ov):
-    from teamEvolver.runtime.worker import process_once
+    from teamevolver.runtime.worker import process_once
 
     return pg_env.tx.pool.run(process_once(worker(pg_env, ov), owner_id="workspace-test"))
 

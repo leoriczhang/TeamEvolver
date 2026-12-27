@@ -21,10 +21,10 @@ docker run --rm --network none --platform "$PLATFORM" -v "$WORK:/app/deploy:ro" 
   test -z "${PYTHONPATH:-}"
   /opt/te/bin/python - <<PY
 import importlib, json, pathlib
-import teamEvolver
-root = pathlib.Path(teamEvolver.__file__).parent
+import teamevolver
+root = pathlib.Path(teamevolver.__file__).parent
 assert "site-packages" in str(root), root
-for name in ("teamEvolver.app", "session_ingestion", "team_skills", "team_replay",
+for name in ("teamevolver.app", "session_ingestion", "team_skills", "team_replay",
              "team_memory", "team_miner", "asyncpg"):
     importlib.import_module(name)
 schema = sorted(p.name for p in (root / "database/schema").glob("*.sql"))
@@ -33,5 +33,5 @@ assert schema == manifest["schema_versions"], (schema, manifest["schema_versions
 assert (root / "web/dist/index.html").is_file()
 print("installed:", root, "schema:", len(schema), "versions")
 PY
-  /opt/te/bin/teamEvolver start --help >/dev/null
+  /opt/te/bin/teamevolver start --help >/dev/null
   echo "[offline] ok"'

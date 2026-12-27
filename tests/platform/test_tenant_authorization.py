@@ -2,7 +2,7 @@
 
 import asyncio
 
-from teamEvolver.tenants.registry import TenantRegistry, hash_agent_token
+from teamevolver.tenants.registry import TenantRegistry, hash_agent_token
 
 
 class MutableRegistry(TenantRegistry):

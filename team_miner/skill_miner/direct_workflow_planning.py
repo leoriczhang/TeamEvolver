@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from teamEvolver.prompts.mining.workflow import (
+from teamevolver.prompts.mining.workflow import (
     DISPOSITION_CONTEXT_RULE,
 )
 

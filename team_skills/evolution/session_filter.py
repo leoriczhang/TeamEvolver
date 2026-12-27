@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from teamEvolver.llm import AsyncLLMClient
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.llm import AsyncLLMClient
+from teamevolver.tenants.registry import current_tenant_id
 
 logger = logging.getLogger(__name__)
 

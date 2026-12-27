@@ -14,7 +14,7 @@ from team_skills.library.bundle import decode_bundle_payload, diff_skill_bundles
 from team_skills.library.publication_policy import experience_path
 from team_skills.library.repository import SkillLibraryRepository
 from team_skills.library.store import snapshot
-from teamEvolver.runtime.repository import WorkerTaskRepository
+from teamevolver.runtime.repository import WorkerTaskRepository
 
 
 def skill_payload(name: str, bundle: dict, *, include_bundle: bool = True) -> dict | None:

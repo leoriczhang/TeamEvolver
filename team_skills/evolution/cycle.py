@@ -47,12 +47,12 @@ from team_skills.library.bundle import (
 )
 from team_skills.library.publication_policy import changed_paths, experience_directory, experience_only, experience_path
 from team_skills.library.repository import SkillLibraryRepository
-from teamEvolver.observability.langfuse import private_trace_content
-from teamEvolver.observability.task_logs import record_task_log
-from teamEvolver.prompts.replay.templates import RECURRENCE_REPLAY_GUIDANCE
-from teamEvolver.runtime import HandlerResult
-from teamEvolver.runtime.capacity import TenantCapacity, read_capacity
-from teamEvolver.runtime.leases import LeaseGuard
+from teamevolver.observability.langfuse import private_trace_content
+from teamevolver.observability.task_logs import record_task_log
+from teamevolver.prompts.replay.templates import RECURRENCE_REPLAY_GUIDANCE
+from teamevolver.runtime import HandlerResult
+from teamevolver.runtime.capacity import TenantCapacity, read_capacity
+from teamevolver.runtime.leases import LeaseGuard
 
 RESOURCE_HEARTBEAT_SECONDS = 15
 MAX_EVOLUTION_RETRIES = 2

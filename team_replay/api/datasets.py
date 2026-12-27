@@ -12,9 +12,9 @@ from fastapi.responses import Response
 from starlette.exceptions import HTTPException
 
 from team_skills.library.queries import pinned_treatment
-from teamEvolver.storage.json_snapshots import JsonSnapshots
-from teamEvolver.storage.postgres import PostgresObjectStore
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.storage.json_snapshots import JsonSnapshots
+from teamevolver.storage.postgres import PostgresObjectStore
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..commands import enqueue
 from ..config import run_options

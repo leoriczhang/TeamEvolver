@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from teamEvolver.client import __main__ as cli
-from teamEvolver.client import capture, configure
-from teamEvolver.client.local import (
+from teamevolver.client import __main__ as cli
+from teamevolver.client import capture, configure
+from teamevolver.client.local import (
     ClientError,
     capture_global_policy,
     capture_policy,
@@ -219,7 +219,7 @@ def test_self_register_agent_user_success_and_errors():
         "POST", "/internal/agents/users/register",
         body={"user_id": "zpk", "password": "self-serve-pass", "runtimes": ["codex", "trae"],
               "project": "repo", "username": "local-user", "machine": "host-a"})
-    from teamEvolver.client.http import ApiError
+    from teamevolver.client.http import ApiError
 
     api.request.side_effect = ApiError(404, None)
     assert configure.register_agent_user(api, "zpk")["skipped"] is True

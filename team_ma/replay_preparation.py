@@ -5,8 +5,8 @@ import json
 
 from session_ingestion.queries import SessionQueries
 from team_replay.datasets.materials import collect_session_materials
-from teamEvolver.managed_agents import MAClient, MAError
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.managed_agents import MAClient, MAError
+from teamevolver.storage.postgres import PostgresObjectStore
 
 from .collection import materials, runtime_snapshot
 from .queries import freeze

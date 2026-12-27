@@ -10,8 +10,8 @@ import pytest
 from team_replay.datasets.repository import DatasetConflict, DatasetRepository
 from team_replay.handlers import register_handlers
 from team_replay.repository import ReplayRepository
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 from tests.support.replay import Host, bundle, document, judge
@@ -124,7 +124,7 @@ def test_api_restart_worker_and_edit_do_not_change_replay_inputs(pg_env, tmp_pat
         assert frozen["spec"]["metadata"]["skill_versions"] == {"demo": 1, "helper": 1}
         retry = client.post("/api/replay-lab/runs", headers={**H, "Idempotency-Key": "once"}, json=request)
         assert retry.status_code == 202 and retry.json()["run_id"] == rid
-        from teamEvolver.storage.json_snapshots import JsonSnapshots
+        from teamevolver.storage.json_snapshots import JsonSnapshots
 
         async def no_hydration(*args, **kwargs):
             raise AssertionError("history must not hydrate full Session snapshots")
@@ -146,7 +146,7 @@ def test_api_restart_worker_and_edit_do_not_change_replay_inputs(pg_env, tmp_pat
 
 @pytest.mark.postgres
 def test_history_does_not_expand_large_legacy_inline_payloads(pg_env, monkeypatch):
-    from teamEvolver.storage.json_snapshots import JsonSnapshots
+    from teamevolver.storage.json_snapshots import JsonSnapshots
 
     repo = ReplayRepository(pg_env.tx)
 
@@ -241,7 +241,7 @@ def test_empty_draft_and_worker_dataset_run(pg_env, tmp_path, monkeypatch):
 @pytest.mark.postgres
 def test_request_rolls_back_if_task_acceptance_fails(pg_env, tmp_path, monkeypatch):
     save(pg_env)
-    from teamEvolver.runtime.repository import WorkerTaskRepository
+    from teamevolver.runtime.repository import WorkerTaskRepository
 
     async def fail(*args, **kwargs):
         raise RuntimeError("enqueue failure")
@@ -327,7 +327,7 @@ def test_memory_runs_are_separate_and_inputs_survive_edits(pg_env, tmp_path, mon
 
 @pytest.mark.postgres
 def test_worker_resume_keeps_completed_cases_and_cancel_prevents_new_work(pg_env, tmp_path, monkeypatch):
-    from teamEvolver.runtime.repository import WorkerTaskRepository
+    from teamevolver.runtime.repository import WorkerTaskRepository
 
     save(pg_env)
     with _pod(pg_env, tmp_path, monkeypatch, pod="a") as client:
@@ -401,13 +401,13 @@ def test_waiting_replay_uses_new_live_capacity_without_changing_frozen_options(p
     host = Host()
     services = build_services(role="worker", tx=pg_env.tx, handlers=register_handlers(),
                               extras={"replay_host_factory": lambda *_: host, "replay_judge": judge})
-    from teamEvolver.runtime import HandlerResult
+    from teamevolver.runtime import HandlerResult
 
     async def adapter_check(task, services):
         return HandlerResult.succeed()
 
     async def run():
-        from teamEvolver.config_runtime import ConfigRepository
+        from teamevolver.config_runtime import ConfigRepository
 
         async with pg_env.tx.tenant_tx("default") as conn:
             configs = ConfigRepository(pg_env.tx)
@@ -570,7 +570,7 @@ def test_session_selection_and_async_synthesis_use_persisted_inputs(pg_env, tmp_
 
     from session_ingestion.schemas import session_payload_hash
     from team_replay.datasets.schedule import dataset_synthesis_tick
-    from teamEvolver.config_runtime import ConfigRepository
+    from teamevolver.config_runtime import ConfigRepository
 
     session = {
         "session_id": "s1",
@@ -708,9 +708,9 @@ def test_session_selection_and_async_synthesis_use_persisted_inputs(pg_env, tmp_
 def test_root_adapter_source_test_is_async_and_never_runs_on_api(pg_env):
     from fastapi.testclient import TestClient
 
-    from teamEvolver.app import create_app
-    from teamEvolver.config_runtime import ConfigRepository
-    from teamEvolver.tenants.registry import TenantContext
+    from teamevolver.app import create_app
+    from teamevolver.config_runtime import ConfigRepository
+    from teamevolver.tenants.registry import TenantContext
 
     async def authorizer(request, services):
         request.state.tenant = TenantContext("default", "default")
@@ -740,9 +740,9 @@ def test_cancelled_candidate_replay_does_not_open_another_case_or_publish(pg_env
     import threading
 
     from team_skills.handlers import register_handlers as skill_handlers
-    from teamEvolver.config_runtime import ConfigRepository
-    from teamEvolver.observability.task_logs import TaskLogBuffer, TaskLogRepository
-    from teamEvolver.runtime import WorkerTaskRepository
+    from teamevolver.config_runtime import ConfigRepository
+    from teamevolver.observability.task_logs import TaskLogBuffer, TaskLogRepository
+    from teamevolver.runtime import WorkerTaskRepository
     from tests.support.candidates import candidate, seed_candidate
 
     cid = seed_candidate(pg_env)
@@ -806,7 +806,7 @@ def test_concurrent_cases_renew_one_replay_lease_instead_of_polling_each_case(pg
     import copy
     import threading
 
-    from teamEvolver.runtime.repository import ResourceLeaseRepository
+    from teamevolver.runtime.repository import ResourceLeaseRepository
 
     value = document()
     source = value["cases"][0]

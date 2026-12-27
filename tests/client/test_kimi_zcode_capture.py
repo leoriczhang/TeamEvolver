@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from teamEvolver.client import capture, native_hooks
-from teamEvolver.client.local import atomic_json, profile_key, set_runtime_capture_scope
+from teamevolver.client import capture, native_hooks
+from teamevolver.client.local import atomic_json, profile_key, set_runtime_capture_scope
 from tests.support.client import write_jsonl
 
 

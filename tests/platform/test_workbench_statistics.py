@@ -8,11 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from team_skills.evolution.repository import digest as skill_digest
-from teamEvolver.app import create_app
-from teamEvolver.operations.workbench_usage import index_archives, usage_receipts
-from teamEvolver.runtime import build_services
-from teamEvolver.storage.postgres import PostgresObjectStore
-from teamEvolver.tenants.registry import TenantContext
+from teamevolver.app import create_app
+from teamevolver.operations.workbench_usage import index_archives, usage_receipts
+from teamevolver.runtime import build_services
+from teamevolver.storage.postgres import PostgresObjectStore
+from teamevolver.tenants.registry import TenantContext
 from tests.support.postgres import _run
 
 SOURCE = "sesn-20260112000000-example"

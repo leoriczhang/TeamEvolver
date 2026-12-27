@@ -19,11 +19,11 @@ from team_skills.evolution.rebase import rebase_candidate
 from team_skills.library.bundle import encode_bundle_payload
 from team_skills.library.repository import SkillLibraryRepository
 from team_skills.library.store import skill_scope
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.security import SecretBox, SecretRepository
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.managed_agents import MAClient
+from teamevolver.security import SecretBox, SecretRepository
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 from tests.support.managed_agents import skill_zip
 
 pytestmark = pytest.mark.postgres
@@ -188,7 +188,7 @@ def test_ma_routing_merge_switches_members_and_keeps_native_history(pg_env, monk
     from team_skills.evolution import consolidation
     from team_skills.evolution.candidate_pipeline import run_validation, submit_validation
     from team_skills.evolution.repository import EvolutionRepository
-    from teamEvolver.managed_agents import MAError
+    from teamevolver.managed_agents import MAError
 
     async def run():
         tenant, connection_id = "alpha", "notes"
@@ -489,7 +489,7 @@ def test_lost_upload_is_reconciled_once_and_rollback_creates_a_native_version(pg
                     task = await services.tasks.claim(conn, owner_id="test", lease_seconds=300, kinds=["ma.skill"])
                     operation = await repo.operation(conn, task.task_id)
                     connection = await repo.connection(conn, "notes")
-            from teamEvolver.managed_agents import MAError
+            from teamevolver.managed_agents import MAError
             remote.lost_upload = True
             async with remote.client() as client:
                 with pytest.raises(MAError, match="TransportOutcomeUnknown"):
@@ -584,7 +584,7 @@ def test_new_skill_recovers_lost_creation_without_reusing_existing_resources(pg_
         from team_ma.effects import UnknownEffect
         from team_ma.schemas import digest
         from team_skills.library.bundle import bundle_tree_sha256
-        from teamEvolver.managed_agents import MAError
+        from teamevolver.managed_agents import MAError
 
         token = set_current_tenant(TenantContext("alpha"))
         try:
@@ -898,7 +898,7 @@ def test_unchanged_cloud_content_still_applies_and_verifies_agent_bindings(pg_en
                     connection = await repo.connection(conn, "notes")
             async with remote.client() as client:
                 if lost:
-                    from teamEvolver.managed_agents import MAError
+                    from teamevolver.managed_agents import MAError
                     remote.lost_upload = True
                     with pytest.raises(MAError, match="TransportOutcomeUnknown"):
                         await write_skill(task, services, client, connection, operation)

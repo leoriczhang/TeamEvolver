@@ -6,8 +6,8 @@
 
 | 症状 | 检查 |
 | --- | --- |
-| 进程不可用 | 用 `teamEvolver status` 和 `/healthz` 检查进程；生产环境分别检查 API、Worker。 |
-| `/readyz` 返回 503 | 核对数据库连接、应用 Schema 和 `teamEvolver schema status`，以及实例是否在停机排空。 |
+| 进程不可用 | 用 `teamevolver status` 和 `/healthz` 检查进程；生产环境分别检查 API、Worker。 |
+| `/readyz` 返回 503 | 核对数据库连接、应用 Schema 和 `teamevolver schema status`，以及实例是否在停机排空。 |
 | 控制台提示 `console assets are not built` | 按 [快速开始](../getting-started/01-quickstart.md) 构建控制台，或使用已包含控制台的发布包。 |
 | 页面或接口返回 401 / 403 | 检查登录、当前租户和权限。Agent 数据面使用租户 Key；分析模型及 MA 分别使用自己的 Key。 |
 | 会话已采集但未归档 | 看「运行与审计 → 运行状态」中的相关任务，确认 Worker 在运行、当前租户模型测试成功；再按具体错误重试。 |

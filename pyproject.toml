@@ -3,7 +3,7 @@ requires = ["setuptools>=77,<85", "wheel>=0.41,<1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "teamEvolver"
+name = "teamevolver"
 version = "0.1.0"
 description = "TeamEvolver: standalone multi-file team skill evolution, validation, and synchronization."
 readme = "README.md"
@@ -49,24 +49,24 @@ dev = [
 ]
 
 [project.scripts]
-teamEvolver = "teamEvolver.cli:main"
-te = "teamEvolver.client.__main__:main"
+teamevolver = "teamevolver.cli:main"
+te = "teamevolver.client.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["teamEvolver*", "team_skills*", "session_ingestion*", "team_memory*", "team_miner*", "team_replay*", "team_ma*"]
+include = ["teamevolver*", "team_skills*", "session_ingestion*", "team_memory*", "team_miner*", "team_replay*", "team_ma*"]
 exclude = ["tests*", "team_miner.*.frontend*", "team_skills.frontend*"]
 
 [tool.setuptools.package-data]
-"teamEvolver.client" = ["skill/SKILL.md", "skill/references/*.md"]
+"teamevolver.client" = ["skill/SKILL.md", "skill/references/*.md"]
 team_memory = ["README.md"]
 team_replay = ["README.md"]
-"teamEvolver.prompts" = ["README.md"]
-"teamEvolver.prompts.mining" = ["compiler_skills/**/*.md", "compiler_skills/**/*.py", "compiler_skills/**/*.json"]
+"teamevolver.prompts" = ["README.md"]
+"teamevolver.prompts.mining" = ["compiler_skills/**/*.md", "compiler_skills/**/*.py", "compiler_skills/**/*.json"]
 "session_ingestion" = ["README.md"]
 "session_ingestion.adapters" = ["*.py", "README.md"]
 "session_ingestion.adapters._shared" = ["*.md"]
-teamEvolver = [
+teamevolver = [
     "te-connect.zip",
     "web/*.html",
     "web/dist/*.html",
@@ -92,4 +92,4 @@ ignore = ["E731", "F403", "F405"]
 
 [tool.ruff.lint.per-file-ignores]
 # Keep Markdown lists, machine-readable examples, and versioned text in prompt strings intact.
-"teamEvolver/prompts/*/*.py" = ["E501"]
+"teamevolver/prompts/*/*.py" = ["E501"]

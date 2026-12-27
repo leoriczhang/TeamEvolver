@@ -19,10 +19,10 @@ from team_replay.datasets.schema import make_document
 from team_skills.candidates.repository import CandidateRepository
 from team_skills.evolution.history import skill_payload
 from team_skills.library.repository import SkillLibraryRepository
-from teamEvolver.bootstrap import load_bootstrap
-from teamEvolver.database.pool import DatabasePool
-from teamEvolver.database.transaction import TransactionManager
-from teamEvolver.prompts.replay.smoke import STORYBOARD_OUTPUT_CHECK, STORYBOARD_QUERY, STORYBOARD_TRAJECTORY_CHECK
+from teamevolver.bootstrap import load_bootstrap
+from teamevolver.database.pool import DatabasePool
+from teamevolver.database.transaction import TransactionManager
+from teamevolver.prompts.replay.smoke import STORYBOARD_OUTPUT_CHECK, STORYBOARD_QUERY, STORYBOARD_TRAJECTORY_CHECK
 
 
 async def start(args, console):

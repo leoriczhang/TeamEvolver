@@ -8,10 +8,10 @@
 
 ```bash
 set -euo pipefail
-bash scripts/install_teamEvolver.sh --python python3.11
+bash scripts/install_teamevolver.sh --python python3.11
 npm --prefix web-ui ci
 npm --prefix web-ui run build
-test -s teamEvolver/web/dist/index.html
+test -s teamevolver/web/dist/index.html
 ```
 
 ## 2. 准备本机密钥和 PostgreSQL
@@ -65,13 +65,13 @@ unset POSTGRES_PASSWORD TE_APP_PASSWORD
 
 ```bash
 export TEAMEVOLVER_ENV=local TEAMEVOLVER_API_HOST=127.0.0.1
-.venv/bin/teamEvolver schema apply
-.venv/bin/teamEvolver schema apply --dry-run
-.venv/bin/teamEvolver start --role all --port 52010 --daemon --log-file "$state/server.log"
+.venv/bin/teamevolver schema apply
+.venv/bin/teamevolver schema apply --dry-run
+.venv/bin/teamevolver start --role all --port 52010 --daemon --log-file "$state/server.log"
 url=http://127.0.0.1:52010
 curl -fsS --retry 20 --retry-connrefused --retry-delay 1 "$url/readyz"
 curl -fsS "$url/" | grep -F 'id="root"'
-asset=$(python3.11 -c 'import pathlib,re; print(re.search(r"<script[^>]+src=\"([^\"]+)\"", pathlib.Path("teamEvolver/web/dist/index.html").read_text())[1])')
+asset=$(python3.11 -c 'import pathlib,re; print(re.search(r"<script[^>]+src=\"([^\"]+)\"", pathlib.Path("teamevolver/web/dist/index.html").read_text())[1])')
 curl -fsS "$url$asset" -o /dev/null
 curl -fsS "$url/api/auth/status" | python3.11 -c 'import json,sys; print("需要初始化管理员" if json.load(sys.stdin)["needs_setup"] else "已有管理员，请登录")'
 ```
@@ -162,4 +162,4 @@ args=(--config "$spec" --env-file "$HOME/.arkagent/config.env")
 
 ## 6. 停止与再次启动
 
-在运行实例的同一系统用户下执行 `.venv/bin/teamEvolver stop`，再执行 `docker stop te-ma-local-pg`。下次从第 2 步开始，保留密钥文件和数据库卷。如果服务已在运行，先核验原实例，避免重复启动。
+在运行实例的同一系统用户下执行 `.venv/bin/teamevolver stop`，再执行 `docker stop te-ma-local-pg`。下次从第 2 步开始，保留密钥文件和数据库卷。如果服务已在运行，先核验原实例，避免重复启动。

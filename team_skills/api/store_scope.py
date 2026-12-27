@@ -6,9 +6,9 @@ from starlette.routing import request_response
 from team_skills.candidates.repository import CandidateRepository
 from team_skills.library.repository import SkillLibraryError
 from team_skills.library.store import skill_scope
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.managed_agents import MAError
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.managed_agents import MAError
+from teamevolver.tenants.registry import current_tenant_id
 
 
 def selected_connection(request):

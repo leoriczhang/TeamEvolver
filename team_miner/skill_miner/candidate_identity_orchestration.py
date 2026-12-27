@@ -1,7 +1,7 @@
 # ruff: noqa: F401
 from __future__ import annotations
 
-from teamEvolver.prompts.mining.common import WORKFLOW_PLANNING_RULE
+from teamevolver.prompts.mining.common import WORKFLOW_PLANNING_RULE
 
 from .candidate_identity_orchestration_helpers import (
     BUSINESS_FIELDS,

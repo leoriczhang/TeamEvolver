@@ -7,8 +7,8 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from teamEvolver.managed_agents.client import validate_url
-from teamEvolver.security.agent_principal import normalize_user_id
+from teamevolver.managed_agents.client import validate_url
+from teamevolver.security.agent_principal import normalize_user_id
 
 MA_BASE_URLS = {
     "volcengine-managed-agents": "https://ark.cn-beijing.volces.com/api/v3",

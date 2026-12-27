@@ -12,9 +12,9 @@ from team_ma.discovery import discover_connection, replay_capability
 from team_ma.replay_resources import effective_replay_config
 from team_ma.repository import MARepository
 from team_ma.schemas import validate_config
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.managed_agents import MAClient
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.managed_agents import MAClient
 
 pytestmark = pytest.mark.postgres
 

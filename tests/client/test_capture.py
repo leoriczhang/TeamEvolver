@@ -5,9 +5,9 @@ from unittest.mock import Mock
 import pytest
 
 from team_skills.evolution.session_processing import independent_session_id
-from teamEvolver.client import capture
-from teamEvolver.client.http import ApiError
-from teamEvolver.client.local import atomic_json, authorize_project, profile_key
+from teamevolver.client import capture
+from teamevolver.client.http import ApiError
+from teamevolver.client.local import atomic_json, authorize_project, profile_key
 from tests.support.client import write_jsonl
 
 
@@ -98,7 +98,7 @@ def test_hooks_install_preserves_other_hooks_and_removes_only_owned(local_captur
 @pytest.mark.parametrize("scope", ["project", "global"])
 def test_harness_watch_uses_only_configured_fresh_plain_jsonl(local_capture, scope):
     profile, project, root = local_capture
-    from teamEvolver.client.local import config, set_runtime_capture_scope
+    from teamevolver.client.local import config, set_runtime_capture_scope
 
     set_runtime_capture_scope("test", "deepseek-harness", scope=scope, project=project)
 

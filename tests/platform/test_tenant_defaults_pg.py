@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-from teamEvolver.config_runtime import TENANT_CONFIG_MODULES, ConfigRepository
-from teamEvolver.database import SchemaRunner, get_database_pool
-from teamEvolver.database.transaction import TransactionManager
-from teamEvolver.tenants.registry import TenantRegistry
+from teamevolver.config_runtime import TENANT_CONFIG_MODULES, ConfigRepository
+from teamevolver.database import SchemaRunner, get_database_pool
+from teamevolver.database.transaction import TransactionManager
+from teamevolver.tenants.registry import TenantRegistry
 
 DSN = os.environ.get("TEAMEVOLVER_TEST_PG_DSN", "")
 pytestmark = pytest.mark.skipif(not DSN, reason="requires PostgreSQL")

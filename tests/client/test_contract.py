@@ -4,7 +4,7 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
-from teamEvolver.client.operations import ACTIONS
+from teamevolver.client.operations import ACTIONS
 from tests.support.paths import REPO_ROOT
 
 

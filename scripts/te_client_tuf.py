@@ -12,10 +12,10 @@ from securesystemslib.signer import CryptoSigner
 from tuf.api.exceptions import RepositoryError
 from tuf.api.metadata import Metadata, MetaFile, Root, Snapshot, TargetFile, Targets, Timestamp
 
-from teamEvolver.client.capture import exclusive
-from teamEvolver.client.local import ClientError
-from teamEvolver.client.update_state import replace_file
-from teamEvolver.client.updater import MAX_RELEASE, MAX_TARGET, TARGET, _probe
+from teamevolver.client.capture import exclusive
+from teamevolver.client.local import ClientError
+from teamevolver.client.update_state import replace_file
+from teamevolver.client.updater import MAX_RELEASE, MAX_TARGET, TARGET, _probe
 
 ROLES = ("root", "targets", "snapshot", "timestamp")
 

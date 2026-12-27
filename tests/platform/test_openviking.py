@@ -5,9 +5,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from teamEvolver.openviking import CompileState
-from teamEvolver.openviking.client import OpenVikingClient, OpenVikingError
-from teamEvolver.openviking.compile import CompileClient
+from teamevolver.openviking import CompileState
+from teamevolver.openviking.client import OpenVikingClient, OpenVikingError
+from teamevolver.openviking.compile import CompileClient
 
 
 def _stub_client(handler) -> OpenVikingClient:

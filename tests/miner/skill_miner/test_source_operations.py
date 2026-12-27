@@ -151,10 +151,10 @@ def test_source_api_accepts_work_without_probe_and_checks_source_boundary(monkey
 @pytest.mark.postgres
 def test_source_registration_runs_on_worker_and_inventory_survives_api_restart(pg_env, tmp_path, monkeypatch):
     from team_miner.skill_miner.handlers import register_handlers
-    from teamEvolver.config_runtime import ConfigRepository
-    from teamEvolver.openviking import OpenVikingResult
-    from teamEvolver.runtime.services import build_services
-    from teamEvolver.runtime.worker import process_once
+    from teamevolver.config_runtime import ConfigRepository
+    from teamevolver.openviking import OpenVikingResult
+    from teamevolver.runtime.services import build_services
+    from teamevolver.runtime.worker import process_once
     from tests.support.app import H, _login, _pod
     from tests.support.openviking import OV
     from tests.support.postgres import _run

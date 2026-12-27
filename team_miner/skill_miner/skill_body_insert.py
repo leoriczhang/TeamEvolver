@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-from teamEvolver.prompts.mining.artifacts import (
+from teamevolver.prompts.mining.artifacts import (
     BODY_INSERT_RULE as RULE,  # noqa: F401 - legacy import path
 )
 

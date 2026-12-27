@@ -26,8 +26,8 @@ from team_skills.config import BundleLimits
 from team_skills.evolution.history import candidate_payload, skill_payload
 from team_skills.library.bundle import bundle_tree_sha256
 from team_skills.library.repository import SkillLibraryRepository
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.services import build_services
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.services import build_services
 from tests.support.postgres import _run
 from tests.support.replay import Host, judge
 from tests.support.skills import _skill_md

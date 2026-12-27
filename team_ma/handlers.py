@@ -2,8 +2,8 @@
 
 import asyncio
 
-from teamEvolver.managed_agents import MAClient, MAError
-from teamEvolver.runtime import HandlerResult, TaskAttemptStopped
+from teamevolver.managed_agents import MAClient, MAError
+from teamevolver.runtime import HandlerResult, TaskAttemptStopped
 
 from .collection import collect_connection
 from .commands import CONNECTION_TASK_KINDS, connection_resource

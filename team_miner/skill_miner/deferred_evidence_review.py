@@ -1,7 +1,7 @@
 # ruff: noqa: F401
 from __future__ import annotations
 
-from teamEvolver.prompts.mining.review import (
+from teamevolver.prompts.mining.review import (
     EXACT_SOURCE_REVIEW_RULE,
 )
 

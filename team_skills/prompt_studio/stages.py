@@ -1,10 +1,10 @@
 """Additional independently invoked system prompts in the Skill evolution flow."""
-from teamEvolver.prompts.experience import distillation, maintenance
-from teamEvolver.prompts.ma import evolution as ma
-from teamEvolver.prompts.replay import templates
-from teamEvolver.prompts.sessions import analysis
-from teamEvolver.prompts.shared import evidence
-from teamEvolver.prompts.skills import evolution, failure_repair, methodology
+from teamevolver.prompts.experience import distillation, maintenance
+from teamevolver.prompts.ma import evolution as ma
+from teamevolver.prompts.replay import templates
+from teamevolver.prompts.sessions import analysis
+from teamevolver.prompts.shared import evidence
+from teamevolver.prompts.skills import evolution, failure_repair, methodology
 
 STAGES = [
     ("ma_prompt_evolve", "MA 指令 · 生成改进建议", ma, "SYSTEM_PROMPT_EVOLUTION"),

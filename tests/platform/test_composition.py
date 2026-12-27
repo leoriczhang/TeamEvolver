@@ -3,9 +3,9 @@
 import ast
 from types import SimpleNamespace
 
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.runtime.tasks import TASK_KINDS
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.runtime.tasks import TASK_KINDS
 from tests.support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
@@ -65,9 +65,9 @@ def test_worker_applies_console_tracing_config_to_langfuse_runtime(monkeypatch):
     import asyncio
     from contextlib import asynccontextmanager
 
-    import teamEvolver.observability as observability
-    from teamEvolver.app import _tracing_refresh
-    from teamEvolver.observability.langfuse import LangfuseTracingSettings
+    import teamevolver.observability as observability
+    from teamevolver.app import _tracing_refresh
+    from teamevolver.observability.langfuse import LangfuseTracingSettings
 
     for name in ("LANGFUSE_TRACING_ENABLED", "LANGFUSE_HOST", "LANGFUSE_BASE_URL", "LANGFUSE_SAMPLE_RATE"):
         monkeypatch.delenv(name, raising=False)
@@ -132,7 +132,7 @@ def test_duplicate_routes_report_the_owners():
     import pytest
     from fastapi import APIRouter
 
-    from teamEvolver.app import _reject_duplicate_routes
+    from teamevolver.app import _reject_duplicate_routes
 
     first, second = APIRouter(), APIRouter()
     first.add_api_route("/collision", lambda: {}, methods=["GET"])

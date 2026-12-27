@@ -13,7 +13,7 @@ __pycache__/
 /evolve_history.jsonl
 /build/
 /dist/
-/teamEvolver/web/dist/
+/teamevolver/web/dist/
 /config/skills/
 
 # Release build outputs (cicd_scripts/build.sh)

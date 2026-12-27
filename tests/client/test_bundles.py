@@ -6,9 +6,9 @@ import pytest
 
 from team_skills.library.bundle import bundle_tree_sha256
 from team_skills.library.frontmatter import validate_skill_md
-from teamEvolver.client import bundles
-from teamEvolver.client.local import ClientError, atomic_json, profile_key
-from teamEvolver.client.transcripts import Turn
+from teamevolver.client import bundles
+from teamevolver.client.local import ClientError, atomic_json, profile_key
+from teamevolver.client.transcripts import Turn
 
 
 def bundle(files, *, version=1):
@@ -153,7 +153,7 @@ def test_full_sync_retires_only_explicit_matching_receipts(tmp_path, monkeypatch
 
 
 def test_new_client_handles_old_manifest_without_inferring_deletion(tmp_path, monkeypatch):
-    from teamEvolver.client.local import atomic_json, profile_key
+    from teamevolver.client.local import atomic_json, profile_key
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
     atomic_json(profile_key("default") / "config.json", {"user_id": "alice"})

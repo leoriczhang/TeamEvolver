@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import copy
 
-from teamEvolver.prompt_runtime import prompt_context
+from teamevolver.prompt_runtime import prompt_context
 
 
 def archived_session_id(session: dict, ingestion_id: str) -> str:
@@ -27,7 +27,7 @@ class SessionStages:
         self.trace_call = trace_analyze
 
     async def previous(self, payload, stage):
-        from teamEvolver.tenants.registry import current_tenant_id
+        from teamevolver.tenants.registry import current_tenant_id
         async def read(conn):
             return await conn.fetchval(
                 f"SELECT result_ref FROM {self.payloads.tx.pool.schema}.session_stage_results "

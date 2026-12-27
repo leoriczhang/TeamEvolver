@@ -5,10 +5,10 @@ import json
 import re
 
 from session_ingestion.queries import SessionQueries
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.managed_agents.events import tag_values
-from teamEvolver.storage.artifacts import ArtifactStore
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.managed_agents import MAClient
+from teamevolver.managed_agents.events import tag_values
+from teamevolver.storage.artifacts import ArtifactStore
+from teamevolver.storage.postgres import PostgresObjectStore
 
 from .discovery import replay_capability
 from .effects import Effects

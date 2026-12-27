@@ -14,7 +14,7 @@ from team_skills.evolution.merge_dependencies import enqueue as enqueue_dependen
 from team_skills.evolution.repository import digest, lock_key
 from team_skills.library.repository import SkillLibraryError
 from team_skills.library.store import snapshot
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.tenants.registry import current_tenant_id
 
 
 def can_create_target(tx, connection_id):

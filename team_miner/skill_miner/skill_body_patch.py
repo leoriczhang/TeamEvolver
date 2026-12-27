@@ -14,7 +14,7 @@ import re
 from typing import Any
 
 from team_skills.library.frontmatter import render_skill_md
-from teamEvolver.prompts.mining.artifacts import (
+from teamevolver.prompts.mining.artifacts import (
     BODY_PATCH_RULE as _RULE,
 )
 

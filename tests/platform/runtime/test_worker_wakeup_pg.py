@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from teamEvolver.runtime import HandlerResult, WorkerTaskRepository, build_services
-from teamEvolver.runtime.worker import WorkerLane, run_lane
+from teamevolver.runtime import HandlerResult, WorkerTaskRepository, build_services
+from teamevolver.runtime.worker import WorkerLane, run_lane
 
 
 @pytest.mark.postgres

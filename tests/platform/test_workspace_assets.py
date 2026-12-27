@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from teamEvolver.admin.console_session import ConsoleSessionManager
-from teamEvolver.app import create_app
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.runtime.services import RuntimeServices
-from teamEvolver.storage import LocalObjectStore
-from teamEvolver.tenants.registry import TenantContext
+from teamevolver.admin.console_session import ConsoleSessionManager
+from teamevolver.app import create_app
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.runtime.services import RuntimeServices
+from teamevolver.storage import LocalObjectStore
+from teamevolver.tenants.registry import TenantContext
 from tests.support.app import stub_app_transaction
 
 # --------------------------------------------------------------------------- #
@@ -48,8 +48,8 @@ class FakeRegistry:
 
 
 def _build_services(config, registry) -> RuntimeServices:
-    from teamEvolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
-    from teamEvolver.runtime.tasks import build_task_registry
+    from teamevolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
+    from teamevolver.runtime.tasks import build_task_registry
 
     tx = stub_app_transaction()
     return RuntimeServices(
@@ -127,7 +127,7 @@ def test_app_module_declares_no_business_endpoint():
     """``app.py`` is the composition root only — no inline route decorators."""
     import inspect
 
-    import teamEvolver.app as app_module
+    import teamevolver.app as app_module
 
     source = inspect.getsource(app_module)
     assert "@app.get" not in source

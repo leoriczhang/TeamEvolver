@@ -2,7 +2,7 @@
 # Build the immutable offline release:
 #
 #   release/
-#     teamEvolver-<version>-py3-none-any.whl   application (Python packages,
+#     teamevolver-<version>-py3-none-any.whl   application (Python packages,
 #                                               schema SQL, console assets, te-connect.zip)
 #     wheels/                                   hashed dependency wheelhouse;
 #                                               source-only dependencies keep
@@ -34,14 +34,14 @@ esac
 
 echo "[build] frontend: clean install, test, production build"
 if [ "${SKIP_FRONTEND:-0}" = 1 ]; then
-  echo "[build] SKIP_FRONTEND=1: reusing teamEvolver/web/dist"
+  echo "[build] SKIP_FRONTEND=1: reusing teamevolver/web/dist"
 else
   rm -rf "$ROOT_DIR/web-ui/node_modules"
   npm --prefix "$ROOT_DIR/web-ui" ci
   npm --prefix "$ROOT_DIR/web-ui" test
   npm --prefix "$ROOT_DIR/web-ui" run build
 fi
-test -s "$ROOT_DIR/teamEvolver/web/dist/index.html"
+test -s "$ROOT_DIR/teamevolver/web/dist/index.html"
 
 rm -rf "$RELEASE_DIR" "$STAGE_DIR" "$APP_TAR"
 mkdir -p "$RELEASE_DIR/wheels" "$STAGE_DIR/src"
@@ -112,7 +112,7 @@ print("[build] source-only dependencies:", sorted(source_only) or "none")
 PY
 
 echo "[build] application source snapshot"
-for path in pyproject.toml README.md LICENSE teamEvolver team_skills team_memory team_miner \
+for path in pyproject.toml README.md LICENSE teamevolver team_skills team_memory team_miner \
   team_replay team_ma session_ingestion; do
   cp -R "$ROOT_DIR/$path" "$STAGE_DIR/src/$path"
 done
@@ -123,7 +123,7 @@ cp "$ROOT_DIR/build-requirements.lock" "$STAGE_DIR/"
 echo "[build] portable Agent client"
 "$PYTHON_BIN" "$ROOT_DIR/scripts/te_client_zipapp.py" "$RELEASE_DIR/te.pyz" \
   --skill-zip "$RELEASE_DIR/te-connect.zip" --release "${TE_CLIENT_RELEASE:-0}"
-cp "$RELEASE_DIR/te-connect.zip" "$STAGE_DIR/src/teamEvolver/te-connect.zip"
+cp "$RELEASE_DIR/te-connect.zip" "$STAGE_DIR/src/teamevolver/te-connect.zip"
 
 echo "[build] offline application wheel build in $RUNTIME_IMAGE ($docker_platform)"
 docker run --rm --platform "$docker_platform" --network none \
@@ -165,7 +165,7 @@ manifest = {
     "target": {"python": "cp311", "platform": f"manylinux_{arch}", "runtime_image": image,
                "runtime_image_digest": tool("docker", "image", "inspect", "--format",
                                             "{{index .RepoDigests 0}}", image)},
-    "schema_versions": sorted(p.name for p in (root / "teamEvolver/database/schema").glob("*.sql")),
+    "schema_versions": sorted(p.name for p in (root / "teamevolver/database/schema").glob("*.sql")),
     "toolchain": {"node": tool("node", "--version"), "npm": tool("npm", "--version")},
     "files": {str(p.relative_to(release)): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in sorted(release.rglob("*")) if p.is_file() and p.name != "manifest.json"},

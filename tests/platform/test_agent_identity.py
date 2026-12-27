@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.openviking.client import OpenVikingClient, OpenVikingError
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.openviking.client import OpenVikingClient, OpenVikingError
 
 
 def test_config_exposes_exactly_one_openviking_root_key():
@@ -36,8 +36,8 @@ def test_miner_cloud_requires_the_root_key():
 
 
 def test_agent_principal_takes_account_from_config_without_registry():
-    from teamEvolver.security.agent_principal import resolve_agent_principal
-    from teamEvolver.tenants import registry
+    from teamevolver.security.agent_principal import resolve_agent_principal
+    from teamevolver.tenants import registry
 
     tenant = registry.TenantContext("tenant-x", status="active")
     token = registry.set_current_tenant(tenant)

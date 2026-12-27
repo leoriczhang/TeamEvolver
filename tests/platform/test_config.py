@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from teamEvolver.config_runtime import (
+from teamevolver.config_runtime import (
     TENANT_CONFIG_MODULES,
     ConfigRepository,
     ConfigRevisionConflict,

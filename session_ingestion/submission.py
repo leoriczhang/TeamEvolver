@@ -7,7 +7,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 
-from teamEvolver.security.agent_principal import normalize_user_id
+from teamevolver.security.agent_principal import normalize_user_id
 
 SUBMISSION_REVISION = "channel-submission-v2"
 _HEADER = re.compile(r"\A\s*(<ChannelContext\b[^>]*?/>)", re.DOTALL)

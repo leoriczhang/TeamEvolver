@@ -19,7 +19,7 @@ export class ApiError extends Error {
 // exact). The header is only a selector — the backend still authenticates
 // the session and re-validates the tenant against its registry.
 
-const TENANT_STORAGE_KEY = "teamEvolver.activeTenantId";
+const TENANT_STORAGE_KEY = "teamevolver.activeTenantId";
 
 // Business requests start only after auth/status resolves the membership.
 let tenantHeaderAllowed = false;

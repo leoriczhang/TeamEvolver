@@ -5,7 +5,7 @@ from dataclasses import asdict
 
 from team_skills.evolution.repository import canonical, digest, lock_key, unpack
 from team_skills.library.repository import SkillLibraryRepository, SkillMutationConflict, SkillNotFound
-from teamEvolver.security.secrets import secret_fingerprint
+from teamevolver.security.secrets import secret_fingerprint
 
 from .validation import validate_request
 

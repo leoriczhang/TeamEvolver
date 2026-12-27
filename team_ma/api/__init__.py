@@ -11,11 +11,11 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.managed_agents import MAError
-from teamEvolver.prompts.ma.evolution import SYSTEM_PROMPT_TEMPLATE
-from teamEvolver.security.agent_principal import resolve_agent_principal
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.managed_agents import MAError
+from teamevolver.prompts.ma.evolution import SYSTEM_PROMPT_TEMPLATE
+from teamevolver.security.agent_principal import resolve_agent_principal
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..bindings import accept_bindings
 from ..commands import enqueue

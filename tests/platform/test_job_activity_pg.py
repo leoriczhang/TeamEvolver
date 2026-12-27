@@ -10,11 +10,11 @@ from fastapi.testclient import TestClient
 
 from team_replay.repository import ReplayRepository
 from team_skills.evolution.repository import EvolutionRepository
-from teamEvolver.app import create_app
-from teamEvolver.operations.api import job_process
-from teamEvolver.operations.task_process import TaskProcess
-from teamEvolver.runtime import build_services
-from teamEvolver.tenants.registry import TenantContext
+from teamevolver.app import create_app
+from teamevolver.operations.api import job_process
+from teamevolver.operations.task_process import TaskProcess
+from teamevolver.runtime import build_services
+from teamevolver.tenants.registry import TenantContext
 from tests.support.postgres import _run
 
 

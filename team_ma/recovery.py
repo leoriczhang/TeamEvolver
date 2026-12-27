@@ -3,7 +3,7 @@
 import hashlib
 
 from team_skills.library.bundle import bundle_tree_sha256
-from teamEvolver.managed_agents.events import tag_values
+from teamevolver.managed_agents.events import tag_values
 
 from .collection import download_url
 from .discovery import read_skill_zip
@@ -45,7 +45,7 @@ async def recover_owned(client, effect):
 
 
 async def delete_owned(client, kind, remote):
-    from teamEvolver.managed_agents import MAError
+    from teamevolver.managed_agents import MAError
 
     path = {"replay-agent": "agents",
             "replay-skill": "skills", "replay-file": "files"}.get(kind)

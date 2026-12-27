@@ -10,11 +10,11 @@ from team_ma.environment_observation import refresh_environment
 from team_ma.repository import MARepository
 from team_ma.schedule import tick
 from team_ma.schemas import digest, validate_config
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.runtime import process_once
-from teamEvolver.security import SecretBox, SecretRepository
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.managed_agents import MAClient
+from teamevolver.runtime import process_once
+from teamevolver.security import SecretBox, SecretRepository
 
 pytestmark = pytest.mark.postgres
 

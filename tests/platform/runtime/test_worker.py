@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from teamEvolver.runtime import (
+from teamevolver.runtime import (
     RETRY_BACKOFF_SECONDS,
     HandlerResult,
     WorkerStats,
@@ -81,7 +81,7 @@ async def test_handler_exception_becomes_retry(tx: _FakeTx):
 async def test_worker_loop_survives_database_outage_and_resumes(db: _DB, monkeypatch):
     import asyncio
 
-    from teamEvolver.runtime import worker as worker_module
+    from teamevolver.runtime import worker as worker_module
 
     monkeypatch.setattr(worker_module, "LOOP_BACKOFF_MAX_SECONDS", 0.01)
     monkeypatch.setattr(worker_module.random, "uniform", lambda *_: 0.0)
@@ -121,7 +121,7 @@ async def test_worker_loop_survives_database_outage_and_resumes(db: _DB, monkeyp
 async def test_worker_loop_picks_up_tenants_created_after_start(tx: _FakeTx, monkeypatch):
     import asyncio
 
-    from teamEvolver.runtime import worker as worker_module
+    from teamevolver.runtime import worker as worker_module
 
     monkeypatch.setattr(worker_module, "TENANT_REFRESH_SECONDS", 0.0)
     seen = asyncio.Event()
@@ -157,7 +157,7 @@ async def test_worker_loop_picks_up_tenants_created_after_start(tx: _FakeTx, mon
 async def test_readiness_follows_worker_health_and_loop_liveness(tx: _FakeTx):
     import asyncio
 
-    from teamEvolver.runtime import build_lifecycle
+    from teamevolver.runtime import build_lifecycle
 
     async def crashing(stop):
         raise RuntimeError("worker loop ended")
@@ -183,7 +183,7 @@ async def test_readiness_follows_worker_health_and_loop_liveness(tx: _FakeTx):
 async def test_busy_tenant_cannot_starve_next_tenant(tx: _FakeTx):
     import asyncio
 
-    from teamEvolver.runtime.worker import run_worker
+    from teamevolver.runtime.worker import run_worker
 
     stop, order = asyncio.Event(), []
 

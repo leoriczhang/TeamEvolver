@@ -14,7 +14,7 @@ from team_skills.library.publication_policy import (
     safe_experience_markdown,
 )
 from team_skills.prompt_studio.catalog import effective_prompt
-from teamEvolver.prompts.experience.maintenance import REWRITE
+from teamevolver.prompts.experience.maintenance import REWRITE
 
 _FILENAME_INVALID = re.compile(r'[\\/:*?"<>|\x00-\x1f\uFF1A\uFF0F\uFF3C\uFF0A\uFF02\uFF1C\uFF1E\uFF5C]')
 _MAX_FILENAME_CHARS = 60

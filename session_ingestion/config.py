@@ -1,7 +1,7 @@
 """Session Ingestion config owned by this module.
 
 Reads the ``session`` slice of ``tenant_configs`` through the platform
-:class:`~teamEvolver.config_runtime.ConfigRepository`. A missing row fails closed
+:class:`~teamevolver.config_runtime.ConfigRepository`. A missing row fails closed
 (``TenantConfigMissing``) — there is no fallback to legacy YAML or local files
 .
 
@@ -18,7 +18,7 @@ from typing import Any
 MODULE = "session"
 
 # Default ``session`` module config row written when a tenant is created
-# (teamEvolver/config_runtime.create_tenant_defaults). Pull concurrency and the
+# (teamevolver/config_runtime.create_tenant_defaults). Pull concurrency and the
 # Langfuse retry policy are tunable per tenant; the daily schedule is disabled by
 # default (same as the baseline DEFAULT_SCHEDULE).
 DEFAULT_SESSION_CONFIG: dict[str, Any] = {
@@ -70,7 +70,7 @@ class SessionModuleConfig:
 async def load_session_config(config_repo, conn: Any) -> SessionModuleConfig:
     """Read the bound tenant's ``session`` module config (fail-closed).
 
-    ``config_repo`` is a :class:`~teamEvolver.config_runtime.ConfigRepository`;
+    ``config_repo`` is a :class:`~teamevolver.config_runtime.ConfigRepository`;
     ``conn`` is a tenant-scoped connection (RLS already set). Raises
     ``TenantConfigMissing`` when the row is absent — no silent fallback.
     """

@@ -13,17 +13,17 @@ from urllib.parse import urlsplit
 
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
 
-from teamEvolver.llm import LLMOverloadedError, _dispatcher_for
-from teamEvolver.model_quota import (
+from teamevolver.llm import LLMOverloadedError, _dispatcher_for
+from teamevolver.model_quota import (
     ModelAdmissionTimeout,
     ModelEndpoint,
     ModelRequestExceedsTPM,
     estimated_tokens,
 )
-from teamEvolver.observability.task_logs import record_task_log_from_thread
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.replay.continuations import FEEDBACK_RETRY, JSON_SCHEMA_HEADER, JUDGE_RETRY
-from teamEvolver.prompts.replay.templates import (
+from teamevolver.observability.task_logs import record_task_log_from_thread
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.replay.continuations import FEEDBACK_RETRY, JSON_SCHEMA_HEADER, JUDGE_RETRY
+from teamevolver.prompts.replay.templates import (
     FEEDBACK_SYSTEM,
     JUDGE_DISCLOSURE_SYSTEM,
     JUDGE_SYSTEM,

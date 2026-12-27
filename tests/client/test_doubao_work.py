@@ -8,8 +8,8 @@ from unittest.mock import Mock
 import pytest
 
 from team_skills.library.bundle import bundle_tree_sha256
-from teamEvolver.client import bundles, capture, doubao_work, reporting
-from teamEvolver.client.local import ClientError, atomic_json, config, profile_key, set_runtime_capture_scope
+from teamevolver.client import bundles, capture, doubao_work, reporting
+from teamevolver.client.local import ClientError, atomic_json, config, profile_key, set_runtime_capture_scope
 from tests.support.client import write_jsonl
 
 

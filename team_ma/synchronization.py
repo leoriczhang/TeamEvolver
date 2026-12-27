@@ -11,8 +11,8 @@ import httpx
 
 from team_skills.library.bundle import bundle_tree_sha256
 from team_skills.transfer.packages import package
-from teamEvolver.managed_agents import MAError
-from teamEvolver.managed_agents.membership import member_refs
+from teamevolver.managed_agents import MAError
+from teamevolver.managed_agents.membership import member_refs
 
 from .discovery import agent_graph, graph_postorder, read_skill_zip, skill_archive
 from .effects import Effects
@@ -42,7 +42,7 @@ async def pull(services, tenant_id, config, etag=""):
                 return None, etag
             if response.status_code != 200:
                 raise ValueError(f"Team Skill pull failed (HTTP {response.status_code})")
-            from teamEvolver.managed_agents.client import _bounded
+            from teamevolver.managed_agents.client import _bounded
             data = await _bounded(response, 96 * 1024 * 1024)
             manifest = json.loads(data)
             if manifest.get("status") != "ok" or not isinstance(manifest.get("skills"), list):

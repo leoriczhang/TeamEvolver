@@ -6,7 +6,7 @@ import hashlib
 import json
 import subprocess
 
-from teamEvolver.prompts.replay.continuations import VISUAL_SHA_HEADER
+from teamevolver.prompts.replay.continuations import VISUAL_SHA_HEADER
 
 MAX_IMAGES = 12
 MAX_IMAGE_BYTES = 2 * 1024 * 1024

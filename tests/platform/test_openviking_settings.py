@@ -11,10 +11,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from teamEvolver.admin.api.settings import create_router
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.security import SecretBox, SecretRepository
+from teamevolver.admin.api.settings import create_router
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.security import SecretBox, SecretRepository
 from tests.support.config import FakeDB, FakeTxManager
 
 

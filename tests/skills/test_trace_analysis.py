@@ -11,7 +11,7 @@ import pytest
 from team_skills.evolution.stages import trace_analyze as ta
 from team_skills.prompt_studio.context import prompt_context
 from team_skills.prompt_studio.runner import run_stage_test
-from teamEvolver.llm import LLMOverloadedError
+from teamevolver.llm import LLMOverloadedError
 
 
 class _FakeClient:

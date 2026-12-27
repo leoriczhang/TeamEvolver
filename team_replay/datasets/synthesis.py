@@ -21,8 +21,8 @@ from team_replay.datasets.schema import (
     normalize_case,
     normalize_checks,
 )
-from teamEvolver.evidence import bounded_evidence
-from teamEvolver.prompts.replay.templates import (
+from teamevolver.evidence import bounded_evidence
+from teamevolver.prompts.replay.templates import (
     SYNTHESIZE_SYSTEM as _SYNTHESIZE_SYSTEM,
 )
 
@@ -43,7 +43,7 @@ def _effective_synthesize_system() -> str:
             return _PROMPT_PROVIDER("dataset_synthesis", _SYNTHESIZE_SYSTEM)
         except Exception:  # noqa: BLE001 - retain built-in default on any failure
             return _SYNTHESIZE_SYSTEM
-    from teamEvolver.prompt_runtime import selected
+    from teamevolver.prompt_runtime import selected
     return selected("dataset_synthesis", _SYNTHESIZE_SYSTEM)
 
 

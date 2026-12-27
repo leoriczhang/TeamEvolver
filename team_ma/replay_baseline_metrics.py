@@ -6,8 +6,8 @@ import re
 from session_ingestion.queries import SessionQueries
 from team_replay.datasets.delivery_admission import assistant_reply
 from team_replay.datasets.historical_inputs import first_request
-from teamEvolver.managed_agents.events import complete, metrics, turns
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.managed_agents.events import complete, metrics, turns
+from teamevolver.storage.postgres import PostgresObjectStore
 
 FIELDS = ("total_tokens", "tool_call_count")
 ROUTING_MENTION = re.compile(r"^@[\w.-]+[ \t]+")

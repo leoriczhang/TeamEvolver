@@ -4,7 +4,7 @@ import re
 
 import httpx
 
-from teamEvolver.managed_agents import MAError
+from teamevolver.managed_agents import MAError
 
 from .prompt_context import client_for
 

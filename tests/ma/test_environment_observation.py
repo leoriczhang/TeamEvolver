@@ -7,7 +7,7 @@ import pytest
 
 from team_ma.environment_observation import latest_environment
 from team_ma.schemas import digest, validate_config
-from teamEvolver.managed_agents import MAClient, MAError
+from teamevolver.managed_agents import MAClient, MAError
 
 
 def test_latest_business_environment_skips_replays_deleted_and_other_agents():

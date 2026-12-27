@@ -8,14 +8,14 @@ import shutil
 from datetime import datetime, timezone
 from typing import Any
 
-from teamEvolver.storage import InMemoryObjectStore, LocalObjectStore, PgObjectStore
+from teamevolver.storage import InMemoryObjectStore, LocalObjectStore, PgObjectStore
 
 from . import layout
 from .bundle import bundle_entrypoint_bytes, bundle_has_only_entrypoint, read_skill_bundle_with_meta, write_skill_bundle
 
 logger = logging.getLogger(__name__)
-_BACKUP_DIRNAME = ".teamEvolver_backups"
-_STAGE_PREFIX = ".teamEvolver_pull_stage_"
+_BACKUP_DIRNAME = ".teamevolver_backups"
+_STAGE_PREFIX = ".teamevolver_pull_stage_"
 
 class SkillCacheOperations:
     @staticmethod

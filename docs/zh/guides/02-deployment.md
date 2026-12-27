@@ -15,17 +15,17 @@
 ```bash
 mkdir -p /app/deploy
 tar -xf app.tar -C /app/deploy
-python3.11 -m venv /opt/teamEvolver-venv
-PYTHON_BIN=/opt/teamEvolver-venv/bin/python sh /app/deploy/install.sh
-source /opt/teamEvolver-venv/bin/activate
+python3.11 -m venv /opt/teamevolver-venv
+PYTHON_BIN=/opt/teamevolver-venv/bin/python sh /app/deploy/install.sh
+source /opt/teamevolver-venv/bin/activate
 ```
 
 在已配置相同数据库的应用环境里执行：
 
 ```bash
-teamEvolver schema apply --dry-run
-teamEvolver schema apply
-teamEvolver schema status
+teamevolver schema apply --dry-run
+teamevolver schema apply
+teamevolver schema status
 ```
 
 ## 3. 启动并验证
@@ -37,9 +37,9 @@ TEAMEVOLVER_IMAGE=teamevolver:YOUR_TAG docker compose up -d --no-build
 docker compose ps
 ```
 
-也可用进程管理器分别启动 `teamEvolver start --role api` 和 `teamEvolver start --role worker`。两种角色各自检查 `/readyz`；再通过对外地址打开控制台并确认后台任务实际执行。
+也可用进程管理器分别启动 `teamevolver start --role api` 和 `teamevolver start --role worker`。两种角色各自检查 `/readyz`；再通过对外地址打开控制台并确认后台任务实际执行。
 
-如需分发 Agent 接入包，请用租户管理员账号在「设置 → 接入中心」实测一次「下载租户接入包」。官方发布的应用 wheel 含通用 `te-connect.zip`，由 API 在下载时加入当前租户的接入信息。若旧部署提示未安装 Skill 包，请升级到含该资源的发行版；也可先将通用 ZIP 放到 API 使用的 `teamEvolver` Python 包目录旁（源码部署时即仓库根目录），然后重试下载。
+如需分发 Agent 接入包，请用租户管理员账号在「设置 → 接入中心」实测一次「下载租户接入包」。官方发布的应用 wheel 含通用 `te-connect.zip`，由 API 在下载时加入当前租户的接入信息。若旧部署提示未安装 Skill 包，请升级到含该资源的发行版；也可先将通用 ZIP 放到 API 使用的 `teamevolver` Python 包目录旁（源码部署时即仓库根目录），然后重试下载。
 
 ### 为 Agent 提供 HTTPS 入口
 

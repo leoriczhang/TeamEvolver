@@ -8,7 +8,7 @@ from pathlib import Path
 
 from starlette.exceptions import HTTPException
 
-from teamEvolver.prompts.mining.cases import (
+from teamevolver.prompts.mining.cases import (
     CASE_GROUP_ASSIGNMENT_TEMPLATE,
     CASE_GROUP_COVERAGE_ANCHOR,
     CASE_GROUP_COVERAGE_REPLACEMENT,
@@ -24,7 +24,7 @@ from teamEvolver.prompts.mining.cases import (
     CASE_GROUP_REPLACEMENTS,
     CASE_GROUP_TRANSPORT_RULE,
 )
-from teamEvolver.prompts.mining.common import BOUNDED_PACKET_INTRO
+from teamevolver.prompts.mining.common import BOUNDED_PACKET_INTRO
 
 from . import bounded_compile_plan as planning
 from .compile_strategy import (

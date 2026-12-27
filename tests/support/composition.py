@@ -2,8 +2,8 @@
 
 from types import SimpleNamespace
 
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
 
 
 def composition_services():

@@ -1,6 +1,6 @@
 """Durable external intents; ambiguous POST results are reconciled before retry."""
 
-from teamEvolver.managed_agents import MAError
+from teamevolver.managed_agents import MAError
 
 from .repository import MARepository
 

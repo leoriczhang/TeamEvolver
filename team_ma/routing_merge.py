@@ -1,5 +1,5 @@
 """Apply one MA routing decision while preserving native Skill histories."""
-from teamEvolver.managed_agents.membership import member_refs
+from teamevolver.managed_agents.membership import member_refs
 
 from .discovery import agent_graph, graph_postorder
 from .synchronization import update_agent

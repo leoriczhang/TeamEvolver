@@ -10,7 +10,7 @@ hub (enriching manifest entries), so category resolution stays consistent.
     name: debug-systematically
     description: "Use when diagnosing a bug. NOT for: simple typo fixes."
     metadata:
-      { "teamEvolver": { "category": "coding" } }
+      { "teamevolver": { "category": "coding" } }
     ---
 
     # Debug Systematically
@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 # Persisted metadata namespace inside SKILL.md frontmatter. This string is
 # written into on-disk and cloud-shared skill bundles, so it is a wire
 # constant: renaming it would drop the category of every existing skill.
-METADATA_NAMESPACE = "teamEvolver"
+METADATA_NAMESPACE = "teamevolver"
 
 # Frontmatter keys owned by the parser; everything else is preserved verbatim.
 _CORE_FM_KEYS = {"name", "description", "metadata", "category"}

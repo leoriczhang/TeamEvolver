@@ -8,8 +8,8 @@ from team_skills.config import BundleLimits, load_skills_config
 from team_skills.evolution import merge_dependencies as peers
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.library.repository import SkillLibraryRepository
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.repository import WorkerTaskRepository
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.repository import WorkerTaskRepository
 from tests.support.postgres import _run
 from tests.support.skills import _skill_md
 

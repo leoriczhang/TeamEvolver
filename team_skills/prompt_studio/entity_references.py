@@ -1,6 +1,6 @@
 """Prompt addenda for prose fields that carry console entity links."""
 
-from teamEvolver.prompts.skills.evolution import ENTITY_REFERENCE_HEADING, ENTITY_REFERENCE_TEMPLATE
+from teamevolver.prompts.skills.evolution import ENTITY_REFERENCE_HEADING, ENTITY_REFERENCE_TEMPLATE
 
 _FIELDS = {
     "analyze_session": "summary、classification.reason、judge.rationale、judge.reasons",

@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from team_ma.discovery import agent_graph, cloud_references, graph_postorder, read_skill_zip
-from teamEvolver.managed_agents import MAClient, MAError
-from teamEvolver.managed_agents.events import complete, metrics, parse_sse, stable_end, tag_values, turns
+from teamevolver.managed_agents import MAClient, MAError
+from teamevolver.managed_agents.events import complete, metrics, parse_sse, stable_end, tag_values, turns
 
 
 def test_real_ma_key_value_tags_preserve_attribution_and_replay_ownership():

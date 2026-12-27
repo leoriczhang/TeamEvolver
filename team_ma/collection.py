@@ -14,8 +14,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from session_ingestion.submission import SUBMISSION_REVISION, apply_submission, submission_metadata
-from teamEvolver.managed_agents import MAError
-from teamEvolver.managed_agents.events import (
+from teamevolver.managed_agents import MAError
+from teamevolver.managed_agents.events import (
     child_threads,
     complete,
     metrics,
@@ -24,8 +24,8 @@ from teamEvolver.managed_agents.events import (
     tag_values,
     turns,
 )
-from teamEvolver.runtime import TaskAttemptStopped
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.runtime import TaskAttemptStopped
+from teamevolver.storage.postgres import PostgresObjectStore
 
 from .commands import connection_resource, enqueue
 from .discovery import agent_graph
@@ -191,7 +191,7 @@ async def download_url(client, url, limit):
 
 
 async def _download_url(client, url, limit):
-    from teamEvolver.managed_agents.client import MAError, _bounded, validate_url
+    from teamevolver.managed_agents.client import MAError, _bounded, validate_url
     for _ in range(5):
         validate_url(url.split("?", 1)[0], allow_loopback=client.allow_loopback)
         async with client.download_http.stream("GET", url) as response:

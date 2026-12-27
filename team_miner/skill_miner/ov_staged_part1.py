@@ -1,7 +1,7 @@
 # ruff: noqa: F401
 from __future__ import annotations
 
-from teamEvolver.prompts.mining.workflow import (
+from teamevolver.prompts.mining.workflow import (
     BASELINE_PLANNING_CONTROLS_RULE,
     PLANNING_CONTROLS_RULE,
 )

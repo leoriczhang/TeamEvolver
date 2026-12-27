@@ -1,6 +1,6 @@
 """Task-owned teaching Skills; the historical native compiler remains available."""
 
-from teamEvolver.prompts.mining.task_compiler import (
+from teamevolver.prompts.mining.task_compiler import (
     SKILL_BODY_TEMPLATE,
     SOURCE_INDEX_TEXT,
     TASK_AUTHORING,

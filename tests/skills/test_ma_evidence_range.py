@@ -8,7 +8,7 @@ import pytest
 from team_skills.evolution.evidence_range import matches, range_inputs, validate_ranges
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.evolution.schedule import evolution_tick
-from teamEvolver.config_runtime import ConfigRepository
+from teamevolver.config_runtime import ConfigRepository
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 
@@ -99,7 +99,7 @@ def test_scope_before_limit_and_only_recover_boundary_skip_once(pg_env):
 def test_automatic_tick_only_dispatches_for_matching_inputs(pg_env):
     repo = ConfigRepository(pg_env.tx)
     services = SimpleNamespace(tx=pg_env.tx, extras={"config_repo": repo})
-    from teamEvolver.runtime.repository import WorkerTaskRepository
+    from teamevolver.runtime.repository import WorkerTaskRepository
     services.tasks = WorkerTaskRepository(pg_env.tx)
     schema = pg_env.tx.pool.schema
 
@@ -130,7 +130,7 @@ def test_automatic_tick_only_dispatches_for_matching_inputs(pg_env):
 
 @pytest.mark.postgres
 def test_preview_and_automatic_batches_respect_ma_connection(pg_env):
-    from teamEvolver.runtime.repository import WorkerTaskRepository
+    from teamevolver.runtime.repository import WorkerTaskRepository
 
     configs = ConfigRepository(pg_env.tx)
     repo = EvolutionRepository(pg_env.tx)

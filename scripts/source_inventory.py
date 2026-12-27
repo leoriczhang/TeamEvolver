@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 PKGS = [
-    "teamEvolver",
+    "teamevolver",
     "session_ingestion",
     "team_skills",
     "team_replay",
@@ -79,7 +79,7 @@ def extract_routes(root: Path):
 
 def extract_cli(root: Path):
     cmds = []
-    base = root / "teamEvolver" / "cli"
+    base = root / "teamevolver" / "cli"
     for path in sorted(base.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue

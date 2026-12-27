@@ -4,7 +4,7 @@ import pytest
 
 from team_skills.evolution.experience.distillation import admitted_sessions, distill_selected
 from team_skills.evolution.repository import evidence_projection
-from teamEvolver.prompts.experience.distillation import ASSESS_USER_APPROVAL
+from teamevolver.prompts.experience.distillation import ASSESS_USER_APPROVAL
 
 
 def session(sid, *turns):

@@ -73,7 +73,7 @@ n8n 适合有实际工作流需求时接执行详情。其 [Executions API](http
 
 ## 实施建议
 
-1. **先验证事件接入，再复用通用采集逻辑。** Pi 和 OpenCode 各用自己的插件及会话接口；Cursor、Qoder 用本地 Hook 做标记、后台读取，只上传授权范围内的新增完整轮次。沿用 `runtime.type`、租户 Key + `user_id`、本机队列、去重、脱敏和 TE 上报回执。现有 `capture.enqueue` 只接受受支持的 Runtime、标准化 `Stop`/`SessionEnd` 和受限目录下的 JSONL，不能靠增加一个向导选项或套用别的解析器完成新接入。[本机采集实现](../teamEvolver/client/capture.py) · [Session 转换](../teamEvolver/client/transcripts.py)
+1. **先验证事件接入，再复用通用采集逻辑。** Pi 和 OpenCode 各用自己的插件及会话接口；Cursor、Qoder 用本地 Hook 做标记、后台读取，只上传授权范围内的新增完整轮次。沿用 `runtime.type`、租户 Key + `user_id`、本机队列、去重、脱敏和 TE 上报回执。现有 `capture.enqueue` 只接受受支持的 Runtime、标准化 `Stop`/`SessionEnd` 和受限目录下的 JSONL，不能靠增加一个向导选项或套用别的解析器完成新接入。[本机采集实现](../teamevolver/client/capture.py) · [Session 转换](../teamevolver/client/transcripts.py)
 2. **把三项能力分开验收。** 可接入 = 拿到 `archived` 回执；Skill 使用可证 = 真实工具调用与回执表明正文被读取，且能对上本机安装的 Skill 版本/哈希；可回放 = 能固定候选版本、隔离执行并读回真实产物。会话正文可用但没有版本证据时，保留会话并标注版本未知。不要从 Skills 目录的存在或助手自述反推实际调用。
 3. **通用层先做“证据转换”，不接管运行。** 多个本地适配器共用增量游标、工具关联和身份校验。以后若 TE 自己托管或代理会话，可以尝试用 Agent Client Protocol（ACP）统一采集 `session/prompt`、`session/update` 和 `stopReason`；它只能看到经过该接口的流量，不能替其他编辑器导出历史，也不保证带上 Skill 版本。[ACP Prompt Turn](https://agentclientprotocol.com/protocol/prompt-turn)
 4. **每个渠道先跑一个真任务和一个负例。** 在试点租户的同一项目里做多轮任务，逐轮核对业务时间、输入和回复、配对的工具调用与回执、已读 Skill 及版本、控制台来源列和 `archived` 回执。重复触发或重启后不重复入库，未获授权的项目不起传输。WorkBuddy、豆包工作已发布接入包，先补齐同一验收口径的实机回执；这和新渠道调研可以并行。

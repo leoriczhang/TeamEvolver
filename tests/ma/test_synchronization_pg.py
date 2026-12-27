@@ -12,11 +12,11 @@ from team_ma.synchronization import cleanup, reconcile_connection
 from team_skills.config import BundleLimits
 from team_skills.library.bundle import bundle_tree_sha256
 from team_skills.library.repository import SkillLibraryRepository
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.security import SecretBox, SecretRepository
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.managed_agents import MAClient
+from teamevolver.security import SecretBox, SecretRepository
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 from tests.support.managed_agents import skill_zip
 
 pytestmark = pytest.mark.postgres

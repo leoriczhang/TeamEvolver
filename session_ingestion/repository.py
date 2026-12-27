@@ -10,7 +10,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from teamEvolver.database.transaction import TransactionManager
+from teamevolver.database.transaction import TransactionManager
 
 
 def _loads(value: Any) -> dict[str, Any]:

@@ -19,7 +19,7 @@ def is_current_session_payload(payload: dict[str, Any]) -> bool:
 
 
 def normalize_session_envelope(payload: dict[str, Any]) -> dict[str, Any]:
-    from teamEvolver.security.agent_principal import normalize_user_id
+    from teamevolver.security.agent_principal import normalize_user_id
 
     if not isinstance(payload, dict):
         raise AgentProtocolError("session payload must be an object")

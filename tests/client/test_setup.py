@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from teamEvolver.client import __main__ as cli
-from teamEvolver.client import capture
-from teamEvolver.client.local import ClientError, atomic_json, capture_policy, profile_key, read_json
+from teamevolver.client import __main__ as cli
+from teamevolver.client import capture
+from teamevolver.client.local import ClientError, atomic_json, capture_policy, profile_key, read_json
 
 
 def setup_args(project=None):
@@ -82,7 +82,7 @@ def test_setup_without_terminal_or_stdin_does_not_make_network_calls(monkeypatch
 
 
 def test_setup_checks_user_certificate_and_health_before_saving_key(monkeypatch, tmp_path):
-    from teamEvolver.client import onboarding
+    from teamevolver.client import onboarding
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
@@ -106,7 +106,7 @@ def test_setup_checks_user_certificate_and_health_before_saving_key(monkeypatch,
 
 
 def test_onboard_asks_only_for_missing_settings_and_does_not_probe(monkeypatch, tmp_path):
-    from teamEvolver.client import onboarding
+    from teamevolver.client import onboarding
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     probe, verify = Mock(), Mock()
@@ -122,7 +122,7 @@ def test_onboard_asks_only_for_missing_settings_and_does_not_probe(monkeypatch, 
 def test_onboard_probes_standard_https_without_certificate_or_password(monkeypatch, tmp_path):
     import shlex
 
-    from teamEvolver.client import onboarding
+    from teamevolver.client import onboarding
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     probe, verify = Mock(), Mock()
@@ -137,8 +137,8 @@ def test_onboard_probes_standard_https_without_certificate_or_password(monkeypat
 
 
 def test_onboard_reports_network_issue_without_attempting_login(monkeypatch, tmp_path):
-    from teamEvolver.client import onboarding
-    from teamEvolver.client.http import ProbeError
+    from teamevolver.client import onboarding
+    from teamevolver.client.http import ProbeError
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(onboarding, "require_ready", Mock(side_effect=ProbeError("TE_UNREACHABLE", "not reachable")))
@@ -158,7 +158,7 @@ def test_onboard_reports_network_issue_without_attempting_login(monkeypatch, tmp
     ("https://te.example#", "INVALID_URL"),
 ])
 def test_onboard_invalid_address_never_probes(url, code, monkeypatch, tmp_path):
-    from teamEvolver.client import onboarding
+    from teamevolver.client import onboarding
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     probe, verify = Mock(), Mock()
@@ -173,8 +173,8 @@ def test_onboard_invalid_address_never_probes(url, code, monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("answer", ["", "yes"])
 def test_setup_first_use_checks_https_and_requires_human_before_saving_key(answer, monkeypatch, tmp_path):
-    from teamEvolver.client import discovery, onboarding
-    from teamEvolver.client.http import ProbeError
+    from teamevolver.client import discovery, onboarding
+    from teamevolver.client.http import ProbeError
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)

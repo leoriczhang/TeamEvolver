@@ -7,10 +7,10 @@ from dataclasses import replace
 
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.config_runtime import TenantConfigMissing
-from teamEvolver.openviking.settings import effective as openviking_config
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.config_runtime import TenantConfigMissing
+from teamevolver.openviking.settings import effective as openviking_config
+from teamevolver.tenants.registry import current_tenant_id
 
 from .. import config
 from ..repository import MiningRevisionConflict, make_repository

@@ -26,6 +26,6 @@ esac
 
 port="${APP_PORT:-${TEAMEVOLVER_PORT:-}}"
 if [ -n "$port" ]; then
-    exec teamEvolver start --role "$role" --port "$port"
+    exec teamevolver start --role "$role" --port "$port"
 fi
-exec teamEvolver start --role "$role"
+exec teamevolver start --role "$role"

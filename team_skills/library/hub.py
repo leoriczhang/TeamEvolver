@@ -35,7 +35,7 @@ from team_skills.library.publication import (
     publish_skill_bundle_batch,
 )
 from team_skills.library.registry import SkillIDRegistry
-from teamEvolver.storage import (
+from teamevolver.storage import (
     _VIKING_ROOT_PREFIX,
     PgObjectStore,
     build_object_store,
@@ -50,8 +50,8 @@ from .cache_operations import SkillCacheOperations
 logger = logging.getLogger(__name__)
 
 # Local-only scratch directory names, kept out of any skills root.
-_BACKUP_DIRNAME = ".teamEvolver_backups"
-_STAGE_PREFIX = ".teamEvolver_pull_stage_"
+_BACKUP_DIRNAME = ".teamevolver_backups"
+_STAGE_PREFIX = ".teamevolver_pull_stage_"
 # Serialises hub-only bundle read-modify-write (console workbench saves) so two
 # concurrent edits to one skill cannot silently drop each other's files.
 _BUNDLE_WRITE_LOCK = threading.RLock()
@@ -132,7 +132,7 @@ class SkillHub(SkillCacheOperations):
         # to OpenViking for remote Agents. None when mirroring is disabled or
         # the primary bucket is already viking.
         # Spool directory for mirror deliveries (empty = default
-        # ~/.teamEvolver/skill_mirror_spool). Kept on the hub so every enqueue
+        # ~/.teamevolver/skill_mirror_spool). Kept on the hub so every enqueue
         # writes to the same spool the flusher/status read from.
 
     @property

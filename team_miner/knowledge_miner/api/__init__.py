@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.config_runtime import TenantConfigMissing
-from teamEvolver.openviking import OpenVikingError
-from teamEvolver.tenants.registry import current_tenant_id, effective_config, get_current_tenant
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.config_runtime import TenantConfigMissing
+from teamevolver.openviking import OpenVikingError
+from teamevolver.tenants.registry import current_tenant_id, effective_config, get_current_tenant
 
 from ..config import load
 from ..openviking import clients, ensure_workspace

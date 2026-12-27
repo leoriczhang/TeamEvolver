@@ -7,9 +7,9 @@ import time
 from itertools import count
 from typing import Any, Callable, Mapping
 
-from teamEvolver.prompts.replay.continuations import SERVICE_RECOVERY
-from teamEvolver.runtime import TaskAttemptStopped
-from teamEvolver.storage.artifacts import deduplicate_artifacts
+from teamevolver.prompts.replay.continuations import SERVICE_RECOVERY
+from teamevolver.runtime import TaskAttemptStopped
+from teamevolver.storage.artifacts import deduplicate_artifacts
 
 from ._util import stable_hash
 from .hooks import (

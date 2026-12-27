@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.tenants.registry import current_tenant_id, get_current_tenant
+from teamevolver.tenants.registry import current_tenant_id, get_current_tenant
 
 from ..handlers import KIND_NORMALIZE, KIND_PULL
 from ..http import read_limited_json_body
@@ -91,7 +91,7 @@ def _register_push(router: APIRouter, accept, services) -> None:
                 body = client_session_envelope(body)
         except AgentProtocolError as exc:
             raise HTTPException(400, str(exc)) from exc
-        from teamEvolver.security.agent_principal import resolve_agent_principal
+        from teamevolver.security.agent_principal import resolve_agent_principal
 
         runtime_context = body.get("runtime_context") if isinstance(body.get("runtime_context"), dict) else {}
         tenant = get_current_tenant()
@@ -202,7 +202,7 @@ def _register_reads(router: APIRouter, tx, queries: SessionQueries) -> None:
 
 
 def _require_tenant_admin(request: Request) -> None:
-    from teamEvolver.admin.authorization import require_tenant_admin
+    from teamevolver.admin.authorization import require_tenant_admin
 
     # A tenant-token caller (agent data plane) is pre-authorized for its own
     # tenant; the console path requires a tenant admin.

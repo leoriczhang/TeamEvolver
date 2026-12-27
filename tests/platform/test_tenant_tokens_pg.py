@@ -2,8 +2,8 @@
 
 import pytest
 
-from teamEvolver.security import SecretBox, SecretRepository
-from teamEvolver.tenants.registry import TenantRegistry, hash_agent_token
+from teamevolver.security import SecretBox, SecretRepository
+from teamevolver.tenants.registry import TenantRegistry, hash_agent_token
 
 
 @pytest.fixture

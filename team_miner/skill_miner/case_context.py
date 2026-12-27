@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from teamEvolver.prompts.mining.cases import (
+from teamevolver.prompts.mining.cases import (
     CASE_ACTOR_IDENTITY_RULE,
     CASE_CANDIDATE_ANCHOR,
     CASE_COVERAGE_ANCHOR,

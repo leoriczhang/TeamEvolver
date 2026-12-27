@@ -2,9 +2,9 @@
 
 import asyncio
 
-from teamEvolver.admin.openviking_dirs import _dir_uris, _expand_ancestors
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.openviking import OpenVikingResult, ensure_directories
+from teamevolver.admin.openviking_dirs import _dir_uris, _expand_ancestors
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.openviking import OpenVikingResult, ensure_directories
 
 
 def test_openviking_bootstrap_includes_all_builtin_feature_roots():

@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from teamEvolver.database.transaction import TransactionManager
+from teamevolver.database.transaction import TransactionManager
 
 
 def source_hash(source: str) -> str:

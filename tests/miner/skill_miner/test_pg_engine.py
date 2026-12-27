@@ -10,7 +10,7 @@ import pytest
 from team_miner.skill_miner.cache import job_root, persist_cache
 from team_miner.skill_miner.engine import SkillMiningEngine
 from team_miner.skill_miner.settings import compiler_prompt
-from teamEvolver.runtime.repository import ResourceLeaseRepository
+from teamevolver.runtime.repository import ResourceLeaseRepository
 
 pytestmark = pytest.mark.postgres
 

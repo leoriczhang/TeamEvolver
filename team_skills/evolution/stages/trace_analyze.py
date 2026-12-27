@@ -38,12 +38,12 @@ from team_skills.evolution.stages.summarize import (
     _extract_session_metadata,
     build_session_trajectory,
 )
-from teamEvolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size
-from teamEvolver.llm import AsyncLLMClient
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size
+from teamevolver.llm import AsyncLLMClient
+from teamevolver.prompts.sessions.analysis import (
     TRACE_ANALYZE_SYSTEM as _TRACE_ANALYZE_SYSTEM,
 )
-from teamEvolver.prompts.sessions.analysis import (
+from teamevolver.prompts.sessions.analysis import (
     TRACE_BATCH_RULE,
     TRACE_RETRY_TEMPLATE,
 )

@@ -3,7 +3,7 @@ import json
 import re
 
 from team_skills.evolution.stages.trace_analyze import _tool_error_signals
-from teamEvolver.logging_runtime import redact
+from teamevolver.logging_runtime import redact
 
 _SIGNALS = {
     "research": re.compile(

@@ -10,7 +10,7 @@ from openai import APIError
 from team_replay.datasets.delivery_admission import admit_delivery_session
 from team_replay.datasets.historical import HistoricalSourceExcluded, has_input_materials, historical_case
 from team_replay.datasets.synthesis import synthesize_evolution_datasets
-from teamEvolver.prompts.replay.templates import (
+from teamevolver.prompts.replay.templates import (
     CASE_SYNTHESIS_RETRY_RULE,
 )
 

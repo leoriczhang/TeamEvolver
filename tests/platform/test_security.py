@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from teamEvolver.security import SecretBox, mask_secret, secret_fingerprint
+from teamevolver.security import SecretBox, mask_secret, secret_fingerprint
 
 
 def test_secret_never_appears_in_mask_or_fingerprint():

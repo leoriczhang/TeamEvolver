@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from teamEvolver.client.http import API, ProbeError, require_ready
+from teamevolver.client.http import API, ProbeError, require_ready
 
 
 @pytest.mark.parametrize(("body", "accept"), [

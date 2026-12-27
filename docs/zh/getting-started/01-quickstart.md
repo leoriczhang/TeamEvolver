@@ -36,7 +36,7 @@ CREATE SCHEMA teamevolver AUTHORIZATION te_app;
 export TEAMEVOLVER_PG_DSN='postgresql://te_app:replace-me@127.0.0.1:5432/teamevolver'
 export TEAMEVOLVER_ROOT_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export TEAMEVOLVER_SECRET_MASTER_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-teamEvolver schema apply
+teamevolver schema apply
 ```
 
 ## 3. 启动并登录
@@ -44,7 +44,7 @@ teamEvolver schema apply
 ```bash
 export TEAMEVOLVER_ENV=local
 export TEAMEVOLVER_API_HOST=127.0.0.1
-teamEvolver start --role all
+teamevolver start --role all
 ```
 
 在另一个终端访问 `http://127.0.0.1:52010/readyz`，HTTP 200 表示服务就绪。浏览器打开 `http://127.0.0.1:52010/`，按页面提示设置首个管理员的账号和密码。前台进程按 `Ctrl+C` 停止。

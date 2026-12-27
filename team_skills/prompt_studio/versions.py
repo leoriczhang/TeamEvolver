@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.tenants.registry import current_tenant_id
 
 
 class PromptVersions:

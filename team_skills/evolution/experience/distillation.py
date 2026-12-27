@@ -15,9 +15,9 @@ from team_skills.evolution.methodology import MethodologyOutputError, _ask, _tex
 from team_skills.evolution.repository import digest
 from team_skills.library.publication_policy import experience_path, safe_experience_markdown
 from team_skills.prompt_studio.catalog import effective_prompt
-from teamEvolver.observability.langfuse import private_trace_content
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.experience.distillation import ASSESS_USER_APPROVAL, AUTO_DISTILL, MANUAL_DISTILL
+from teamevolver.observability.langfuse import private_trace_content
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.experience.distillation import ASSESS_USER_APPROVAL, AUTO_DISTILL, MANUAL_DISTILL
 
 logger = logging.getLogger(__name__)
 ADMISSION_VERSION = "three-user-turns-or-model-approval-v3"
@@ -195,7 +195,7 @@ async def distill_batches(llm, *, name, published, sources, evidence_key, prompt
         payload = {**published_context(name, known), evidence_key: batch}
         if current_ma_prompt:
             from team_skills.evolution.source_context import contract_card
-            from teamEvolver.prompts.ma.evolution import DISTILLATION_SOURCE_PROMPT_GUIDANCE
+            from teamevolver.prompts.ma.evolution import DISTILLATION_SOURCE_PROMPT_GUIDANCE
 
             session_ids = dict.fromkeys(item["session_id"] for item in selected.values())
             payload.update(

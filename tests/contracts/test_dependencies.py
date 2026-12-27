@@ -23,20 +23,20 @@ BUSINESS_PACKAGES = {
 # Platform infrastructure modules that must never import business packages
 # are expected to stay infrastructure-only.
 PLATFORM_INFRA_PATHS = [
-    "teamEvolver/storage",
-    "teamEvolver/observability",
-    "teamEvolver/database",
-    "teamEvolver/openviking",
-    "teamEvolver/security",
-    "teamEvolver/managed_agents",
+    "teamevolver/storage",
+    "teamevolver/observability",
+    "teamevolver/database",
+    "teamevolver/openviking",
+    "teamevolver/security",
+    "teamevolver/managed_agents",
 ]
 
 # Old implementations that were deleted in the first cleanup round and must not be
 # revived .
 FORBIDDEN_REVIVAL_FILES = [
-    "teamEvolver/integrations/agent_protocol.py",
-    "teamEvolver/integrations/agent_registry.py",
-    "teamEvolver/integrations/skill_sync_adapters.py",
+    "teamevolver/integrations/agent_protocol.py",
+    "teamevolver/integrations/agent_registry.py",
+    "teamevolver/integrations/skill_sync_adapters.py",
 ]
 
 HTTP_METHODS = {"get", "post", "put", "delete", "patch", "head", "options"}
@@ -103,7 +103,7 @@ def _routes_in_file(path: Path):
 
 def test_no_duplicate_route_within_a_single_router_file():
     duplicates: dict[str, list[str]] = {}
-    for pkg in ["teamEvolver", *sorted(BUSINESS_PACKAGES)]:
+    for pkg in ["teamevolver", *sorted(BUSINESS_PACKAGES)]:
         base = REPO_ROOT / pkg
         if not base.exists():
             continue
@@ -125,5 +125,5 @@ def test_composed_routes_cover_every_module():
     spec.loader.exec_module(index)
     routes = index.composed_routes()
     assert {module for _, _, module in routes} == set(index.MODULES)
-    assert ("GET", "/api/auth/status", "teamEvolver/admin") in routes
+    assert ("GET", "/api/auth/status", "teamevolver/admin") in routes
     assert len(routes) == len({(method, path) for method, path, _ in routes})

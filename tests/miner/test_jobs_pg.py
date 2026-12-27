@@ -9,9 +9,9 @@ import pytest
 from team_miner.knowledge_miner.config import DEFAULTS
 from team_miner.knowledge_miner.handlers import register_handlers
 from team_miner.knowledge_miner.state import MinerState
-from teamEvolver.openviking import OpenVikingResult
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.openviking import OpenVikingResult
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.support.app import H, _login, _pod
 from tests.support.openviking import OV
 from tests.support.postgres import _run

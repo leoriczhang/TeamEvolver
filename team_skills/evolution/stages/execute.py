@@ -17,9 +17,9 @@ import json
 import os
 from typing import Any, Optional
 
-from teamEvolver.evidence import unique_evidence
-from teamEvolver.llm import AsyncLLMClient
-from teamEvolver.prompts.skills.evolution import (
+from teamevolver.evidence import unique_evidence
+from teamevolver.llm import AsyncLLMClient
+from teamevolver.prompts.skills.evolution import (
     CANDIDATE_CONSOLIDATION_RULE,
     COHORT_GUIDANCE,
     CREATE_FROM_SESSIONS_TEMPLATE,
@@ -28,16 +28,16 @@ from teamEvolver.prompts.skills.evolution import (
     HISTORICAL_EVIDENCE_GUIDANCE,
     RECONSIDERATION_GUIDANCE,
 )
-from teamEvolver.prompts.skills.evolution import (
+from teamevolver.prompts.skills.evolution import (
     EVIDENCE_ROUTING_RULES as _EVIDENCE_ROUTING_RULES,
 )
-from teamEvolver.prompts.skills.evolution import (
+from teamevolver.prompts.skills.evolution import (
     GENERALIZATION_RULES as _GENERALIZATION_RULES,
 )
-from teamEvolver.prompts.skills.evolution import (
+from teamevolver.prompts.skills.evolution import (
     MERGE_SKILL_SYSTEM as _MERGE_SKILL_SYSTEM,
 )
-from teamEvolver.prompts.skills.evolution import (
+from teamevolver.prompts.skills.evolution import (
     OUTPUT_LANGUAGE_RULE as _OUTPUT_LANGUAGE_RULE,
 )
 

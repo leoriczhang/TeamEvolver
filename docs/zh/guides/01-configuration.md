@@ -2,7 +2,7 @@
 
 ## 启动设置
 
-API 和 Worker 启动时读取环境变量；可用 `TEAMEVOLVER_CONFIG_FILE` 指定只读 YAML。环境变量优先。修改启动设置后重启相应服务，用 `teamEvolver config show` 查看脱敏后的结果。
+API 和 Worker 启动时读取环境变量；可用 `TEAMEVOLVER_CONFIG_FILE` 指定只读 YAML。环境变量优先。修改启动设置后重启相应服务，用 `teamevolver config show` 查看脱敏后的结果。
 
 | 配置 | 用途 |
 | --- | --- |

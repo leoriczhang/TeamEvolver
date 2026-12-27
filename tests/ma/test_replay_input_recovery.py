@@ -11,7 +11,7 @@ from team_ma.collection import materials
 from team_ma.discovery import replay_capability
 from team_ma.schemas import digest
 from team_replay.datasets.materials import collect_session_materials
-from teamEvolver.managed_agents import MAClient
+from teamevolver.managed_agents import MAClient
 
 
 def test_url_video_is_archived_without_credentials_and_keeps_modality(monkeypatch):

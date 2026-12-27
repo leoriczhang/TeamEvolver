@@ -8,8 +8,8 @@ from session_ingestion.commands import accept
 from session_ingestion.schemas import IngestionTaskPayload
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.prompt_studio.catalog import effective_prompt, get_prompt, pin_prompts, stage_call_options
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.prompt_runtime import prompt_context, selected
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.prompt_runtime import prompt_context, selected
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 
@@ -95,8 +95,8 @@ def test_reset_keeps_preupgrade_override_and_model_settings(pg_env, tmp_path, mo
 
 
 def test_session_trace_worker_sends_version_from_intake_after_switch(pg_env, tmp_path, monkeypatch):
-    from teamEvolver.app import build_role_services
-    from teamEvolver.config import TeamEvolverConfig
+    from teamevolver.app import build_role_services
+    from teamevolver.config import TeamEvolverConfig
 
     llm = SimpleNamespace(chat=AsyncMock(return_value='{"traces":[{"trace_id":"t1","turn_num":1,'
                                                        '"is_badcase":false,"problem_type":"other",'

@@ -2,8 +2,8 @@
 
 import json
 
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.replay.templates import (
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.replay.templates import (
     INPUT_CONTRACT_SYSTEM as SYSTEM,
 )
 

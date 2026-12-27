@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from teamEvolver.client import reporting
-from teamEvolver.client.local import (
+from teamevolver.client import reporting
+from teamevolver.client.local import (
     ClientError,
     atomic_json,
     profile_key,
@@ -59,7 +59,7 @@ def test_trae_batches_use_native_identity_and_never_guess(report_env, monkeypatc
 
 @pytest.mark.parametrize("revoke", [True, False])
 def test_worker_retries_exact_skill_report_only_while_authorized(report_env, tmp_path, revoke):
-    from teamEvolver.client.http import ApiError
+    from teamevolver.client.http import ApiError
 
     cfg, project = report_env
     source = write_report(tmp_path / "r.json", [{"prompt_text": "Test", "response_text": "Done"}])
@@ -83,7 +83,7 @@ def test_worker_retries_exact_skill_report_only_while_authorized(report_env, tmp
 
 
 def test_queued_report_does_not_follow_a_changed_project_owner(report_env, tmp_path):
-    from teamEvolver.client.http import ApiError
+    from teamevolver.client.http import ApiError
 
     cfg, project = report_env
     set_runtime_capture_scope("default", "trae", scope="global")

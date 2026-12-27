@@ -8,8 +8,8 @@ import uuid
 
 from starlette.exceptions import HTTPException
 
-from teamEvolver.storage.postgres import PostgresObjectStore
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.storage.postgres import PostgresObjectStore
+from teamevolver.tenants.registry import current_tenant_id
 
 from .config import freeze
 from .repository import decode, encode

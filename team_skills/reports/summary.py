@@ -7,7 +7,7 @@ from openai import APIError
 
 from team_skills.evolution.agent.contract import extract_json_object
 from team_skills.library.publication_policy import canonical_experience_path, experience_path
-from teamEvolver.prompts.skills.daily_report import BRIEF_RETRY, EXPERIENCE_BRIEF, SKILL_BRIEF
+from teamevolver.prompts.skills.daily_report import BRIEF_RETRY, EXPERIENCE_BRIEF, SKILL_BRIEF
 
 ACTIONS = {"added", "modified", "deleted"}
 SKILL_CHANGES_PER_OUTPUT = 2

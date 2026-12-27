@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from teamEvolver import llm
+from teamevolver import llm
 
 
 @pytest.fixture

@@ -8,13 +8,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from team_skills.evolution.methodology import MethodologyOutputError, _extract_batch
-from teamEvolver.app import create_app
-from teamEvolver.llm import AsyncLLMClient
-from teamEvolver.observability.task_logs import TaskLogBuffer, TaskLogRepository
-from teamEvolver.runtime import build_services
-from teamEvolver.runtime.tasks import HandlerResult
-from teamEvolver.runtime.worker import process_once
-from teamEvolver.tenants.registry import TenantContext
+from teamevolver.app import create_app
+from teamevolver.llm import AsyncLLMClient
+from teamevolver.observability.task_logs import TaskLogBuffer, TaskLogRepository
+from teamevolver.runtime import build_services
+from teamevolver.runtime.tasks import HandlerResult
+from teamevolver.runtime.worker import process_once
+from teamevolver.tenants.registry import TenantContext
 from tests.support.postgres import _run
 
 
@@ -121,9 +121,9 @@ def test_replay_failures_record_observed_origin(pg_env, monkeypatch, mode, origi
     from openai import OpenAI
 
     from team_replay.judging import judge_checklist
-    from teamEvolver.llm import LLMOverloadedError
-    from teamEvolver.managed_agents import MAClient, MAError
-    from teamEvolver.observability.task_logs import task_log_scope
+    from teamevolver.llm import LLMOverloadedError
+    from teamevolver.managed_agents import MAClient, MAError
+    from teamevolver.observability.task_logs import task_log_scope
 
     task = SimpleNamespace(tenant_id="alpha", task_id="test-replay", kind="skill.validate", attempt=1)
     logs = TaskLogRepository(pg_env.tx)
@@ -153,7 +153,7 @@ def test_replay_failures_record_observed_origin(pg_env, monkeypatch, mode, origi
                 await asyncio.Event().wait()
             raise LLMOverloadedError("private-tenant-queue")
 
-        monkeypatch.setattr("teamEvolver.llm._TenantLLMDispatcher.acquire", reject)
+        monkeypatch.setattr("teamevolver.llm._TenantLLMDispatcher.acquire", reject)
 
     async def attempt():
         writer = TaskLogBuffer(logs)

@@ -4,8 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 
-from teamEvolver.storage.postgres import PostgresObjectStore
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.storage.postgres import PostgresObjectStore
+from teamevolver.tenants.registry import current_tenant_id
 
 from .schemas import _json_default, session_payload_hash
 

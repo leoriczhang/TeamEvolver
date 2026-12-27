@@ -9,11 +9,11 @@ from fastapi.testclient import TestClient
 from session_ingestion.handlers import SessionIngestionDeps, register_handlers
 from session_ingestion.payloads import SessionPayloads
 from session_ingestion.stages import SessionStages
-from teamEvolver.app import build_role_services, create_app
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.app import build_role_services, create_app
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 

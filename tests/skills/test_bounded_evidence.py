@@ -7,7 +7,7 @@ import pytest
 
 from team_skills.evolution.stages.analyze import SessionAnalysisError, analyze_session
 from team_skills.evolution.stages.trace_analyze import analyze_and_dispatch_traces
-from teamEvolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size, evidence_summary_cache
+from teamevolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size, evidence_summary_cache
 
 
 class EvidenceClient:
@@ -288,7 +288,7 @@ def test_complete_reordered_coverage_reaches_final_judge_without_resending_batch
     None,
 ])
 def test_reordered_coverage_fix_still_rejects_missing_duplicate_and_foreign_records(covered):
-    from teamEvolver.evidence import _validate_summary
+    from teamevolver.evidence import _validate_summary
 
     batch = [{"record_id": "current:0"}, {"record_id": "current:1"}]
     with pytest.raises(ValueError, match="every input record"):

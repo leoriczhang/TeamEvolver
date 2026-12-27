@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from teamEvolver.prompts.mining.identity import (
+from teamevolver.prompts.mining.identity import (
     CONSOLIDATION_CONTROLS_RULE,
 )
 

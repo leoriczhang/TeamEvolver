@@ -16,9 +16,9 @@ from team_ma.schemas import validate_config
 from team_replay.historical import baseline_result
 from team_replay.preparation import prepare_cases
 from team_replay.repository import ReplayRepository
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.security import SecretBox, SecretRepository
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.managed_agents import MAClient
+from teamevolver.security import SecretBox, SecretRepository
+from teamevolver.storage.postgres import PostgresObjectStore
 
 pytestmark = pytest.mark.postgres
 

@@ -64,7 +64,7 @@ def workspace(options, *, allow_local=False):
                        "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always",
                        "-c", "protocol.ssh.allow=always",
                        "-c", "protocol.file.allow=" + ("always" if allow_local else "never"),
-                       "-c", "user.name=teamEvolver", "-c", "user.email=skills@teamevolver.local", *args]
+                       "-c", "user.name=teamevolver", "-c", "user.email=skills@teamevolver.local", *args]
             with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
                 try:
                     process = subprocess.Popen(command, cwd=repo, env=env, stdout=stdout, stderr=stderr,

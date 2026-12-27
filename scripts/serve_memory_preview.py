@@ -99,9 +99,9 @@ def main():
 
         @app.get("/")
         async def index():
-            return FileResponse(root / "teamEvolver/web/dist/index.html")
+            return FileResponse(root / "teamevolver/web/dist/index.html")
 
-        app.mount("/assets", StaticFiles(directory=root / "teamEvolver/web/dist/assets"))
+        app.mount("/assets", StaticFiles(directory=root / "teamevolver/web/dist/assets"))
         Path("/tmp/te_team_memory_preview.pid").write_text(str(os.getpid()))
         uvicorn.run(app, host="127.0.0.1", port=args.port)
 

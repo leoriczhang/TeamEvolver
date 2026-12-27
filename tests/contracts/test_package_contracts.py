@@ -21,27 +21,27 @@ BUSINESS_PACKAGES = {
 
 # Required directories contain an importable ``__init__.py``.
 PLATFORM_TARGET_PACKAGES = [
-    "teamEvolver/runtime",
-    "teamEvolver/admin/api",
-    "teamEvolver/tenants/api",
-    "teamEvolver/operations",
-    "teamEvolver/operations/api",
-    "teamEvolver/platform_docs",
-    "teamEvolver/platform_docs/api",
-    "teamEvolver/observability/api",
-    "teamEvolver/context",
-    "teamEvolver/context/api",
-    "teamEvolver/managed_agents",
+    "teamevolver/runtime",
+    "teamevolver/admin/api",
+    "teamevolver/tenants/api",
+    "teamevolver/operations",
+    "teamevolver/operations/api",
+    "teamevolver/platform_docs",
+    "teamevolver/platform_docs/api",
+    "teamevolver/observability/api",
+    "teamevolver/context",
+    "teamevolver/context/api",
+    "teamevolver/managed_agents",
 ]
 
 # Module API factories installed by the application root.
 MODULE_API_PACKAGES = [
-    "teamEvolver.admin.api",
-    "teamEvolver.tenants.api",
-    "teamEvolver.operations.api",
-    "teamEvolver.platform_docs.api",
-    "teamEvolver.observability.api",
-    "teamEvolver.context.api",
+    "teamevolver.admin.api",
+    "teamevolver.tenants.api",
+    "teamevolver.operations.api",
+    "teamevolver.platform_docs.api",
+    "teamevolver.observability.api",
+    "teamevolver.context.api",
     "session_ingestion.api",
     "team_skills.api",
     "team_replay.api",
@@ -51,7 +51,7 @@ MODULE_API_PACKAGES = [
 ]
 
 # Runtime is platform infrastructure.
-RUNTIME_INFRA_PATH = "teamEvolver/runtime"
+RUNTIME_INFRA_PATH = "teamevolver/runtime"
 
 
 def _iter_py_files(base: Path):
@@ -69,9 +69,9 @@ def test_platform_target_package_exists(pkg_path: str):
 
 
 def test_builtin_prompt_sources_are_archived_by_topic():
-    from teamEvolver.prompts.mining.assets import COMPILER_SKILLS_ROOT
+    from teamevolver.prompts.mining.assets import COMPILER_SKILLS_ROOT
 
-    prompts = REPO_ROOT / "teamEvolver/prompts"
+    prompts = REPO_ROOT / "teamevolver/prompts"
     assert {path.name for path in prompts.glob("*.py")} == {"__init__.py"}
     assert COMPILER_SKILLS_ROOT.resolve() == (prompts / "mining/compiler_skills").resolve()
     assert list(COMPILER_SKILLS_ROOT.glob("*/SKILL.md")), "compiled Skills are missing"
@@ -79,7 +79,7 @@ def test_builtin_prompt_sources_are_archived_by_topic():
         prompts / "README.md",
     }, "prompt bodies belong in the Python templates"
     legacy = REPO_ROOT / "team_miner/skill_miner/compiler_skills"
-    assert not list(legacy.rglob("SKILL.md")), "built-in compiler prompts must live under teamEvolver/prompts"
+    assert not list(legacy.rglob("SKILL.md")), "built-in compiler prompts must live under teamevolver/prompts"
 
 
 @pytest.mark.parametrize("module", MODULE_API_PACKAGES)
@@ -115,7 +115,7 @@ def test_runtime_does_not_import_business_modules():
 
 
 def test_worker_task_kinds_are_declared():
-    from teamEvolver.runtime.tasks import TASK_KINDS
+    from teamevolver.runtime.tasks import TASK_KINDS
 
     expected = {
         "session.pull",

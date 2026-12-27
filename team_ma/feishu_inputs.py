@@ -10,7 +10,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from teamEvolver.managed_agents import MAClient
+from teamevolver.managed_agents import MAClient
 
 from .repository import MARepository
 

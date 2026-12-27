@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from teamEvolver import llm
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.tasks import HandlerResult
+from teamevolver import llm
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.tasks import HandlerResult
 
 
 @pytest.mark.asyncio
@@ -86,7 +86,7 @@ async def test_cancelled_model_request_keeps_slot_until_http_call_finishes():
 
 @pytest.mark.asyncio
 async def test_tenant_lanes_new_tenant_and_replicas(tx, db):
-    from teamEvolver.runtime.tenant_workers import run_tenant_workers
+    from teamevolver.runtime.tenant_workers import run_tenant_workers
 
     blocked, first_started, other_done, archive_done = (asyncio.Event() for _ in range(4))
     active = ["busy"]
@@ -135,7 +135,7 @@ async def test_tenant_lanes_new_tenant_and_replicas(tx, db):
 
 @pytest.mark.asyncio
 async def test_default_lane_claims_all_ready_tasks_while_earlier_tasks_are_blocked(tx, db):
-    from teamEvolver.runtime.tenant_workers import run_tenant_workers
+    from teamevolver.runtime.tenant_workers import run_tenant_workers
 
     release, all_started, stop = (asyncio.Event() for _ in range(3))
     calls = []
@@ -169,7 +169,7 @@ async def test_default_lane_claims_all_ready_tasks_while_earlier_tasks_are_block
 
 @pytest.mark.asyncio
 async def test_shrink_drains_and_disabled_tenant_stops_claiming(tx, db):
-    from teamEvolver.runtime.tenant_workers import run_tenant_workers
+    from teamevolver.runtime.tenant_workers import run_tenant_workers
 
     started, release = asyncio.Event(), asyncio.Event()
     active = ["tenant"]
@@ -221,7 +221,7 @@ async def test_shrink_drains_and_disabled_tenant_stops_claiming(tx, db):
 
 @pytest.mark.asyncio
 async def test_shrink_does_not_refill_while_retired_slot_is_running(tx, db):
-    from teamEvolver.runtime.tenant_workers import run_tenant_workers
+    from teamevolver.runtime.tenant_workers import run_tenant_workers
 
     releases = [asyncio.Event(), asyncio.Event()]
     started, third = asyncio.Event(), asyncio.Event()

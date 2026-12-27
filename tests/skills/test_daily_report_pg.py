@@ -13,8 +13,8 @@ from team_skills.evolution.repository import EvolutionRepository
 from team_skills.handlers import daily_report
 from team_skills.library.bundle import diff_skill_bundles
 from team_skills.reports.snapshot import command_id, daily_report_tick
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.services import build_services
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.services import build_services
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 from tests.support.skills import _skill_md

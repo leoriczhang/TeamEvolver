@@ -11,12 +11,12 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from teamEvolver.admin.console_session import ConsoleSessionManager
-from teamEvolver.admin.identity_store import IdentityStore
-from teamEvolver.app import create_app
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.runtime.services import RuntimeServices
-from teamEvolver.tenants.registry import TenantContext, current_tenant_id
+from teamevolver.admin.console_session import ConsoleSessionManager
+from teamevolver.admin.identity_store import IdentityStore
+from teamevolver.app import create_app
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.runtime.services import RuntimeServices
+from teamevolver.tenants.registry import TenantContext, current_tenant_id
 
 # --------------------------------------------------------------------------- #
 # Faithful in-process tenant registry (postgres mode, no live PG)
@@ -122,8 +122,8 @@ class _FakeTx:
 
 
 def _build_services(config, registry) -> RuntimeServices:
-    from teamEvolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
-    from teamEvolver.runtime.tasks import build_task_registry
+    from teamevolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
+    from teamevolver.runtime.tasks import build_task_registry
 
     tx = _FakeTx()
     return RuntimeServices(
@@ -249,12 +249,12 @@ def test_only_target_tenant_admin_can_view_or_import_key(app, root, store):
 def test_tenant_admin_downloads_prefilled_zip_without_changing_portable_client(
     app, root, store, tmp_path, monkeypatch, bundled,
 ):
-    from teamEvolver import agent_skill_package
-    from teamEvolver.admin.api.client_credentials import create_router
+    from teamevolver import agent_skill_package
+    from teamevolver.admin.api.client_credentials import create_router
 
     # The lightweight tenant fixture does not mount PostgreSQL-only console routes.
     app.include_router(create_router(SimpleNamespace(tx=_FakeTx())))
-    package = tmp_path / "teamEvolver"
+    package = tmp_path / "teamevolver"
     package.mkdir()
     monkeypatch.setattr(agent_skill_package, "__file__", str(package / "agent_skill_package.py"))
     monkeypatch.setenv("TEAMEVOLVER_AGENT_HTTPS_URL", "https://te.example:8443")

@@ -40,7 +40,7 @@ def test_locks_are_hashed_and_cover_pyproject():
 
 
 def test_wheel_carries_schema_and_console_assets():
-    data = PROJECT["tool"]["setuptools"]["package-data"]["teamEvolver"]
+    data = PROJECT["tool"]["setuptools"]["package-data"]["teamevolver"]
     assert "database/schema/*.sql" in data and "web/dist/assets/*" in data
 
 
@@ -50,7 +50,7 @@ def test_runtime_image_installs_only_the_release():
     )
     assert "PYTHONPATH" not in dockerfile
     assert "COPY release/" in dockerfile and "install.sh" in dockerfile
-    assert not re.search(r"^COPY (teamEvolver|team_|session_ingestion)", dockerfile, re.M)
+    assert not re.search(r"^COPY (teamevolver|team_|session_ingestion)", dockerfile, re.M)
     assert re.search(r"apt-get install[^\n]*\bgit\b", dockerfile)
     rules = [line for line in (ROOT / ".dockerignore").read_text().splitlines() if line and not line.startswith("#")]
     assert rules == ["*", "!release/"], "build context is the release only"

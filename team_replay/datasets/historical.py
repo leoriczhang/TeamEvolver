@@ -5,8 +5,8 @@ import copy
 import json
 from urllib.parse import urlsplit
 
-from teamEvolver.prompt_runtime import selected as selected_prompt
-from teamEvolver.prompts.replay.templates import (
+from teamevolver.prompt_runtime import selected as selected_prompt
+from teamevolver.prompts.replay.templates import (
     CANDIDATE_SOURCE_CHECKLIST_ADDENDUM,
     HISTORICAL_CHECKLIST_SEPARATION_SYSTEM,
     HISTORICAL_CHECKLIST_SYSTEM,

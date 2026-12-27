@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from teamEvolver.storage.artifacts import ArtifactStore
-from teamEvolver.storage.json_snapshots import JsonSnapshots
+from teamevolver.storage.artifacts import ArtifactStore
+from teamevolver.storage.json_snapshots import JsonSnapshots
 
 from ._util import stable_hash
 from .datasets.case_views import case_view_sql

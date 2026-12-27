@@ -13,10 +13,10 @@ from team_skills.prompt_studio.context import prompt_context
 from team_skills.prompt_studio.runner import run_stage_test
 from team_skills.reports.snapshot import OPERATION, run_snapshot
 from team_skills.transfer.handler import transfer
-from teamEvolver.prompts.skills.evolution import (
+from teamevolver.prompts.skills.evolution import (
     MODEL_PROBE,
 )
-from teamEvolver.runtime import HandlerResult
+from teamevolver.runtime import HandlerResult
 
 
 async def evolve(task, services):
@@ -55,7 +55,7 @@ async def evolve(task, services):
 
             import httpx
 
-            from teamEvolver.security import SecretBox, SecretRepository
+            from teamevolver.security import SecretBox, SecretRepository
             raw = payload["tracing"]
             key = services.extras["config"].langfuse_tracing_secret_key
             if raw.get("secret_ref"):
@@ -74,8 +74,8 @@ async def evolve(task, services):
         if operation == "ov_bootstrap":
             import asyncio
 
-            from teamEvolver.admin.openviking_dirs import ensure_openviking_dirs
-            from teamEvolver.openviking.settings import effective as openviking_config
+            from teamevolver.admin.openviking_dirs import ensure_openviking_dirs
+            from teamevolver.openviking.settings import effective as openviking_config
 
             config = await openviking_config(services, task.tenant_id)
             result = await asyncio.to_thread(ensure_openviking_dirs, config,

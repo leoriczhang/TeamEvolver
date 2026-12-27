@@ -10,11 +10,11 @@ import httpx
 import pytest
 
 from team_skills import handlers
-from teamEvolver.admin import openviking_dirs
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime import HandlerOutcome
-from teamEvolver.security.secrets import SecretBox
+from teamevolver.admin import openviking_dirs
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime import HandlerOutcome
+from teamevolver.security.secrets import SecretBox
 from tests.support.config import FakeDB, FakeTxManager
 
 

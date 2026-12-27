@@ -41,7 +41,7 @@ ROUTE_RE = re.compile(
 )
 # CLI invocations: inline code spans and code-block lines that start with the command.
 # A quoted `TeamEvolver is ...` status message is not a CLI command.
-CLI_RE = re.compile(r"(?:^|`|\$ )\s*teamEvolver (?!is )((?:[a-z][a-z-]*)(?: [a-z][a-z-]*)?)\b", re.M)
+CLI_RE = re.compile(r"(?:^|`|\$ )\s*teamevolver (?!is )((?:[a-z][a-z-]*)(?: [a-z][a-z-]*)?)\b", re.M)
 CODE_RE = re.compile(r"```[^\n]*\n(.*?)```|`([^`\n]+)`", re.S)
 ENV_RE = re.compile(r"(?<![A-Z0-9_])TEAMEVOLVER_[A-Z][A-Z0-9_]*[A-Z0-9]\b")
 
@@ -94,7 +94,7 @@ def test_documented_routes_exist(index_module, route_patterns):
 
 
 def test_documented_cli_commands_exist():
-    from teamEvolver.cli import main
+    from teamevolver.cli import main
 
     runner = CliRunner()
     missing = []
@@ -103,10 +103,10 @@ def test_documented_cli_commands_exist():
             words = match.group(1).split()
             command = main.commands.get(words[0])
             if command is None:
-                missing.append(f"{page.relative_to(ROOT)}: teamEvolver {match.group(1)}")
+                missing.append(f"{page.relative_to(ROOT)}: teamevolver {match.group(1)}")
                 continue
             if len(words) > 1 and hasattr(command, "commands") and words[1] not in command.commands:
-                missing.append(f"{page.relative_to(ROOT)}: teamEvolver {match.group(1)}")
+                missing.append(f"{page.relative_to(ROOT)}: teamevolver {match.group(1)}")
     assert not missing, "documented CLI commands do not exist:\n" + "\n".join(missing)
     assert runner.invoke(main, ["--help"]).exit_code == 0
 
@@ -114,7 +114,7 @@ def test_documented_cli_commands_exist():
 def test_documented_env_vars_are_read_by_code():
     sources = []
     for pattern in (
-        "teamEvolver/**/*.py",
+        "teamevolver/**/*.py",
         "session_ingestion/**/*.py",
         "team_*/**/*.py",
         "container_start.sh",

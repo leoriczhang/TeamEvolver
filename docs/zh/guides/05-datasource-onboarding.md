@@ -29,4 +29,4 @@
 
 ## 命令行操作
 
-`teamEvolver datasource --help` 列出 `status`、`bind`、`test`、`list` 和 `pull`。传入 `--tenant` 选择租户。异步测试、预览和拉取返回任务 ID，结果可在 `GET /api/datasource/jobs/{job_id}/result` 查询。
+`teamevolver datasource --help` 列出 `status`、`bind`、`test`、`list` 和 `pull`。传入 `--tenant` 选择租户。异步测试、预览和拉取返回任务 ID，结果可在 `GET /api/datasource/jobs/{job_id}/result` 查询。

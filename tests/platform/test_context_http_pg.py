@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from teamEvolver.tenants.registry import TenantContext
+from teamevolver.tenants.registry import TenantContext
 from tests.support.app import _pod
 from tests.support.openviking import OV
 
@@ -25,7 +25,7 @@ def test_context_endpoints_survive_api_restart_and_bind_user(pg_env, tmp_path, m
     # fixture: the resolver still requires the tenant token and user_id.
     from fastapi.testclient import TestClient
 
-    from teamEvolver.app import create_app
+    from teamevolver.app import create_app
 
     a = _pod(pg_env, tmp_path, monkeypatch, pod="a").app.state.services
     a.extras["context_client_factory"] = lambda *_: ov
@@ -67,9 +67,9 @@ def test_context_endpoints_survive_api_restart_and_bind_user(pg_env, tmp_path, m
 def test_context_commit_uses_upstream_context_parts(pg_env, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from teamEvolver.app import create_app
-    from teamEvolver.context.repository import ContextRepository
-    from teamEvolver.security.agent_principal import AgentPrincipal
+    from teamevolver.app import create_app
+    from teamevolver.context.repository import ContextRepository
+    from teamevolver.security.agent_principal import AgentPrincipal
 
     ov = OV()
     services = _pod(pg_env, tmp_path, monkeypatch, pod="a").app.state.services
@@ -114,8 +114,8 @@ def test_context_commit_uses_upstream_context_parts(pg_env, tmp_path, monkeypatc
 def test_context_resolve_budget_and_skill_identity_dedup(pg_env, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from teamEvolver.app import create_app
-    from teamEvolver.openviking import OpenVikingResult
+    from teamevolver.app import create_app
+    from teamevolver.openviking import OpenVikingResult
 
     class SearchOV(OV):
         async def request(self, method, path, **kwargs):
@@ -162,8 +162,8 @@ def test_context_resolve_budget_and_skill_identity_dedup(pg_env, tmp_path, monke
 def test_context_remember_bootstraps_missing_personal_memory_directories(pg_env, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from teamEvolver.app import create_app
-    from teamEvolver.openviking import OpenVikingResult
+    from teamevolver.app import create_app
+    from teamevolver.openviking import OpenVikingResult
 
     class MissingDirectoriesOV(OV):
         def __init__(self):

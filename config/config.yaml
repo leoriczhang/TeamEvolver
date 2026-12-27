@@ -19,7 +19,7 @@ logging:
   level: INFO
   console_enabled: true
   file_enabled: true
-  directory: ~/.teamEvolver
+  directory: ~/.teamevolver
   max_file_mb: 100
   retention_days: 14
   max_total_mb: 2048

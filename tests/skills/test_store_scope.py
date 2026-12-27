@@ -13,7 +13,7 @@ from team_skills.api.candidates import CandidateRepository
 from team_skills.api.candidates import create_router as candidates_router
 from team_skills.api.store_scope import install
 from team_skills.library.store import snapshot
-from teamEvolver.managed_agents import MAError
+from teamevolver.managed_agents import MAError
 
 
 @pytest.mark.parametrize("nested", [False, True])

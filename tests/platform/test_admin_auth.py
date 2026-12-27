@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from teamEvolver.admin.console_session import ConsoleSessionManager
-from teamEvolver.app import create_app
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.runtime.services import RuntimeServices
+from teamevolver.admin.console_session import ConsoleSessionManager
+from teamevolver.app import create_app
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.runtime.services import RuntimeServices
 from tests.support.app import stub_app_transaction
 
 # --------------------------------------------------------------------------- #
@@ -23,8 +23,8 @@ def _build_api_services(config) -> RuntimeServices:
     ``extras['console_sessions']``; it never touches ``tasks``/``leases``, so a
     stub transaction manager is sufficient here. Job APIs have their own tests.
     """
-    from teamEvolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
-    from teamEvolver.runtime.tasks import build_task_registry
+    from teamevolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
+    from teamevolver.runtime.tasks import build_task_registry
 
     tx = stub_app_transaction()
     return RuntimeServices(

@@ -10,7 +10,7 @@ import pytest
 
 from team_replay.adapters.managed_agents import ManagedAgentsFactory
 from team_replay.hooks import ReplayContext, ReplayTreatment
-from teamEvolver.managed_agents import MAError
+from teamevolver.managed_agents import MAError
 from tests.support.managed_agents import FakeEffects, FakeMA, save_artifact
 
 

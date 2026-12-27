@@ -5,9 +5,9 @@ from urllib.error import HTTPError
 
 import pytest
 
-from teamEvolver.client import __main__ as cli
-from teamEvolver.client import discovery, onboarding
-from teamEvolver.client.http import ProbeError
+from teamevolver.client import __main__ as cli
+from teamevolver.client import discovery, onboarding
+from teamevolver.client.http import ProbeError
 
 
 def test_discovery_fetches_one_public_hint_without_credentials(monkeypatch):
@@ -122,7 +122,7 @@ def test_onboard_offers_one_command_on_advertised_private_ip_without_trusting_it
 def test_target_for_allows_guided_reconfigure_to_update_profile_url_and_user_id(monkeypatch):
     from types import SimpleNamespace
 
-    from teamEvolver.client import onboarding as ob
+    from teamevolver.client import onboarding as ob
 
     monkeypatch.setattr(ob, "require_ready", Mock())
     previous = {

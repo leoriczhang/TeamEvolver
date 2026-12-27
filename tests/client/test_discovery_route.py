@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from teamEvolver.app import create_app
+from teamevolver.app import create_app
 
 PROFILE_DISCOVERY = {"version": 1, "routing": "project-first", "credential_scope": "instance-tenant"}
 

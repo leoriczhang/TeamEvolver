@@ -29,11 +29,11 @@ def main():
     if args.skill_zip and args.output.resolve() == args.skill_zip.resolve():
         parser.error("The client and Skill zip need separate paths")
     repo = Path(__file__).resolve().parents[1]
-    source = repo / "teamEvolver" / "client"
+    source = repo / "teamevolver" / "client"
     license_file = repo / "LICENSE"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        client_root = root / "teamEvolver" / "client"
+        client_root = root / "teamevolver" / "client"
         client_root.mkdir(parents=True)
         for module in sorted(source.glob("*.py")):
             shutil.copyfile(module, client_root / module.name)
@@ -45,9 +45,9 @@ def main():
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(doc, dest)
         shutil.copyfile(license_file, root / "LICENSE.txt")
-        (root / "teamEvolver" / "__init__.py").touch()
+        (root / "teamevolver" / "__init__.py").touch()
         (root / "__main__.py").write_text(
-            "from teamEvolver.client.update_state import entrypoint\n\nraise SystemExit(entrypoint())\n",
+            "from teamevolver.client.update_state import entrypoint\n\nraise SystemExit(entrypoint())\n",
             encoding="utf-8",
         )
         zipapp.create_archive(root, args.output, interpreter="/usr/bin/env python3", compressed=True)

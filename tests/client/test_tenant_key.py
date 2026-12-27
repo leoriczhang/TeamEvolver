@@ -3,10 +3,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from teamEvolver.client import __main__ as cli
-from teamEvolver.client import capture, onboarding
-from teamEvolver.client.http import ApiError
-from teamEvolver.client.local import ClientError, atomic_json, capture_policy, config, profile_key, read_json
+from teamevolver.client import __main__ as cli
+from teamevolver.client import capture, onboarding
+from teamevolver.client.http import ApiError
+from teamevolver.client.local import ClientError, atomic_json, capture_policy, config, profile_key, read_json
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def test_failed_verification_does_not_store_key(key_setup, error):
 
 def test_no_plaintext_key_or_prompt_on_unconfirmed_https(key_setup, monkeypatch):
     args, _, _, factory, readiness = key_setup
-    from teamEvolver.client.http import ProbeError
+    from teamevolver.client.http import ProbeError
 
     def discover(_, *, policy):
         policy["trust_on_first_use"] = True

@@ -13,12 +13,12 @@ import pytest
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.api import _register_agent_user_routes
-from teamEvolver.admin.identity_store import IdentityStore
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.database import SchemaRunner, discover_migrations
-from teamEvolver.database.pool import DatabasePool
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.admin.api import _register_agent_user_routes
+from teamevolver.admin.identity_store import IdentityStore
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.database import SchemaRunner, discover_migrations
+from teamevolver.database.pool import DatabasePool
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 
 
 @pytest.fixture

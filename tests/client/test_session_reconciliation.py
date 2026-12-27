@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from teamEvolver.client import capture, receipts, repair, transcripts
-from teamEvolver.client.local import atomic_json, profile_key
+from teamevolver.client import capture, receipts, repair, transcripts
+from teamevolver.client.local import atomic_json, profile_key
 from tests.support.client import write_jsonl
 
 

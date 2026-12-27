@@ -6,13 +6,13 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.database.schema_runner import discover_migrations
-from teamEvolver.runtime.capacity import TenantCapacity
-from teamEvolver.runtime.leases import LeaseGuard
-from teamEvolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
-from teamEvolver.tenants.api import create_router
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.database.schema_runner import discover_migrations
+from teamevolver.runtime.capacity import TenantCapacity
+from teamevolver.runtime.leases import LeaseGuard
+from teamevolver.runtime.repository import ResourceLeaseRepository, WorkerTaskRepository
+from teamevolver.tenants.api import create_router
 
 pytestmark = pytest.mark.postgres
 

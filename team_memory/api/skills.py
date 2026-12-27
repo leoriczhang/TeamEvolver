@@ -2,8 +2,8 @@
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.openviking import OpenVikingClient
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.openviking import OpenVikingClient
 
 from ..openviking import get_skill
 
@@ -13,13 +13,13 @@ def create_router(services):
 
     def client(request):
         require_tenant_admin(getattr(request.state, "console_user", None))
-        from teamEvolver.tenants.registry import effective_config, get_current_tenant
+        from teamevolver.tenants.registry import effective_config, get_current_tenant
         cfg = effective_config(None, get_current_tenant(), services.extras["config"])
         return OpenVikingClient(endpoint=cfg.sharing_viking_endpoint, api_key=cfg.sharing_viking_api_key,
                                 account_id=cfg.sharing_viking_account, user=cfg.sharing_viking_user or "team")
 
     async def name(stage):
-        from teamEvolver.tenants.registry import current_tenant_id
+        from teamevolver.tenants.registry import current_tenant_id
         if stage not in {"aggregation", "maintenance"}:
             raise HTTPException(400, "invalid Skill stage")
         async with services.tx.tenant_tx(current_tenant_id()) as conn:
@@ -56,7 +56,7 @@ def create_router(services):
         c = client(request)
         try:
             uri, slug = await name(stage)
-            from teamEvolver.openviking.compile import CompileClient
+            from teamevolver.openviking.compile import CompileClient
             r = await get_skill(CompileClient(c), slug)
             if not r.ok:
                 raise HTTPException(r.status_code, "maintenance Skill unavailable")
@@ -83,12 +83,12 @@ def create_router(services):
         # A publish is an external mutation; accept a persistent Memory job.
         import uuid
 
-        from teamEvolver.tenants.registry import current_tenant_id
+        from teamevolver.tenants.registry import current_tenant_id
 
         from ..repository import MemoryRepository
         from ..schemas import run_payload
         tenant = current_tenant_id()
-        from teamEvolver.tenants.registry import effective_config, get_current_tenant
+        from teamevolver.tenants.registry import effective_config, get_current_tenant
         config = effective_config(None, get_current_tenant(), services.extras["config"])
         rid = "memory:" + uuid.uuid4().hex
         async with services.tx.tenant_tx(tenant) as conn:

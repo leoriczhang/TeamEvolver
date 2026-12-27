@@ -8,7 +8,7 @@ import json
 import re
 import uuid
 
-from teamEvolver.storage.json_snapshots import JsonSnapshots, canonical
+from teamevolver.storage.json_snapshots import JsonSnapshots, canonical
 
 from .._util import normalize_artifact_rel_path, stable_hash
 from .case_views import MAX_MATERIAL_BYTES, case_view_sql

@@ -16,7 +16,7 @@ from team_skills.library.repository import (
     bundle_metadata,
     require_validated_update,
 )
-from teamEvolver.managed_agents import MAClient, MAError
+from teamevolver.managed_agents import MAClient, MAError
 
 from .discovery import agent_graph, cloud_references, read_skill_zip, resolve_live_skill_versions
 from .repository import MARepository

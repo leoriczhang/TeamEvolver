@@ -36,7 +36,7 @@ Set the connection and keys in the same terminal. The service Root Key is used f
 export TEAMEVOLVER_PG_DSN='postgresql://te_app:replace-me@127.0.0.1:5432/teamevolver'
 export TEAMEVOLVER_ROOT_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export TEAMEVOLVER_SECRET_MASTER_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-teamEvolver schema apply
+teamevolver schema apply
 ```
 
 ## 3. Start and sign in
@@ -44,7 +44,7 @@ teamEvolver schema apply
 ```bash
 export TEAMEVOLVER_ENV=local
 export TEAMEVOLVER_API_HOST=127.0.0.1
-teamEvolver start --role all
+teamevolver start --role all
 ```
 
 From another terminal, check `http://127.0.0.1:52010/readyz` for HTTP 200. Open `http://127.0.0.1:52010/` in a browser and set the first administrator's username and password. Press `Ctrl+C` to stop the foreground process.

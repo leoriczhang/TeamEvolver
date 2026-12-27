@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 from starlette.exceptions import HTTPException
 
-from teamEvolver.prompts.mining.identity import (
+from teamevolver.prompts.mining.identity import (
     MERGE_MAP_OUTPUT_RULE,
     MERGE_PACKET_DISPOSITION_RULE,
 )

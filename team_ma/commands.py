@@ -32,7 +32,7 @@ async def enqueue(conn, services, *, tenant_id, connection_id, kind, body=None, 
             payload["prompt_snapshot"] = existing["input"]["prompt_snapshot"]
     elif kind == "ma.prompt":
         from team_skills.prompt_studio.catalog import pin_prompts
-        from teamEvolver.config_runtime import ConfigRepository
+        from teamevolver.config_runtime import ConfigRepository
         config = await ConfigRepository(services.tx).read_tenant_module(conn, "skills")
         payload["prompt_snapshot"] = pin_prompts(
             config.config, ("ma_prompt_normalize", "ma_prompt_review", "ma_prompt_evolve"),

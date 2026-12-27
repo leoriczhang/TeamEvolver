@@ -6,11 +6,11 @@ import json
 from hashlib import sha256
 from typing import Any, Optional
 
-from teamEvolver.config import DEFAULT_LLM_MAX_TOKENS
-from teamEvolver.prompts.replay import templates as replay
-from teamEvolver.prompts.sessions import analysis as session_analysis
-from teamEvolver.prompts.skills import blacklist as blacklist_prompts
-from teamEvolver.prompts.skills import evolution as skill_evolution
+from teamevolver.config import DEFAULT_LLM_MAX_TOKENS
+from teamevolver.prompts.replay import templates as replay
+from teamevolver.prompts.sessions import analysis as session_analysis
+from teamevolver.prompts.skills import blacklist as blacklist_prompts
+from teamevolver.prompts.skills import evolution as skill_evolution
 
 from ..config import evidence_thresholds
 from . import blacklist

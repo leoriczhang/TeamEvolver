@@ -18,7 +18,7 @@ TeamEvolver 是 Agent 团队能力进化控制面：一个模块化单体，同�
 
 ```bash
 # 环境（按 requirements.lock 带 hash 安装，再 --no-deps -e .）
-bash scripts/install_teamEvolver.sh
+bash scripts/install_teamevolver.sh
 source .venv/bin/activate
 npm --prefix web-ui ci
 
@@ -30,19 +30,19 @@ python -m pytest
 python -m pytest tests/test_xxx.py::test_case
 
 # Lint（ruff：line-length 120，select E/F/I）
-ruff check teamEvolver session_ingestion team_skills team_replay team_memory team_miner team_ma tests
+ruff check teamevolver session_ingestion team_skills team_replay team_memory team_miner team_ma tests
 
 # 数据库 Schema（应用进程不在启动时建表）
-teamEvolver schema apply
-teamEvolver schema status
+teamevolver schema apply
+teamevolver schema status
 
 # 服务
-teamEvolver start --role all          # 仅 TEAMEVOLVER_ENV=local
-teamEvolver start --role api
-teamEvolver start --role worker
-teamEvolver status
-teamEvolver config show
-teamEvolver stop
+teamevolver start --role all          # 仅 TEAMEVOLVER_ENV=local
+teamevolver start --role api
+teamevolver start --role worker
+teamevolver status
+teamevolver config show
+teamevolver stop
 
 # 前端构建（改动 web-ui/ 时）
 npm --prefix web-ui run build
@@ -55,7 +55,7 @@ python -m pytest tests/contracts/test_docs.py
 ## 代码结构
 
 ```text
-teamEvolver/            平台层
+teamevolver/            平台层
 ├── app.py              唯一 FastAPI 工厂与业务组合根
 ├── bootstrap.py        只读启动配置（环境变量 + 可选 YAML）
 ├── config_runtime.py   PG 全局配置与租户模块配置（revision CAS）
@@ -74,13 +74,13 @@ team_memory/            团队 Memory 聚合、DreamCycle 维护、Memory Replay
 team_miner/             挖掘模块组合入口
 ├── knowledge_miner/    知识库挖掘，资料 → Wiki
 └── skill_miner/        Skill 挖掘，资料 → Skill 包
-web-ui/                 React + TypeScript 控制台，构建到 teamEvolver/web/dist/
+web-ui/                 React + TypeScript 控制台，构建到 teamevolver/web/dist/
 tests/                  按领域组织的单元、集成、架构契约和验收测试
 docs/                   中英双语产品文档和公开接入协议
 engineering/            仓库协作与内部操作手册
 ```
 
-业务模块提供 `api/`（`create_router(services, **kwargs)`）、Handler、配置和 Repository，由 `teamEvolver/app.py` 装配。Schema 随实际领域契约组织，不创建空文件占位。
+业务模块提供 `api/`（`create_router(services, **kwargs)`）、Handler、配置和 Repository，由 `teamevolver/app.py` 装配。Schema 随实际领域契约组织，不创建空文件占位。
 
 Python 测试只从 `tests/` 收集，按领域归档，命名使用职责而非实施阶段。公共 fixture、fake 和数据工厂放在 `tests/support/`，禁止从 `test_*.py` 相互导入。具体约定见 [测试指南](./tests/README.md)；历史实施证据不作为长期测试的运行依赖。
 
@@ -89,21 +89,21 @@ Python 测试只从 `tests/` 收集，按领域归档，命名使用职责而非
 分层与依赖：
 
 - Router 只做认证、校验和短事务受理；LLM、Replay、Compile 轮询、批量文件处理和外部投递一律写入 `worker_tasks` 返回 `202`，由 Worker Handler 执行。不引入独立 Service 层。
-- `teamEvolver/database`、`runtime`、`storage`、`openviking`、`llm.py`、`observability` 不导入业务模块；业务模块不导入 `teamEvolver.app` 或其他模块的 Handler。
-- FastAPI 只出现在 `teamEvolver/app.py`、`teamEvolver/runtime/http_runtime.py` 和各模块 `api/`。
+- `teamevolver/database`、`runtime`、`storage`、`openviking`、`llm.py`、`observability` 不导入业务模块；业务模块不导入 `teamevolver.app` 或其他模块的 Handler。
+- FastAPI 只出现在 `teamevolver/app.py`、`teamevolver/runtime/http_runtime.py` 和各模块 `api/`。
 - Repository 只访问本领域表。手写生产代码单文件不超过 1000 行。
 - 这些规则由 `tests/contracts/test_dependencies.py`、`tests/contracts/test_package_contracts.py`、`tests/contracts/test_application_contracts.py` 检查。
 
 存储与配置：
 
 - TE 可变状态写 PostgreSQL；MA Skill 变更受理为 Worker 命令并写 MA 云端。本机目录只放临时文件、日志、PID 和可重建缓存。外部存储故障时不回退本机目录。
-- Schema 变更只追加新的版本 SQL 到 `teamEvolver/database/schema/`，已发布的版本文件不改。
+- Schema 变更只追加新的版本 SQL 到 `teamevolver/database/schema/`，已发布的版本文件不改。
 - 租户模块配置缺失时返回 503，不回退 YAML；配置写入使用 `expected_revision`，长任务固定受理时的 revision。
 - 凭证只以 Secret Ref 保存，接口与日志不出现明文。
 
 并发：
 
-- 模型调用经 `teamEvolver/llm.py` 的租户专用线程池与队列；Worker 使用租户独立容量及跨副本所有权租约。修改容量或排空逻辑时，验证一个租户满载后其他租户与入库阶段仍能推进。
+- 模型调用经 `teamevolver/llm.py` 的租户专用线程池与队列；Worker 使用租户独立容量及跨副本所有权租约。修改容量或排空逻辑时，验证一个租户满载后其他租户与入库阶段仍能推进。
 - 路由中的同步 I/O 用 `asyncio.to_thread`，不阻塞事件循环。
 - 跨副本互斥用 `resource_leases` 或数据库行锁，不依赖进程内锁。
 
@@ -115,7 +115,7 @@ Skill 与 Replay：
 
 进程：
 
-- 进程操作只用精确 PID，禁止 `pgrep -f teamEvolver` 之类宽匹配；`--daemon` 的 PID 文件由 `teamEvolver/runtime_state.py:pid_file_path` 决定。
+- 进程操作只用精确 PID，禁止 `pgrep -f teamevolver` 之类宽匹配；`--daemon` 的 PID 文件由 `teamevolver/runtime_state.py:pid_file_path` 决定。
 - 代码改动后重启服务才生效。
 
 ## 提交前验证清单

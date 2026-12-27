@@ -15,9 +15,9 @@ from collections import Counter
 
 import httpx
 
-from teamEvolver.managed_agents import MAError
-from teamEvolver.managed_agents.events import child_threads, complete, metrics, stable_end, tag_values, text, turns
-from teamEvolver.managed_agents.membership import member_refs, split_member_config
+from teamevolver.managed_agents import MAError
+from teamevolver.managed_agents.events import child_threads, complete, metrics, stable_end, tag_values, text, turns
+from teamevolver.managed_agents.membership import member_refs, split_member_config
 
 from ..artifacts import archived_delivery_hashes, skill_treatment_files, skill_treatment_members
 from ..hooks import AgentObservation, ReplayUnsupported
@@ -357,7 +357,7 @@ class ManagedAgentsSession:
 
     async def _original_material(self, material, raw):
         """Verify existing native Files without acquiring cleanup ownership."""
-        from teamEvolver.managed_agents.client import _bounded, validate_url
+        from teamevolver.managed_agents.client import _bounded, validate_url
 
         lookup = self.cap.get("original_file_id")
         ident = await lookup(self.record, material) if lookup else ""
@@ -686,7 +686,7 @@ class ManagedAgentsSession:
 
     async def _ready(self):
         """Read a bootstrap proof from real Files bytes before any task message."""
-        from teamEvolver.managed_agents.client import _bounded, validate_url
+        from teamevolver.managed_agents.client import _bounded, validate_url
         probe = (self.record["config"].get("runtime_binding") or {}).get("ready_probe_message")
         if probe:
             # Some real MA deployments register setup outputs only after a tool
@@ -931,7 +931,7 @@ class ManagedAgentsSession:
                     url = item.get("download_url")
                 if not url:
                     continue
-                from teamEvolver.managed_agents.client import _bounded, validate_url
+                from teamevolver.managed_agents.client import _bounded, validate_url
                 validate_url(url.split("?", 1)[0], allow_loopback=self.client.allow_loopback)
                 async with self.client.download_http.stream("GET", url) as response:
                     if response.status_code != 200:

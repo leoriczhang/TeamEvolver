@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import hashlib
 
-from teamEvolver.prompts.memory.templates import (
+from teamevolver.prompts.memory.templates import (
     DEFAULT_OKF_SKILL_BODY as DEFAULT_OKF_SKILL_BODY,
 )
 

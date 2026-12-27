@@ -36,8 +36,8 @@ from team_skills.evolution.agent.tools import ToolContext, ToolRegistry, build_p
 from team_skills.evolution.experience.recurrence import CONTEXT_KEY, cites_recurrence
 from team_skills.evolution.kernel.enums import DecisionAction
 from team_skills.evolution.session_processing import supports_method
-from teamEvolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size, dumps
-from teamEvolver.prompts.skills.agent import (
+from teamevolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size, dumps
+from teamevolver.prompts.skills.agent import (
     CANDIDATE_DISTINCTION_REQUIRED,
     CONTINUE_ACCEPTED_PLAN,
     EDIT_ANCHOR_NOTE,
@@ -360,7 +360,7 @@ async def run_skill_agent(
     if system:
         system = f"{system}\n\n{appendix}"
     if stage != "merge":
-        from teamEvolver.prompts.skills.routing import DISCOVERY
+        from teamevolver.prompts.skills.routing import DISCOVERY
         system += "\n\n" + DISCOVERY
 
     if stage == "merge":

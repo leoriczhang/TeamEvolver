@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 from starlette.exceptions import HTTPException
 
-from teamEvolver.prompts.mining.cases import (
+from teamevolver.prompts.mining.cases import (
     CASE_BATCH_TRANSPORT_RULE,
     CASE_PACKET_EVIDENCE_RULE,
 )

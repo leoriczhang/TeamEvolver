@@ -7,8 +7,8 @@ from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.replay.templates import (
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.replay.templates import (
     EXTRACT_SYSTEM,
 )
 

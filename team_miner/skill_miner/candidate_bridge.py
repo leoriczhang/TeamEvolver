@@ -19,7 +19,7 @@ from team_skills.evolution.repository import lock_key
 from team_skills.library import frontmatter
 from team_skills.library.bundle import bundle_tree_sha256, diff_skill_bundles, encode_bundle_payload
 from team_skills.library.repository import SkillLibraryRepository, validate_bundle, validate_skill_name
-from teamEvolver.config_runtime import ConfigRepository
+from teamevolver.config_runtime import ConfigRepository
 
 from . import benchmark_format
 from .candidate_materials import hydrate, materialize

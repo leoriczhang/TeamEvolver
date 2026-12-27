@@ -6,7 +6,7 @@ import pytest
 from team_ma import replay_live_skills
 from team_ma.discovery import read_skill_zip
 from team_skills.library.bundle import bundle_tree_sha256
-from teamEvolver.managed_agents import MAClient
+from teamevolver.managed_agents import MAClient
 from tests.support.managed_agents import skill_zip
 
 

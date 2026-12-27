@@ -25,7 +25,7 @@ from typing import Any
 
 from team_replay.datasets.schema import document_skill_ids
 from team_skills.library.frontmatter import parse_skill_md_text
-from teamEvolver.prompts.mining.common import (
+from teamevolver.prompts.mining.common import (
     LEGACY_MINER_SKILL_BODY,
     MULTI_MINER_OUTPUT_RULES,
     MULTI_MINER_PLANNING_RULES,

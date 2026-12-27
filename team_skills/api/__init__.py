@@ -18,7 +18,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException
 
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..config import load_skills_config
 from ..evolution.history import version_context
@@ -94,7 +94,7 @@ class _SkillsContext:
         self.config = config
 
     async def limits(self, conn):
-        from teamEvolver.config_runtime import TenantConfigMissing
+        from teamevolver.config_runtime import TenantConfigMissing
 
         try:
             return (await load_skills_config(self.config_repo, conn)).bundle_limits
@@ -121,7 +121,7 @@ def _http_error(exc: SkillLibraryError) -> HTTPException:
 
 
 def _require_tenant_admin(request: Request) -> None:
-    from teamEvolver.admin.authorization import require_tenant_admin
+    from teamevolver.admin.authorization import require_tenant_admin
 
     require_tenant_admin(getattr(request.state, "console_user", None))
 
@@ -545,7 +545,7 @@ def _register_agent_pull(router: APIRouter, ctx: _SkillsContext) -> None:
         description="自有 Agent 按用户身份读取可分发的 Skill；用 If-None-Match 检查变化，未变化返回 304。",
     )
     async def sync_skills(request: Request, user_id: str = ""):  # noqa: ANN202
-        from teamEvolver.security.agent_principal import resolve_agent_principal
+        from teamevolver.security.agent_principal import resolve_agent_principal
 
         principal = resolve_agent_principal(request, ctx.config, user_id)
         async with ctx.tx.tenant_tx(principal.tenant_id) as conn:

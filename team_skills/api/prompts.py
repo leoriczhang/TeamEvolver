@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
 from session_ingestion.queries import SessionQueries
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..candidates.repository import CandidateRepository
 from ..commands import enqueue_command
@@ -134,7 +134,7 @@ def create_router(services):
                 if raw.get("api_key"):
                     import os
 
-                    from teamEvolver.security import SecretBox, SecretRepository
+                    from teamevolver.security import SecretBox, SecretRepository
                     master = os.environ.get("TEAMEVOLVER_SECRET_MASTER_KEY") or os.environ.get(
                         "TEAMEVOLVER_ROOT_API_KEY")
                     if not master:

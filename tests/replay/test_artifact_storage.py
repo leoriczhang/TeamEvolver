@@ -19,9 +19,9 @@ from team_replay.execution import run_branch
 from team_replay.hooks import AgentObservation
 from team_replay.repository import ReplayRepository
 from team_replay.visual_prompt import judge_content
-from teamEvolver.storage.artifacts import ArtifactStore, deduplicate_artifacts, reference
-from teamEvolver.storage.postgres import PostgresObjectStore
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.storage.artifacts import ArtifactStore, deduplicate_artifacts, reference
+from teamevolver.storage.postgres import PostgresObjectStore
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 from tests.support.postgres import _run
 
 # Real decodable 1x1 PNG.

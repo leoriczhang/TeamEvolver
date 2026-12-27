@@ -29,4 +29,4 @@ For background jobs, follow the returned `status_url`. On `succeeded`, get the b
 
 ## Command line
 
-`teamEvolver datasource --help` lists `status`, `bind`, `test`, `list` and `pull`. Select the tenant with `--tenant`. Asynchronous tests, previews and pulls return a job ID. Read results with `GET /api/datasource/jobs/{job_id}/result`.
+`teamevolver datasource --help` lists `status`, `bind`, `test`, `list` and `pull`. Select the tenant with `--tenant`. Asynchronous tests, previews and pulls return a job ID. Read results with `GET /api/datasource/jobs/{job_id}/result`.

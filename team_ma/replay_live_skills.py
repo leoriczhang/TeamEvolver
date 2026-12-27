@@ -4,8 +4,8 @@ import asyncio
 import copy
 
 from team_skills.library.bundle import bundle_tree_sha256
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.managed_agents.membership import member_refs
+from teamevolver.managed_agents import MAClient
+from teamevolver.managed_agents.membership import member_refs
 
 from .discovery import agent_graph, read_skill_zip
 from .repository import MARepository

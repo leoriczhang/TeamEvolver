@@ -6,15 +6,15 @@ from unittest.mock import Mock
 import pytest
 
 from team_skills.library.bundle import bundle_tree_sha256
-from teamEvolver.client import bundles, capture, reporting
-from teamEvolver.client.local import (
+from teamevolver.client import bundles, capture, reporting
+from teamevolver.client.local import (
     ClientError,
     atomic_json,
     config,
     profile_key,
     set_runtime_capture_scope,
 )
-from teamEvolver.client.transcripts import Turn
+from teamevolver.client.transcripts import Turn
 from tests.support.client import write_jsonl
 
 
@@ -116,7 +116,7 @@ def test_workbuddy_skill_report_gets_injected_skills_from_configured_dest(tmp_pa
                      "team_skills": {"dests": {"workbuddy": str(skills)}}},
     })
     set_runtime_capture_scope("default", "workbuddy", scope="project", project=project)
-    from teamEvolver.client import reporting
+    from teamevolver.client import reporting
     doc = reporting.build_report(
         {"turns": [{"prompt_text": "Do it", "response_text": "Done"}]},
         runtime="workbuddy", project=project, user="alice", since=0,

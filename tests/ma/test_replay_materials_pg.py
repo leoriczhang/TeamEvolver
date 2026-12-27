@@ -8,7 +8,7 @@ import pytest
 
 from session_ingestion.repository import SessionIngestionRepository
 from team_ma.replay_support import capabilities
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.storage.postgres import PostgresObjectStore
 
 pytestmark = pytest.mark.postgres
 

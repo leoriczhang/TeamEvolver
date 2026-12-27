@@ -10,9 +10,9 @@ import zipfile
 
 from starlette.exceptions import HTTPException
 
-from teamEvolver.openviking import OpenVikingClient
-from teamEvolver.openviking.settings import effective as openviking_config
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.openviking import OpenVikingClient
+from teamevolver.openviking.settings import effective as openviking_config
+from teamevolver.tenants.registry import current_tenant_id
 
 from .skill_package import (  # noqa: F401
     _skill_content_signature,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from teamEvolver.runtime import HandlerResult, TaskAttemptStopped
+from teamevolver.runtime import HandlerResult, TaskAttemptStopped
 
 from .merge import compile_stage
 from .openviking import clients

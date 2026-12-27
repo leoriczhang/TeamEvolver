@@ -10,7 +10,7 @@ from team_skills.candidates.repository import CandidateRepository, CandidateStat
 from team_skills.config import load_skills_config
 from team_skills.evolution.candidate_pipeline import submit_validation
 from team_skills.evolution.history import candidate_payload
-from teamEvolver.config_runtime import ConfigRepository
+from teamevolver.config_runtime import ConfigRepository
 from tests.support.candidates import seed_candidate
 from tests.support.postgres import _run
 

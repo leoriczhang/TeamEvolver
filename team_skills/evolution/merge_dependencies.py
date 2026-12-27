@@ -20,7 +20,7 @@ from team_skills.evolution.repository import digest
 from team_skills.library.bundle import diff_skill_bundles, encode_bundle_payload
 from team_skills.library.repository import SkillLibraryError
 from team_skills.library.store import snapshot
-from teamEvolver.prompts.skills.routing import DEPENDENCIES
+from teamevolver.prompts.skills.routing import DEPENDENCIES
 
 OPERATION = "routing_dependencies"
 

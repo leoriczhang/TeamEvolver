@@ -1,15 +1,15 @@
 # ruff: noqa: F401
 from __future__ import annotations
 
-from teamEvolver.prompts.mining.common import BOUNDED_PACKET_INTRO
-from teamEvolver.prompts.mining.rendering import (
+from teamevolver.prompts.mining.common import BOUNDED_PACKET_INTRO
+from teamevolver.prompts.mining.rendering import (
     ALIAS_WORKFLOW_RULE,
     DIRECT_WORKFLOW_REFINEMENT_RULE,
     EXACT_EXTRACT_ASSIGNMENT_TEMPLATE,
     EXACT_EXTRACT_INPUT_TEMPLATE,
     EXACT_EXTRACT_OUTPUT_RULE,
 )
-from teamEvolver.prompts.mining.workflow import (
+from teamevolver.prompts.mining.workflow import (
     COMPACT_PLAN_RULES,
     COMPACT_REFINEMENT_RULES,
     DIRECT_SELECTION_RECOVERY_RULES,

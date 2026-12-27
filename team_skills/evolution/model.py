@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import os
 
-from teamEvolver.llm import AsyncLLMClient
-from teamEvolver.security import SecretBox, SecretRepository
+from teamevolver.llm import AsyncLLMClient
+from teamevolver.security import SecretBox, SecretRepository
 
 
 async def model_settings(services, tenant, model=None):
@@ -30,7 +30,7 @@ async def model_settings(services, tenant, model=None):
 
 
 async def model_for(services, tenant, model=None):
-    from teamEvolver.runtime.capacity import read_capacity
+    from teamevolver.runtime.capacity import read_capacity
 
     row, capacity = await read_capacity(services, tenant)
     capacity.apply_model_admission(tenant, row.revision)

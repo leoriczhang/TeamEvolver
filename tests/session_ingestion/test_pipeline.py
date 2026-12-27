@@ -20,13 +20,13 @@ from session_ingestion.schemas import (
     IngestionTaskPayload,
     session_payload_hash,
 )
-from teamEvolver.runtime import WorkerTaskRepository, process_once
+from teamevolver.runtime import WorkerTaskRepository, process_once
 from tests.support.ingestion import _accept_push, _AdapterSource, _drain, _StageRunner, _worker_services
 
 
 @pytest.mark.asyncio
 async def test_security_audit_redacts_raw_payload_before_normalization(tx, db, payloads):
-    from teamEvolver.security.sensitive_audit import SecurityAuditor
+    from teamevolver.security.sensitive_audit import SecurityAuditor
 
     iid, _ = await _accept_push(tx, payloads)
     raw_ref = f"ingest/{iid}.json"
@@ -47,7 +47,7 @@ async def test_security_audit_redacts_raw_payload_before_normalization(tx, db, p
 
 @pytest.mark.asyncio
 async def test_security_audit_llm_only_finding_rewrites_raw_payload(tx, db, payloads):
-    from teamEvolver.security.sensitive_audit import SecurityAuditor
+    from teamevolver.security.sensitive_audit import SecurityAuditor
 
     class FakeLLM:
         model = "fake-security-auditor"

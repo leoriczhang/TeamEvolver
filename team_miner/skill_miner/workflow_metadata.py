@@ -7,7 +7,7 @@ import hashlib
 import json
 from typing import Any
 
-from teamEvolver.prompts.mining.workflow import (
+from teamevolver.prompts.mining.workflow import (
     WORKFLOW_METADATA_RULE as _RULE,
 )
 

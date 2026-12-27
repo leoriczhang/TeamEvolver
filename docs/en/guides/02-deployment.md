@@ -15,17 +15,17 @@ Use a prebuilt image or install the delivered `app.tar` release offline in a Pyt
 ```bash
 mkdir -p /app/deploy
 tar -xf app.tar -C /app/deploy
-python3.11 -m venv /opt/teamEvolver-venv
-PYTHON_BIN=/opt/teamEvolver-venv/bin/python sh /app/deploy/install.sh
-source /opt/teamEvolver-venv/bin/activate
+python3.11 -m venv /opt/teamevolver-venv
+PYTHON_BIN=/opt/teamevolver-venv/bin/python sh /app/deploy/install.sh
+source /opt/teamevolver-venv/bin/activate
 ```
 
 Run the following in an application environment configured for the same database:
 
 ```bash
-teamEvolver schema apply --dry-run
-teamEvolver schema apply
-teamEvolver schema status
+teamevolver schema apply --dry-run
+teamevolver schema apply
+teamevolver schema status
 ```
 
 ## 3. Start and verify
@@ -37,9 +37,9 @@ TEAMEVOLVER_IMAGE=teamevolver:YOUR_TAG docker compose up -d --no-build
 docker compose ps
 ```
 
-Alternatively, run `teamEvolver start --role api` and `teamEvolver start --role worker` separately under a process manager. Check `/readyz` for each role, then open the console through its public address and verify that a background job runs.
+Alternatively, run `teamevolver start --role api` and `teamevolver start --role worker` separately under a process manager. Check `/readyz` for each role, then open the console through its public address and verify that a background job runs.
 
-To distribute Agent onboarding packages, sign in as a tenant administrator and test **Download tenant package** in the Integration Center. The application wheel in an official release includes the generic `te-connect.zip`; the API adds the selected tenant's connection information on download. If an older deployment reports a missing package, upgrade to a release that includes the asset, or place the generic ZIP beside the `teamEvolver` Python package directory used by the API (the repository root in a source deployment) and retry.
+To distribute Agent onboarding packages, sign in as a tenant administrator and test **Download tenant package** in the Integration Center. The application wheel in an official release includes the generic `te-connect.zip`; the API adds the selected tenant's connection information on download. If an older deployment reports a missing package, upgrade to a release that includes the asset, or place the generic ZIP beside the `teamevolver` Python package directory used by the API (the repository root in a source deployment) and retry.
 
 ### Expose HTTPS for Agents
 

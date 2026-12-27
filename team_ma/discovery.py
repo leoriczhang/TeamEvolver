@@ -9,8 +9,8 @@ import zipfile
 
 from team_skills.library.bundle import bundle_tree_sha256
 from team_skills.transfer.packages import discover, make_zip, read_zip
-from teamEvolver.managed_agents import MAError
-from teamEvolver.managed_agents.membership import member_refs
+from teamevolver.managed_agents import MAError
+from teamevolver.managed_agents.membership import member_refs
 
 from .environment_observation import business_sessions
 from .replay_resources import effective_replay_config, prepare_replay_resources

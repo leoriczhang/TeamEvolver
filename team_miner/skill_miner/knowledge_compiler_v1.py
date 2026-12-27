@@ -1,6 +1,6 @@
 """Knowledge-point-owned teaching Skills with reusable, overlapping scenarios."""
 
-from teamEvolver.prompts.mining.knowledge_compiler_v1 import (
+from teamevolver.prompts.mining.knowledge_compiler_v1 import (
     POINT_AUTHORING,
     POINT_PLANNING,
     SKILL_BODY_TEMPLATE,

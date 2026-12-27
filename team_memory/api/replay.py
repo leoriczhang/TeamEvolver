@@ -4,8 +4,8 @@ import uuid
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..replay import specification
 from ..repository import MemoryRepository

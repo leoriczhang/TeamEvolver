@@ -3,8 +3,8 @@
 import json
 
 from team_skills.evolution.agent.contract import extract_json_object
-from teamEvolver.observability.langfuse import private_trace_content
-from teamEvolver.prompts.skills.blacklist import DRAFT_SYSTEM
+from teamevolver.observability.langfuse import private_trace_content
+from teamevolver.prompts.skills.blacklist import DRAFT_SYSTEM
 
 STAGE = "evolution_blacklist"
 ENABLED = "evolution_blacklist_enabled"

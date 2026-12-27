@@ -6,7 +6,7 @@ import asyncio
 from datetime import datetime, timezone
 
 from team_miner.shared.document_converter import convert_knowledge_upload
-from teamEvolver.runtime import HandlerResult
+from teamevolver.runtime import HandlerResult
 
 from .links import build_index
 from .openviking import (
@@ -79,7 +79,7 @@ async def track(task, services):
             compile_payload = payload["compile"]
             accepted = None
             if recovering:
-                from teamEvolver.openviking import OpenVikingError
+                from teamevolver.openviking import OpenVikingError
                 try:
                     accepted = await compiler.submission(task.task_id)
                 except OpenVikingError as exc:

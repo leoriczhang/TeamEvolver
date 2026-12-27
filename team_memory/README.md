@@ -28,7 +28,7 @@ team_memory/
 - Memory 运行由 `/api/aggregation/run` 或 `/api/memory/maintenance/run` 受理，作为 `memory.aggregate` 任务在 Worker 执行；Skill 发布为 `memory.compile`，Memory Replay 为 `memory.replay`。
 - 同一 OpenViking Account 同时只运行一个 Memory 任务，由 `resource_leases` 的 `memory:account:<account>` 租约保证。
 - 运行状态、阶段与检查点保存在 PostgreSQL；Worker 重领后从已完成阶段续跑。
-- OpenViking 调用经 `teamEvolver/openviking/` 客户端；本模块不导入其他业务模块的 Handler。
+- OpenViking 调用经 `teamevolver/openviking/` 客户端；本模块不导入其他业务模块的 Handler。
 - Memory Replay 只使用 `team_replay/contracts.py` 的公开契约。
 
 ## 验证

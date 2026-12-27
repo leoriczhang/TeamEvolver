@@ -17,8 +17,8 @@ from team_replay.historical import HistoricalReplayPending, waiting_result
 from team_replay.policy import select_replay_cases
 from team_replay.runner import aggregate_results
 from team_replay.runtime_matrix import evaluate_runtime_compatibility
-from teamEvolver.runtime import TaskAttemptStopped
-from teamEvolver.runtime.blocking import run_blocking
+from teamevolver.runtime import TaskAttemptStopped
+from teamevolver.runtime.blocking import run_blocking
 
 from .replay_decision import TARGET_PIN_FIELDS, apply_dataset_policy, case_evidence, gate_result
 

@@ -2,7 +2,7 @@ import pytest
 
 from team_ma.repository import MARepository
 from team_ma.schemas import MAConflict, validate_config
-from teamEvolver.security import SecretBox, SecretRepository
+from teamevolver.security import SecretBox, SecretRepository
 
 pytestmark = pytest.mark.postgres
 

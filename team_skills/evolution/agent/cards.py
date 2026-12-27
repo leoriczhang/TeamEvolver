@@ -11,7 +11,7 @@ import json
 from typing import Optional
 
 from team_skills.library.publication_policy import experience_path
-from teamEvolver.prompts.skills.agent import (
+from teamevolver.prompts.skills.agent import (
     CORROBORATED_METHODS_CARD,
     CURRENT_EXPERIENCE_CARD,
     DISTILLED_EXPERIENCE_CARD,

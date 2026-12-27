@@ -9,9 +9,9 @@ import uuid
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 
-from teamEvolver.admin.authorization import require_tenant_admin
-from teamEvolver.config_runtime import ConfigRevisionConflict, TenantConfigMissing
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.admin.authorization import require_tenant_admin
+from teamevolver.config_runtime import ConfigRevisionConflict, TenantConfigMissing
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..config import DEFAULT_MEMORY_MODULE_CONFIG, MemoryModuleConfig, load_memory_config, resolve_memory_config
 from ..repository import MemoryRepository
@@ -37,7 +37,7 @@ def create_router(services=None, **kwargs) -> APIRouter:
         return {
             **aggregation,
             "target_root": f"viking://resources/{prefix}",
-            "work_root": f"viking://user/{{merge_user}}/resources/teamEvolver/{staging}/<target-hash>",
+            "work_root": f"viking://user/{{merge_user}}/resources/teamevolver/{staging}/<target-hash>",
             "maintenance_trigger_mode": maintenance["trigger_mode"],
             "maintenance_interval_seconds": maintenance["interval_seconds"],
             "revision": config.revision,
@@ -71,7 +71,7 @@ def create_router(services=None, **kwargs) -> APIRouter:
         try:
             async with services.tx.tenant_tx(tenant) as conn:
                 module = await load_memory_config(configs, conn)
-                from teamEvolver.tenants.registry import effective_config, get_current_tenant
+                from teamevolver.tenants.registry import effective_config, get_current_tenant
                 cfg = effective_config(None, get_current_tenant(), config)
                 payload = run_payload(raw, module, cfg.sharing_viking_account, cfg.sharing_viking_user or "team")
                 record = await accept(conn, services, tenant, rid, raw, payload)

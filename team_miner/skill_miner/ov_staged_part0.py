@@ -1,7 +1,7 @@
 # ruff: noqa: F401
 from __future__ import annotations
 
-from teamEvolver.prompts.mining.common import WORKFLOW_PLANNING_RULE
+from teamevolver.prompts.mining.common import WORKFLOW_PLANNING_RULE
 
 from .ov_staged_orchestration_helpers import (
     ARTIFACT_BATCH_STAGE,

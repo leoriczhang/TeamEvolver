@@ -12,7 +12,7 @@ from team_skills.evolution.session_processing import groups
 from team_skills.evolution.stages.analyze import build_analysis_payload
 from team_skills.evolution.stages.summarize import _extract_session_metadata, build_session_trajectory
 from team_skills.evolution.stages.trace_analyze import analyze_session_traces, build_trace_payload
-from teamEvolver.managed_agents.events import turns
+from teamevolver.managed_agents.events import turns
 
 
 def child_session():

@@ -8,9 +8,9 @@ from typing import Any
 
 from team_replay.fingerprints import execution_fingerprint, execution_provenance
 from team_skills.library.repository import SkillLibraryError, SkillMutationConflict
-from teamEvolver.storage.artifacts import ArtifactStore
-from teamEvolver.storage.json_snapshots import JsonSnapshots
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.storage.artifacts import ArtifactStore
+from teamevolver.storage.json_snapshots import JsonSnapshots
+from teamevolver.storage.postgres import PostgresObjectStore
 
 INLINE_COMMAND_BYTES = 8 * 1024 * 1024
 MAX_COMMAND_BYTES = 64 * 1024 * 1024

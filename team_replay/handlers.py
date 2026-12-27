@@ -7,8 +7,8 @@ import copy
 from contextlib import nullcontext
 from dataclasses import asdict
 
-from teamEvolver.runtime import HandlerResult, TaskAttemptStopped
-from teamEvolver.runtime.blocking import run_blocking
+from teamevolver.runtime import HandlerResult, TaskAttemptStopped
+from teamevolver.runtime.blocking import run_blocking
 
 from .adapters.guard import GuardedFactory
 from .contracts import ReplaySpec, ReplayTreatment

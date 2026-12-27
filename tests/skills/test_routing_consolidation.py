@@ -12,8 +12,8 @@ from team_skills.evolution.agent.tools import ToolContext
 from team_skills.evolution.candidate_pipeline import publish_candidate
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.library.repository import SkillLibraryRepository
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.repository import WorkerTaskRepository
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.repository import WorkerTaskRepository
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 from tests.support.skills import _skill_md

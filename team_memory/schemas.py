@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timezone
 
-from teamEvolver.security.agent_principal import normalize_user_id
+from teamevolver.security.agent_principal import normalize_user_id
 
 from .openviking import target_uri
 

@@ -14,11 +14,11 @@ from team_skills.library.render import build_skill_md
 from team_skills.library.repository import SkillLibraryRepository, validate_skill_name
 from team_skills.library.store import snapshot
 from team_skills.prompt_studio.blacklist import inject
-from teamEvolver.evidence import bounded_evidence
-from teamEvolver.prompts.skills import routing
-from teamEvolver.prompts.skills.blacklist import DEFAULT
-from teamEvolver.runtime import HandlerResult
-from teamEvolver.security.sensitive_audit import redact_text
+from teamevolver.evidence import bounded_evidence
+from teamevolver.prompts.skills import routing
+from teamevolver.prompts.skills.blacklist import DEFAULT
+from teamevolver.runtime import HandlerResult
+from teamevolver.security.sensitive_audit import redact_text
 
 OPERATION = "routing_consolidation"
 
@@ -213,7 +213,7 @@ def rejected_direction(rejected, target, sources, *, target_exists):
 
 async def ask(llm, prompt, data, cfg, stage):
     from team_skills.prompt_studio.catalog import stage_call_options
-    from teamEvolver.observability.langfuse import private_trace_content
+    from teamevolver.observability.langfuse import private_trace_content
     with private_trace_content(True):
         raw = await llm.chat([{"role": "system", "content": inject("merge", prompt, cfg, DEFAULT)},
                               {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],

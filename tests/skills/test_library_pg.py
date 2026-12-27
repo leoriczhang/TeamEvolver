@@ -469,8 +469,8 @@ def test_mutations_require_tenant_admin_and_reject_bad_input(pg_env, tmp_path, m
 
 @pytest.mark.postgres
 def test_console_delete_reaches_desktop_and_republication_cancels_retirement(pg_env, tmp_path, monkeypatch):
-    from teamEvolver.client import bundles
-    from teamEvolver.client.local import atomic_json, profile_key
+    from teamevolver.client import bundles
+    from teamevolver.client.local import atomic_json, profile_key
 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
     root = tmp_path / "installed"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from teamEvolver.storage.postgres import PostgresObjectStore
+from teamevolver.storage.postgres import PostgresObjectStore
 
 from .compile_admission import MAX_NATIVE_COMPILES, OPTIMIZED_PROTOCOL, TERMINAL_NATIVE_STATES
 

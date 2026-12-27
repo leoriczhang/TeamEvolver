@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from teamEvolver.context.repository import stable_hash
+from teamevolver.context.repository import stable_hash
 
 
 class MemoryRepository:

@@ -20,7 +20,7 @@ PORT="${1:-${PORT:-52010}}"
 RUNTIME_DIR="$ROOT_DIR/runtime"
 CONFIG_DIR="$RUNTIME_DIR/config"
 
-if [ ! -x ".venv/bin/teamEvolver" ]; then
+if [ ! -x ".venv/bin/teamevolver" ]; then
     echo "未找到 .venv，请先执行:"
     echo "  python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps -e ."
     exit 1
@@ -35,8 +35,8 @@ if [ ! -f "$CONFIG_DIR/.env" ] && [ -f "$ROOT_DIR/config/.env" ]; then
     cp "$ROOT_DIR/config/.env" "$CONFIG_DIR/.env"
     chmod 600 "$CONFIG_DIR/.env"
 fi
-if [ ! -e "$RUNTIME_DIR/.teamEvolver" ]; then
-    ln -s "$CONFIG_DIR" "$RUNTIME_DIR/.teamEvolver"
+if [ ! -e "$RUNTIME_DIR/.teamevolver" ]; then
+    ln -s "$CONFIG_DIR" "$RUNTIME_DIR/.teamevolver"
 fi
 
 export HOME="$RUNTIME_DIR"
@@ -58,7 +58,7 @@ cleanup() {
 trap cleanup SIGINT SIGTERM EXIT
 
 echo "Starting TeamEvolver on port $PORT..."
-.venv/bin/teamEvolver start --role all --port "$PORT" &
+.venv/bin/teamevolver start --role all --port "$PORT" &
 SERVER_PID=$!
 
 echo ""

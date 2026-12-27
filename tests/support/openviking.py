@@ -1,6 +1,6 @@
 """Scripted async Compile/content client for Memory and Miner tests."""
 
-from teamEvolver.openviking import OpenVikingResult
+from teamevolver.openviking import OpenVikingResult
 
 
 class OV:

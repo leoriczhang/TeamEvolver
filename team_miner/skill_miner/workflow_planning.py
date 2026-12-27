@@ -12,7 +12,7 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
-from teamEvolver.prompts.mining.common import (
+from teamevolver.prompts.mining.common import (
     WORKFLOW_PLANNING_RULE as WORKFLOW_PLANNING_RULE,
 )
 

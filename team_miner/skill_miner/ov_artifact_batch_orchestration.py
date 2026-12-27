@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 from starlette.exceptions import HTTPException
 
-from teamEvolver.prompts.mining.artifacts import (
+from teamevolver.prompts.mining.artifacts import (
     ARTIFACT_BATCH_INSTRUCTION,
     ARTIFACT_PACKET_EVIDENCE_RULE,
     ARTIFACT_REVISION_CONTEXT_RULE,

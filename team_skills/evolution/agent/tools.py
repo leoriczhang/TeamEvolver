@@ -17,7 +17,7 @@ from typing import Any, Callable, Optional
 from team_skills.config import SkillsModuleConfig
 from team_skills.evolution.kernel.enums import SLUG_RE
 from team_skills.evolution.kernel.skill_edits import apply_skill_edits, format_edit_failures
-from teamEvolver.prompts.skills.agent import (
+from teamevolver.prompts.skills.agent import (
     CREATE_FINAL_SCHEMA,
     EVOLVE_FINAL_SCHEMA,
     FINAL_PROTOCOL,
@@ -27,13 +27,13 @@ from teamEvolver.prompts.skills.agent import (
     READ_CANDIDATE_DOC,
     TOOL_SECTION_HEADING,
 )
-from teamEvolver.prompts.skills.agent import (
+from teamevolver.prompts.skills.agent import (
     EVIDENCE_SCHEMA as _EVIDENCE_SCHEMA,
 )
-from teamEvolver.prompts.skills.agent import (
+from teamevolver.prompts.skills.agent import (
     PLAN_SCHEMA as _PLAN_SCHEMA,
 )
-from teamEvolver.prompts.skills.agent import (
+from teamevolver.prompts.skills.agent import (
     TOOL_DOCS as _TOOL_DOCS,
 )
 

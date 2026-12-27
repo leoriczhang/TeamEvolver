@@ -1,6 +1,6 @@
 """Load the independent router compiler; semantic extraction stays inside its Skill."""
 
-from teamEvolver.prompts.mining.assets import COMPILER_SKILLS_ROOT
+from teamevolver.prompts.mining.assets import COMPILER_SKILLS_ROOT
 
 from .compiler_assets import load_compiler_assets
 

@@ -12,8 +12,8 @@ import asyncio
 import logging
 from typing import Any
 
-from teamEvolver.runtime import HandlerResult
-from teamEvolver.runtime.repository import ClaimedTask
+from teamevolver.runtime import HandlerResult
+from teamevolver.runtime.repository import ClaimedTask
 
 from ..adapters.repository import AdapterRepository
 from ..conversation import assemble, current_request, still_current, store_batch

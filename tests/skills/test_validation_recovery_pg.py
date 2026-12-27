@@ -5,7 +5,7 @@ import pytest
 
 from team_skills.candidates.repository import CandidateRepository
 from team_skills.evolution.candidate_pipeline import recover_failed_validations
-from teamEvolver.runtime.services import build_services
+from teamevolver.runtime.services import build_services
 from tests.support.candidates import candidate, seed_candidate
 from tests.support.postgres import _run
 

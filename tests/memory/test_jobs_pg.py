@@ -8,10 +8,10 @@ import pytest
 from team_memory.handlers import register_handlers
 from team_memory.repository import MemoryRepository
 from team_memory.schedule import memory_tick
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.support.app import H, _login, _pod
 from tests.support.openviking import OV
 from tests.support.postgres import _run
@@ -211,8 +211,8 @@ def test_memory_reconciles_submission_if_worker_dies_before_saving_task_id(pg_en
 
 @pytest.mark.postgres
 def test_memory_replay_api_and_handler_use_fixed_pg_inputs(pg_env, tmp_path, monkeypatch):
-    from teamEvolver.app import build_role_services
-    from teamEvolver.config import TeamEvolverConfig
+    from teamevolver.app import build_role_services
+    from teamevolver.config import TeamEvolverConfig
     from tests.support.replay import Host, judge
 
     host = Host()

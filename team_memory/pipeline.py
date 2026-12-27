@@ -1,9 +1,9 @@
 """Durable aggregation, deterministic staging, tree reduction and maintenance."""
 from __future__ import annotations
 
-from teamEvolver.context.repository import stable_hash
-from teamEvolver.openviking import ensure_directories
-from teamEvolver.security.agent_principal import normalize_user_id
+from teamevolver.context.repository import stable_hash
+from teamevolver.openviking import ensure_directories
+from teamevolver.security.agent_principal import normalize_user_id
 
 from .aggregation.sources import DEFAULT_MEMORY_KINDS
 from .merge import compile_stage, tree_levels
@@ -15,7 +15,7 @@ from .runs import guard
 async def pipeline(task, services, payload, renew):
     repo = MemoryRepository(services.tx)
     agg = payload["config"].get("aggregation", payload["config"])
-    work = f"viking://user/{payload['user_id']}/resources/teamEvolver/staging/{task.task_id.replace(':', '-')}"
+    work = f"viking://user/{payload['user_id']}/resources/teamevolver/staging/{task.task_id.replace(':', '-')}"
     client, compiler = await clients(services, payload)
     async def durable(key, fn):
         async with services.tx.tenant_tx(task.tenant_id) as conn:
@@ -92,7 +92,7 @@ async def pipeline(task, services, payload, renew):
                     reader, _ = await clients(services, payload, user=user)
                     root = f"viking://user/{user}/memories"
                     try:
-                        from teamEvolver.openviking import OpenVikingError
+                        from teamevolver.openviking import OpenVikingError
                         try:
                             tree = await request(reader, "GET", "/api/v1/fs/tree",
                                                  params={"uri": root, "node_limit": 10_000, "level_limit": 20,

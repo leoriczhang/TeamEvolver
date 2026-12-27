@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 // TeamEvolver 统一控制台前端。
-// 构建产物输出到 teamEvolver/web/dist/，由 TeamEvolver 服务托管。
+// 构建产物输出到 teamevolver/web/dist/，由 TeamEvolver 服务托管。
 // dev 模式下把所有后端 API 转发到本机 52010。
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -35,7 +35,7 @@ export default defineConfig({
   },
   base: '/',
   build: {
-    outDir: path.resolve(__dirname, '../teamEvolver/web/dist'),
+    outDir: path.resolve(__dirname, '../teamevolver/web/dist'),
     emptyOutDir: true,
   },
   server: {

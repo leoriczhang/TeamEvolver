@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import json
 
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.replay.templates import HISTORICAL_DELIVERY_ADMISSION_SYSTEM
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.replay.templates import HISTORICAL_DELIVERY_ADMISSION_SYSTEM
 
 MIN_DELIVERY_ROUNDS = 3
 

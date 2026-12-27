@@ -8,7 +8,7 @@ import logging
 
 from starlette.exceptions import HTTPException
 
-from teamEvolver.runtime import HandlerResult
+from teamevolver.runtime import HandlerResult
 
 from .repository import MiningRevisionConflict, PgMiningBackend
 from .task_io import State, advance_compile, digest

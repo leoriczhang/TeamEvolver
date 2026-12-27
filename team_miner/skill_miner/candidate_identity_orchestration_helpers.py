@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 
-from teamEvolver.prompts.mining.identity import (
+from teamevolver.prompts.mining.identity import (
     GROUP_RULE,
 )
 

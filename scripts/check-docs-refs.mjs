@@ -69,10 +69,10 @@ const mdLinkRegex = /\[([^\]]*)\]\((?!file:)([^)]+\.md[^)]*)\)/g
 const imageRegex = /!\[([^\]]*)\]\(([^)]+)\)/g
 
 // Matches backticked code entries in any repository package, e.g.
-//   `teamEvolver/app.py:create_app`
+//   `teamevolver/app.py:create_app`
 //   `team_skills/api/candidates.py`
 const codePackages = [
-  'teamEvolver', 'team_memory', 'team_skills', 'team_replay', 'team_miner',
+  'teamevolver', 'team_memory', 'team_skills', 'team_replay', 'team_miner',
   'session_ingestion', 'web-ui', 'scripts', 'cicd_scripts', 'tests',
 ].join('|')
 const codeEntryRegex = new RegExp(
@@ -82,7 +82,7 @@ const codeEntryRegex = new RegExp(
 )
 
 // Matches relative markdown links to repository files that are not markdown
-// pages, e.g. [app.py](../../../teamEvolver/app.py) or [cli/](../../../teamEvolver/cli/)
+// pages, e.g. [app.py](../../../teamevolver/app.py) or [cli/](../../../teamevolver/cli/)
 const repoLinkRegex = /\[([^\]]*)\]\((?!https?:|mailto:|file:|#|\/)([^)\s]+)\)/g
 
 // ---------------------------------------------------------------------------
@@ -147,7 +147,7 @@ for (const mdFile of mdFiles) {
     refsChecked++
     let refPath = '/' + match[1]  // restore leading slash after file://
     // Legacy absolute prefix from the original author's machine — normalize to this repo root
-    refPath = refPath.replace(/^\/home\/zhangpengkun\/teamEvolver(?=\/|$)/, repoRoot)
+    refPath = refPath.replace(/^\/home\/zhangpengkun\/teamevolver(?=\/|$)/, repoRoot)
     // Skip fragment/query
     refPath = refPath.split('#')[0].split('?')[0]
     // Handle directory references (ending with /)
@@ -162,7 +162,7 @@ for (const mdFile of mdFiles) {
     }
   }
 
-  // 2. Check code entry references (teamEvolver/...py[:Symbol])
+  // 2. Check code entry references (teamevolver/...py[:Symbol])
   for (const match of content.matchAll(codeEntryRegex)) {
     refsChecked++
     const codeRelPath = match[1]

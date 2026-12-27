@@ -3,9 +3,9 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime import HandlerResult
-from teamEvolver.runtime.capacity import TenantCapacity
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime import HandlerResult
+from teamevolver.runtime.capacity import TenantCapacity
 
 
 class ReplayCapacityUnavailable(Exception):

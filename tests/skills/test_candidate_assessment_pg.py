@@ -16,9 +16,9 @@ from team_skills.evolution.candidate_pipeline import submit_validation
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.handlers import register_handlers
 from team_skills.library.repository import SkillLibraryRepository
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.support.app import H, _login, _pod
 from tests.support.candidates import candidate, seed_candidate
 from tests.support.postgres import _run

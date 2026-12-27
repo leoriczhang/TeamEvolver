@@ -5,8 +5,8 @@ import json
 import re
 from importlib import import_module
 
-from teamEvolver.prompts.mining.artifacts import ADDITIVE_BODY_PATCH_RULE, BODY_INSERT_RULE, INCREMENTAL_BODY_RULE
-from teamEvolver.prompts.mining.common import (
+from teamevolver.prompts.mining.artifacts import ADDITIVE_BODY_PATCH_RULE, BODY_INSERT_RULE, INCREMENTAL_BODY_RULE
+from teamevolver.prompts.mining.common import (
     BOUNDED_PACKET_INTRO,
     CASE_BLUEPRINT,
     COMPILE_CONTRACT,
@@ -19,7 +19,7 @@ from teamEvolver.prompts.mining.common import (
     UNUSED_EXTRACT_STAGE,
     WORKFLOW_PLANNING_RULE,
 )
-from teamEvolver.prompts.mining.rendering import (
+from teamevolver.prompts.mining.rendering import (
     BODY_INSERT_FALLBACK,
     BOUNDED_ORCHESTRATION_GUIDANCE,
     CASE_BATCH_ASSIGNMENT_TEMPLATE,

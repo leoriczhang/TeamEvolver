@@ -1,6 +1,6 @@
 """Multi-process fault verification: 2 API + 2 Worker + 1 PostgreSQL.
 
-Every process is a real ``teamEvolver start --role`` of the *installed* release
+Every process is a real ``teamevolver start --role`` of the *installed* release
 (no source tree on ``sys.path``). A fault-injectable OpenViking stand-in
 (``scripts/fake_openviking.py``) serves Compile; a round-robin load balancer
 with no session affinity alternates requests across both API processes.
@@ -50,7 +50,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ROOT_KEY = "fault-test-root-key"
 ADMIN = {"username": "root", "password": "fault-test-password"}
 SCHEMA = f"te_fault_{os.getpid()}_{time.time_ns()}"
-LEASE_SECONDS = 60  # worker default (teamEvolver/runtime/worker.py)
+LEASE_SECONDS = 60  # worker default (teamevolver/runtime/worker.py)
 
 
 # --------------------------------------------------------------------------- #
@@ -89,7 +89,7 @@ class Cluster:
             argv = [self.args.python, str(ROOT / "scripts/fake_openviking.py"), "--port", str(self.ports["ov"])]
         else:
             role = name.split("-")[0]
-            argv = [self.args.python, "-m", "teamEvolver", "start", "--role", role, "--port", str(self.ports[name])]
+            argv = [self.args.python, "-m", "teamevolver", "start", "--role", role, "--port", str(self.ports[name])]
         # Run outside the source tree so only the installed release is importable.
         self.procs[name] = subprocess.Popen(
             argv, cwd=self.workdir, env=self.env(name), stdout=log, stderr=subprocess.STDOUT, start_new_session=True
@@ -228,8 +228,8 @@ def miner_state(db, kind, identity):
     from team_miner.knowledge_miner.state import MinerState
 
     async def run():
-        from teamEvolver.database import get_database_pool
-        from teamEvolver.database.transaction import TransactionManager
+        from teamevolver.database import get_database_pool
+        from teamevolver.database.transaction import TransactionManager
 
         pool = get_database_pool(dsn=db.dsn, schema=SCHEMA, ssl="disable")
         tx = TransactionManager(pool)
@@ -324,9 +324,9 @@ def scenario_worker_crash(cluster, session, db, report):
 
 
 def scenario_late_result(cluster, session, db, report):
-    from teamEvolver.database import get_database_pool
-    from teamEvolver.database.transaction import TransactionManager
-    from teamEvolver.runtime.repository import WorkerTaskRepository
+    from teamevolver.database import get_database_pool
+    from teamevolver.database.transaction import TransactionManager
+    from teamevolver.runtime.repository import WorkerTaskRepository
 
     job = report["worker_crash"]["first"]
     upstream = report["worker_crash"]["final"]["upstream_task_id"]
@@ -486,7 +486,7 @@ def main():
         prepare_schema(args)
         prepared = True
         schema = subprocess.run(
-            [args.python, "-m", "teamEvolver", "schema", "apply"],
+            [args.python, "-m", "teamevolver", "schema", "apply"],
             cwd=workdir,
             env=cluster.env("schema"),
             capture_output=True,
@@ -498,7 +498,7 @@ def main():
             [
                 args.python,
                 "-c",
-                "import teamEvolver,importlib.metadata as m;print(teamEvolver.__file__, m.version('teamEvolver'))",
+                "import teamevolver,importlib.metadata as m;print(teamevolver.__file__, m.version('teamevolver'))",
             ],
             cwd=workdir,
             capture_output=True,

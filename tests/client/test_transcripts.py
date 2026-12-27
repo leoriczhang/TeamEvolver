@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from teamEvolver.client import transcripts
+from teamevolver.client import transcripts
 from tests.support.client import write_jsonl
 
 

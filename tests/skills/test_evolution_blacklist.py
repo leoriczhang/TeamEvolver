@@ -8,9 +8,9 @@ from team_skills.evolution.experience.distillation import distill, distill_selec
 from team_skills.evolution.stages.execute import evolve_skill_from_sessions
 from team_skills.handlers import register_handlers
 from team_skills.prompt_studio.catalog import pin_prompts
-from teamEvolver.prompt_runtime import prompt_context
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.prompt_runtime import prompt_context
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.support.app import H, _login, _pod
 from tests.support.candidates import seed_candidate
 

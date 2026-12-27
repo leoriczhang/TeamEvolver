@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from team_miner.skill_miner.platform_client import CompileClientCompat, _skill_package_files, _skill_package_matches
-from teamEvolver.openviking.client import OpenVikingClient
+from teamevolver.openviking.client import OpenVikingClient
 
 BODY = "---\nname: compiler\ndescription: Test compiler.\n---\n\nCompile the supplied Evidence.\n"
 

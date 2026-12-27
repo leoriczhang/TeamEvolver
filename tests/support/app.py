@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from team_skills.library.cache import SkillRuntimeCache
-from teamEvolver.config_runtime import ConfigRepository
+from teamevolver.config_runtime import ConfigRepository
 
 
 def stub_app_transaction():
@@ -18,7 +18,7 @@ class _Registry:
     default_machine_credential_configured = False
 
     def __init__(self) -> None:
-        from teamEvolver.tenants.registry import TenantContext
+        from teamevolver.tenants.registry import TenantContext
 
         self.tenants = {
             "default": TenantContext("default", "default"),
@@ -41,10 +41,10 @@ class _Registry:
 def _pod(pg_env, tmp_path, monkeypatch, *, pod: str, cache=None):
     from fastapi.testclient import TestClient
 
-    from teamEvolver.admin.console_session import ConsoleSessionManager
-    from teamEvolver.app import create_app
-    from teamEvolver.config import TeamEvolverConfig
-    from teamEvolver.runtime.services import build_services
+    from teamevolver.admin.console_session import ConsoleSessionManager
+    from teamevolver.app import create_app
+    from teamevolver.config import TeamEvolverConfig
+    from teamevolver.runtime.services import build_services
 
     monkeypatch.delenv("TEAMEVOLVER_ROOT_API_KEY", raising=False)
     monkeypatch.delenv("TEAMEVOLVER_PLATFORM_ADMINS", raising=False)

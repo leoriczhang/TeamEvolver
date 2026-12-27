@@ -739,7 +739,7 @@ def discover_source_files(root: Path) -> list[Path]:
         relative = file.relative_to(root)
         if any(part in EXCLUDED_PARTS for part in relative.parts):
             continue
-        if relative.parts[:3] == ("teamEvolver", "web", "dist"):
+        if relative.parts[:3] == ("teamevolver", "web", "dist"):
             continue
         files.append(file)
     return sorted(files)
@@ -859,7 +859,7 @@ def render_markdown(
         "功能优先采用源码 docstring/JSDoc；缺少注释时依据标识符、类型、签名和声明上下文归纳。",
         "",
         "扫描范围包括仓库内的 Python、TypeScript、TSX、JavaScript 源码及测试；排除 `.git`、虚拟环境、缓存、",
-        "`node_modules`、`teamEvolver/web/dist` 构建产物和 source map。变量按声明统计，重复赋值不重复列出；",
+        "`node_modules`、`teamevolver/web/dist` 构建产物和 source map。变量按声明统计，重复赋值不重复列出；",
         "Python 导入别名不作为变量，匿名回调仅在能从赋值目标确定名称时作为函数列出。",
         "",
         "## 统计",

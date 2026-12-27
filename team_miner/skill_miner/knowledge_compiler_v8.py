@@ -1,7 +1,7 @@
 """Load the self-contained compiler Skill; business preparation stays inside its assets."""
 
 
-from teamEvolver.prompts.mining.assets import COMPILER_SKILLS_ROOT
+from teamevolver.prompts.mining.assets import COMPILER_SKILLS_ROOT
 
 from .compiler_assets import POINT_COMPILER_ASSET_PATHS, load_compiler_assets
 

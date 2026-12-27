@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 
 from team_miner.skill_miner.api import context as source_context
 from team_miner.skill_miner.config import MiningSettings
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 
 
 @pytest.fixture

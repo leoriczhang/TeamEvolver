@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from teamEvolver.database.transaction import TransactionManager
+from teamevolver.database.transaction import TransactionManager
 
 # Hard upper bound on a single page so a caller cannot ask for an unbounded scan.
 MAX_PAGE_SIZE = 200

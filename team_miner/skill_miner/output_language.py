@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from teamEvolver.prompts.mining.common import (
+from teamevolver.prompts.mining.common import (
     OUTPUT_LANGUAGE_GUIDANCE,
 )
 

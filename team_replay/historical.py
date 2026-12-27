@@ -6,10 +6,10 @@ from dataclasses import replace
 
 import httpx
 
-from teamEvolver.managed_agents import MAError
-from teamEvolver.runtime import TaskAttemptStopped
-from teamEvolver.runtime.blocking import run_blocking
-from teamEvolver.storage.artifacts import deduplicate_artifacts
+from teamevolver.managed_agents import MAError
+from teamevolver.runtime import TaskAttemptStopped
+from teamevolver.runtime.blocking import run_blocking
+from teamevolver.storage.artifacts import deduplicate_artifacts
 
 from ._util import stable_hash
 from .config import DEFAULT_REPLAY_CONFIG

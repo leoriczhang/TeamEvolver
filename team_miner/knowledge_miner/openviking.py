@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from teamEvolver.openviking import (
+from teamevolver.openviking import (
     OpenVikingClient,
     OpenVikingError,
     ensure_directories,
 )
-from teamEvolver.openviking.compile import CompileClient
-from teamEvolver.prompts.mining.wiki import DEFAULT_LLM_WIKI_SKILL_BODY
+from teamevolver.openviking.compile import CompileClient
+from teamevolver.prompts.mining.wiki import DEFAULT_LLM_WIKI_SKILL_BODY
 
 DEFAULT_LLM_WIKI_SKILL_URI = "viking://agent/skills/llm-wiki"
 

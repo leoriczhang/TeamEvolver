@@ -10,14 +10,14 @@ from fastapi.testclient import TestClient
 
 from session_ingestion.handlers import SessionIngestionDeps, register_handlers
 from session_ingestion.payloads import SessionPayloads
-from teamEvolver.app import create_app
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.config_runtime import TENANT_CONFIG_MODULES, ConfigRepository
-from teamEvolver.database import SchemaRunner
-from teamEvolver.database.pool import DatabasePool
-from teamEvolver.database.transaction import TransactionManager
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.app import create_app
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.config_runtime import TENANT_CONFIG_MODULES, ConfigRepository
+from teamevolver.database import SchemaRunner
+from teamevolver.database.pool import DatabasePool
+from teamevolver.database.transaction import TransactionManager
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.support.app import _Registry
 from tests.support.ingestion import _StageRunner
 
@@ -29,8 +29,8 @@ class Identity:
 
 @pytest.mark.postgres
 def test_one_machine_routes_to_two_isolated_te_instances(pg_env, tmp_path, monkeypatch):
-    from teamEvolver.client import reporting, ui
-    from teamEvolver.client.local import ClientError, config, set_runtime_capture_scope
+    from teamevolver.client import reporting, ui
+    from teamevolver.client.local import ClientError, config, set_runtime_capture_scope
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
@@ -69,7 +69,7 @@ def test_one_machine_routes_to_two_isolated_te_instances(pg_env, tmp_path, monke
         extras = {"config": cfg, "config_repo": ConfigRepository(tx), "console_sessions": Identity(),
                   "tenant_registry": registry, "session_payloads": SessionPayloads(tx)}
         browser = TestClient(create_app(services=build_services(role="api", tx=tx, extras=extras)))
-        browser.cookies.set("teamEvolver_console_session", "test-console-session")
+        browser.cookies.set("teamevolver_console_session", "test-console-session")
         key = "tevc_" + secrets.token_urlsafe(32)
         generated = browser.post("/api/client-credentials", headers={"X-Tenant-Id": "alpha"},
                                  json={"label": "test", "token_hash": hashlib.sha256(key.encode()).hexdigest()})
@@ -156,7 +156,7 @@ def test_developer_key_isolated_by_identity_method_and_tenant(pg_env, tmp_path, 
               "tenant_registry": registry, "session_payloads": payloads}
     services = build_services(role="api", tx=pg_env.tx, extras=extras)
     browser = TestClient(create_app(services=services))
-    browser.cookies.set("teamEvolver_console_session", "test-console-session")
+    browser.cookies.set("teamevolver_console_session", "test-console-session")
     scope = {"X-Tenant-Id": "alpha"}
     token = "tevc_" + secrets.token_urlsafe(32)
     body = {"label": "development computer", "token_hash": hashlib.sha256(token.encode()).hexdigest()}
@@ -180,7 +180,7 @@ def test_developer_key_isolated_by_identity_method_and_tenant(pg_env, tmp_path, 
     mine = browser.get("/api/agent-connections?mine=true", headers=scope).json()["agents"]
     assert [(d["user_id"], d["machine"], d["runtime"]) for d in mine] == [("alice", "work-laptop", "codex")]
     # Exercise the local wizard using the real application routes and temporary profile.
-    from teamEvolver.client import ui
+    from teamevolver.client import ui
 
     class LocalAPI:
         def __init__(self, url, tenant, *, token, certificate):
@@ -292,8 +292,8 @@ def test_worker_schedules_two_native_sessions_not_two_increments(pg_env):
     from session_ingestion.repository import SessionIngestionRepository
     from team_skills.config import DEFAULT_SKILLS_CONFIG
     from team_skills.evolution.schedule import evolution_tick
-    from teamEvolver.client.transcripts import Turn, envelope
-    from teamEvolver.runtime.repository import WorkerTaskRepository
+    from teamevolver.client.transcripts import Turn, envelope
+    from teamevolver.runtime.repository import WorkerTaskRepository
 
     tx = pg_env.tx
     configs = ConfigRepository(tx)

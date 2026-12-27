@@ -7,8 +7,8 @@ import hashlib
 import httpx
 from openai import APIError
 
-from teamEvolver.managed_agents import MAError
-from teamEvolver.runtime import HandlerResult
+from teamevolver.managed_agents import MAError
+from teamevolver.runtime import HandlerResult
 
 from .delivery_admission import admit_delivery_session
 from .historical import HistoricalSourceExcluded, has_input_materials, historical_case

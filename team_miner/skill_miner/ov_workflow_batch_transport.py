@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 from starlette.exceptions import HTTPException
 
-from teamEvolver.prompts.mining.workflow import (
+from teamevolver.prompts.mining.workflow import (
     WORKFLOW_BATCH_TRANSPORT_RULE,
 )
 

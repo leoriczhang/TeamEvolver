@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from team_skills.evolution.session_processing import independent_session_id
 from team_skills.prompt_studio.catalog import effective_prompt
-from teamEvolver.prompts.skills.failure_repair import OWNED_FAILURE_SYSTEM
+from teamevolver.prompts.skills.failure_repair import OWNED_FAILURE_SYSTEM
 
 _FRAME = re.compile(r'(?m)^\s*File "([^"]+)", line \d+')
 _EXCEPTION = re.compile(r"(?m)^([\w.]+(?:Error|Exception)):\s*([^\n]+)")

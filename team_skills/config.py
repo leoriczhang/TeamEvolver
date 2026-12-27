@@ -1,7 +1,7 @@
 """Team Skills config owned by this module.
 
 Reads the ``skills`` slice of ``tenant_configs`` through the platform
-:class:`~teamEvolver.config_runtime.ConfigRepository`. A missing row fails closed
+:class:`~teamevolver.config_runtime.ConfigRepository`. A missing row fails closed
 (``TenantConfigMissing``) — there is no fallback to legacy YAML, ``config_kv`` or
 local files.
 
@@ -18,7 +18,7 @@ from typing import Any
 MODULE = "skills"
 
 # Default ``skills`` module config row written when a tenant is created
-# (teamEvolver/config_runtime.create_tenant_defaults). Bundle limits bound every
+# (teamevolver/config_runtime.create_tenant_defaults). Bundle limits bound every
 # publish path (console edit, candidate publish, rollback is a copy and is
 # already bounded) so a single request cannot bloat the PG blob store.
 DEFAULT_SKILLS_CONFIG: dict[str, Any] = {
@@ -101,7 +101,7 @@ class SkillsModuleConfig:
 async def load_skills_config(config_repo, conn: Any) -> SkillsModuleConfig:
     """Read the bound tenant's ``skills`` module config (fail-closed).
 
-    ``config_repo`` is a :class:`~teamEvolver.config_runtime.ConfigRepository`;
+    ``config_repo`` is a :class:`~teamevolver.config_runtime.ConfigRepository`;
     ``conn`` is a tenant-scoped connection (RLS already set). Raises
     ``TenantConfigMissing`` when the row is absent — no silent fallback.
     """

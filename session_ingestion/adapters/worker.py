@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
-from teamEvolver.runtime.blocking import run_blocking
+from teamevolver.runtime.blocking import run_blocking
 
 from ._runtime import apply_session_id_exclusions, load_from_content
 

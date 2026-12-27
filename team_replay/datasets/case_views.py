@@ -7,7 +7,7 @@ import json
 import mimetypes
 import re
 
-from teamEvolver.managed_agents.events import root_thread_id
+from teamevolver.managed_agents.events import root_thread_id
 
 _SNAPSHOT_PATH = "'{provenance,session_snapshot}'"
 _MAX_PREVIEW_TURNS = 30

@@ -10,10 +10,10 @@ import pytest
 
 from team_miner.skill_miner.config import MiningSettings
 from team_miner.skill_miner.platform_client import create_client
-from teamEvolver.app import _wire_domain_contracts
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.security.secrets import SecretBox
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.app import _wire_domain_contracts
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.security.secrets import SecretBox
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 
 FACTORIES = ("skill_mining_client_factory", "miner_client_factory", "compile_client_factory")
 MINER = {"account_id": "mining-account", "user_id": "mining-user"}

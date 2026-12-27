@@ -109,7 +109,7 @@ def test_snapshot_copies_visible_memory_without_invoking_compile(monkeypatch) ->
         snapshot = await client.publish(
             inventory,
             staging_uri=(
-                f"viking://user/admin/resources/teamEvolver/staging/{inventory.fingerprint.removeprefix('sha256:')}"
+                f"viking://user/admin/resources/teamevolver/staging/{inventory.fingerprint.removeprefix('sha256:')}"
             ),
             run_id="agg-test",
         )

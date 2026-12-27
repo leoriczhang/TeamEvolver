@@ -5,7 +5,7 @@ import os
 import pytest
 
 from team_ma.discovery import agent_graph, cloud_references
-from teamEvolver.managed_agents import MAClient
+from teamevolver.managed_agents import MAClient
 
 
 async def verify_live_discovery(client, entry):

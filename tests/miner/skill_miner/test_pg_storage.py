@@ -14,7 +14,7 @@ from team_miner.skill_miner.cache import cache_root, persist_cache, restore_cach
 from team_miner.skill_miner.config import freeze, load, save
 from team_miner.skill_miner.repository import MiningCapacityExceeded, MiningRevisionConflict, PgMiningBackend
 from team_miner.skill_miner.storage import PgMiningFileStore
-from teamEvolver.config_runtime import ConfigRepository, TenantConfigMissing
+from teamevolver.config_runtime import ConfigRepository, TenantConfigMissing
 from tests.support.postgres import _run
 
 pytestmark = pytest.mark.postgres

@@ -8,8 +8,8 @@ import zipfile
 
 import httpx
 
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.storage.artifacts import mime_type
+from teamevolver.managed_agents import MAClient
+from teamevolver.storage.artifacts import mime_type
 
 
 class _Stream(httpx.AsyncByteStream):

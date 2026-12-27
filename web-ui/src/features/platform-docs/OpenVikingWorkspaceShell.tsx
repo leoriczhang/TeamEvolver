@@ -74,7 +74,7 @@ return (
               title={editing ? "请先完成或取消当前编辑" : "切换用户"}
               onChange={(event) => {
                 setActiveUserId(event.target.value);
-                window.localStorage.setItem("teamEvolver.activeUserId", event.target.value);
+                window.localStorage.setItem("teamevolver.activeUserId", event.target.value);
                 void loadConfig(event.target.value);
               }}
               className="h-8 rounded-lg border border-border bg-background px-2 text-xs font-semibold"

@@ -10,10 +10,10 @@ from session_ingestion.payloads import SessionPayloads
 from session_ingestion.queries import SessionQueries
 from session_ingestion.stages import SessionStages
 from team_skills.evolution.repository import EvolutionRepository
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 
 
 @pytest.mark.postgres

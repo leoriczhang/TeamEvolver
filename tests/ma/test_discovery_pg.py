@@ -7,11 +7,11 @@ from team_ma.commands import enqueue
 from team_ma.discovery import discover_connection
 from team_ma.repository import MARepository
 from team_ma.schemas import validate_config
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.managed_agents import MAClient
-from teamEvolver.security import SecretBox, SecretRepository
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.managed_agents import MAClient
+from teamevolver.security import SecretBox, SecretRepository
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 from tests.support.managed_agents import skill_zip
 
 pytestmark = pytest.mark.postgres

@@ -6,10 +6,10 @@ from fastapi import FastAPI
 
 from team_ma.api import create_router
 from team_ma.repository import MARepository
-from teamEvolver.app import build_role_services
-from teamEvolver.config import TeamEvolverConfig
-from teamEvolver.security import SecretBox, SecretRepository
-from teamEvolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
+from teamevolver.app import build_role_services
+from teamevolver.config import TeamEvolverConfig
+from teamevolver.security import SecretBox, SecretRepository
+from teamevolver.tenants.registry import TenantContext, reset_current_tenant, set_current_tenant
 
 pytestmark = pytest.mark.postgres
 

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from team_skills.library.frontmatter import render_skill_md
-from teamEvolver.prompts.mining.artifacts import (
+from teamevolver.prompts.mining.artifacts import (
     INCREMENTAL_BODY_RULE as RULE,  # noqa: F401 - legacy import path
 )
 

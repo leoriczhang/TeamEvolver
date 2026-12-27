@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from teamEvolver.runtime import (
+from teamevolver.runtime import (
     build_services,
 )
 

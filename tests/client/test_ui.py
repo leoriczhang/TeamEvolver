@@ -9,8 +9,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from teamEvolver.client import capture, configure, package_config, reporting, ui
-from teamEvolver.client.local import ClientError, atomic_json, profile_key, read_json
+from teamevolver.client import capture, configure, package_config, reporting, ui
+from teamevolver.client.local import ClientError, atomic_json, profile_key, read_json
 
 
 def test_build_state_redacts_key_and_reports_saved_runtimes(monkeypatch, tmp_path):

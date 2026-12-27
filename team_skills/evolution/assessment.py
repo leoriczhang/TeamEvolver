@@ -7,8 +7,8 @@ import json
 from team_replay._util import stable_hash
 from team_skills.config import DEFAULT_SKILLS_CONFIG
 from team_skills.evolution.source_context import source_contract
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.skills.evolution import (
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.skills.evolution import (
     ASSESSMENT_SYSTEM as SYSTEM,
 )
 

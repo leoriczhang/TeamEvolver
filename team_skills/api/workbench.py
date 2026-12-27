@@ -12,7 +12,7 @@ from team_replay.datasets.schema import normalize_document
 from team_replay.datasets.selection import select_cases
 from team_replay.queries import present_run
 from team_replay.repository import ReplayRepository
-from teamEvolver.tenants.registry import current_tenant_id
+from teamevolver.tenants.registry import current_tenant_id
 
 from ..config import load_skills_config
 from ..evolution.manual_candidate import stage_edit

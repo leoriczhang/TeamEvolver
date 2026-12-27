@@ -15,10 +15,10 @@ from team_miner.skill_miner.repository import MiningRevisionConflict, make_repos
 from team_miner.skill_miner.settings import compiler_prompt
 from team_miner.skill_miner.storage import PgMiningFileStore
 from team_miner.skill_miner.task_io import State, accept, advance_compile, digest, enqueue_compile
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.openviking import OpenVikingResult
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.openviking import OpenVikingResult
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 

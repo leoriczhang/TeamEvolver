@@ -6,7 +6,7 @@ import pytest
 
 from team_miner.knowledge_miner.config import DEFAULTS
 from team_miner.knowledge_miner.state import MinerState
-from teamEvolver.config_runtime import ConfigRepository
+from teamevolver.config_runtime import ConfigRepository
 from tests.support.app import H, _login, _pod
 from tests.support.knowledge_miner import KnowledgeOV, bind, run_job
 from tests.support.postgres import _run

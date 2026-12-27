@@ -1,7 +1,7 @@
 """Publish a frozen Prompt candidate as a new version of its own entry Agent."""
 
-from teamEvolver.managed_agents import MAError
-from teamEvolver.runtime import HandlerResult
+from teamevolver.managed_agents import MAError
+from teamevolver.runtime import HandlerResult
 
 from .effects import Effects, UnknownEffect
 from .prompt_context import agent_prompt

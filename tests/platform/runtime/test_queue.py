@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from teamEvolver.runtime import (
+from teamevolver.runtime import (
     LeaseGuard,
     ResourceLeaseRepository,
     WorkerStats,

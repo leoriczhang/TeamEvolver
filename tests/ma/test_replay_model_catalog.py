@@ -1,7 +1,7 @@
 import pytest
 
 from team_ma.replay_models import supported_models
-from teamEvolver.managed_agents import MAError
+from teamevolver.managed_agents import MAError
 
 
 def test_only_credential_visible_and_ma_supported_versions_are_selectable():

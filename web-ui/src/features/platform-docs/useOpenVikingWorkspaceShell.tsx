@@ -15,7 +15,7 @@ export function useOpenVikingWorkspaceShell({
 }) {
 const [users, setUsers] = useState<UserProfile[]>([]);
 const [activeUserId, setActiveUserId] = useState(
-    () => window.localStorage.getItem("teamEvolver.activeUserId") || user?.id || "",
+    () => window.localStorage.getItem("teamevolver.activeUserId") || user?.id || "",
   );
 const [config, setConfig] = useState<WorkspaceConfig | null>(null);
 const spaces = WORKSPACE_LIBRARIES[library];

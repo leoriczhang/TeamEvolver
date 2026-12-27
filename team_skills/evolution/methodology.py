@@ -8,11 +8,11 @@ from hashlib import sha256
 
 from team_skills.evolution.agent.contract import extract_json_object
 from team_skills.evolution.session_processing import evidence_user, independent_session_id
-from teamEvolver.config import DEFAULT_LLM_MAX_TOKENS
-from teamEvolver.llm import ChatReceipt
-from teamEvolver.observability.task_logs import record_task_log
-from teamEvolver.prompt_runtime import selected
-from teamEvolver.prompts.skills.methodology import CLUSTER, EXTRACT, format_retry
+from teamevolver.config import DEFAULT_LLM_MAX_TOKENS
+from teamevolver.llm import ChatReceipt
+from teamevolver.observability.task_logs import record_task_log
+from teamevolver.prompt_runtime import selected
+from teamevolver.prompts.skills.methodology import CLUSTER, EXTRACT, format_retry
 
 MAX_SIGNALS_PER_TURN = 12
 

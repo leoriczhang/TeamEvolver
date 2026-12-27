@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-from teamEvolver.security.sensitive_audit import SecurityAuditor, redact_text
+from teamevolver.security.sensitive_audit import SecurityAuditor, redact_text
 
 
 class FakeLLM:
@@ -127,7 +127,7 @@ def test_rules_keep_code_config_and_prose_unchanged():
     redacted, counts = redact_text(text)
     assert redacted == text
     assert sum(counts.values()) == 0
-    from teamEvolver.security.sensitive_audit import rule_redact_value
+    from teamevolver.security.sensitive_audit import rule_redact_value
 
     fixed, field_counts = rule_redact_value({"content_b64": "prefix+AKIAAAMBNAgVCSOIxkdWzAjuCbdzz+tail"})
     assert fixed["content_b64"] == "prefix+AKIAAAMBNAgVCSOIxkdWzAjuCbdzz+tail"

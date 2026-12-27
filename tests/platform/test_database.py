@@ -6,13 +6,13 @@ import re
 
 import pytest
 
-from teamEvolver.database import (
+from teamevolver.database import (
     DEFAULT_SCHEMA,
     SchemaRunner,
     apply_connection_context,
     discover_migrations,
 )
-from teamEvolver.database.rls import TENANT_GUC, reset_tenant_guc
+from teamevolver.database.rls import TENANT_GUC, reset_tenant_guc
 
 
 class FakeTransaction:

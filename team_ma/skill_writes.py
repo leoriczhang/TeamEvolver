@@ -5,7 +5,7 @@ import re
 
 from team_skills.library.bundle import bundle_tree_sha256, decode_bundle_payload
 from team_skills.library.repository import require_validated_update
-from teamEvolver.managed_agents.membership import member_refs
+from teamevolver.managed_agents.membership import member_refs
 
 from . import routing_merge
 from .discovery import agent_graph, graph_postorder, skill_archive
@@ -67,7 +67,7 @@ async def write_skill(task, services, client, connection, operation):
         receipt = {"id": ident, "version": str(base), "reused": True}
     elif action == "delete":
         async def remove():
-            from teamEvolver.managed_agents import MAError
+            from teamevolver.managed_agents import MAError
             versions = await client.listing(f"skills/{ident}/versions")
             if any(int(v["version"]) > base for v in versions):
                 raise ValueError("Cloud Skill advanced during deletion; review the new version")
@@ -101,7 +101,7 @@ async def write_skill(task, services, client, connection, operation):
                 raise ValueError("Deleted cloud Skill remains readable")
             return {"id": ident, "deleted": True}
         async def removed(row):
-            from teamEvolver.managed_agents import MAError
+            from teamevolver.managed_agents import MAError
             try:
                 await client.request("GET", f"skills/{ident}")
             except MAError as exc:

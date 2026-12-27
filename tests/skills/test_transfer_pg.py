@@ -11,11 +11,11 @@ from team_skills.handlers import register_handlers
 from team_skills.library.repository import SkillLibraryRepository
 from team_skills.transfer.commands import TransferCommands
 from team_skills.transfer.packages import discover, read_zip
-from teamEvolver.config_runtime import ConfigRepository
-from teamEvolver.runtime.services import build_services
-from teamEvolver.runtime.worker import process_once
-from teamEvolver.security.repository import SecretRepository
-from teamEvolver.security.secrets import SecretBox
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
+from teamevolver.security.repository import SecretRepository
+from teamevolver.security.secrets import SecretBox
 from tests.support.app import H, _login, _pod
 from tests.support.postgres import _run
 from tests.support.transfer import bundle, encoded

@@ -13,14 +13,14 @@ from tests.support.paths import REPO_ROOT
 def test_team_memory_has_one_package_owner():
     repo_root = REPO_ROOT
     removed_paths = [
-        "teamEvolver/aggregation",
-        "teamEvolver/dreamcycle",
-        "teamEvolver/team_memory",
-        "teamEvolver/integrations/dreamcycle.py",
-        "teamEvolver/integrations/dreamcycle_runtime.py",
-        "teamEvolver/integrations/native_dreamcycle.py",
-        "teamEvolver/proxy/aggregation_routes.py",
-        "teamEvolver/proxy/memory_debug.py",
+        "teamevolver/aggregation",
+        "teamevolver/dreamcycle",
+        "teamevolver/team_memory",
+        "teamevolver/integrations/dreamcycle.py",
+        "teamevolver/integrations/dreamcycle_runtime.py",
+        "teamevolver/integrations/native_dreamcycle.py",
+        "teamevolver/proxy/aggregation_routes.py",
+        "teamevolver/proxy/memory_debug.py",
         "team_memory/_compat.py",
         "team_memory/maintenance/dreamcycle",
         "team_memory/maintenance/integrations",
@@ -40,7 +40,7 @@ def test_team_memory_has_one_package_owner():
 
 
 def test_config_fields_are_owned_by_memory_package():
-    from teamEvolver.config import TeamEvolverConfig
+    from teamevolver.config import TeamEvolverConfig
 
     inherited = {item.name for item in fields(TeamMemoryConfig)}
     actual = {
@@ -68,7 +68,7 @@ def test_packaging_and_build_inputs_include_sibling_package():
     assert "team_memory*" in project["tool"]["setuptools"]["packages"]["find"]["include"]
     assert "team_replay*" in project["tool"]["setuptools"]["packages"]["find"]["include"]
     assert project["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests"]
-    assert "teamEvolver-memory" not in project["project"]["scripts"]
+    assert "teamevolver-memory" not in project["project"]["scripts"]
     # The image installs the release wheel; the release build snapshots both packages into it.
     build = (root / "cicd_scripts/build.sh").read_text()
     snapshot = build.split('echo "[build] application source snapshot"', 1)[1].split("done", 1)[0]
@@ -90,7 +90,7 @@ def test_team_replay_is_the_only_replay_directory():
         and "build" not in path.parts
         and "runtime" not in path.parts
         and "__pycache__" not in path.parts
-        and path.relative_to(root).as_posix() != "teamEvolver/prompts/replay"
+        and path.relative_to(root).as_posix() != "teamevolver/prompts/replay"
     )
 
     assert replay_dirs == ["team_replay"]

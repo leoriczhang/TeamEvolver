@@ -10,7 +10,7 @@ from contextvars import copy_context
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-from teamEvolver.runtime import TaskAttemptStopped
+from teamevolver.runtime import TaskAttemptStopped
 
 from .adapters.loader import AdapterError
 from .artifacts import skill_treatment_members, validate_skill_treatment
@@ -191,7 +191,7 @@ def spawn_native_agent_branch(
 def extract_referenced_paths(text: str) -> list[str]:
     """Pull filesystem-path-looking tokens out of a free-text instruction.
 
-    Catches absolute paths (/home/...) and repo-relative hints (teamEvolver/...,
+    Catches absolute paths (/home/...) and repo-relative hints (teamevolver/...,
     integrations/...). Intentionally loose — grounding is advisory."""
     import re
 

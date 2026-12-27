@@ -4,12 +4,12 @@ from __future__ import annotations
 import hashlib
 import json
 
-from teamEvolver.prompts.shared.evidence import (
+from teamevolver.prompts.shared.evidence import (
     SOURCE_CONTRACT_HEADER,
     SOURCE_CONTRACT_INDEX_GUIDANCE,
     SOURCE_CONTRACT_VISIBILITY,
 )
-from teamEvolver.prompts.skills.evolution import SOURCE_CONTRACT_GUIDANCE as GUIDANCE
+from teamevolver.prompts.skills.evolution import SOURCE_CONTRACT_GUIDANCE as GUIDANCE
 
 
 def source_contract(session: dict) -> dict:
@@ -86,6 +86,6 @@ def contract_card(sessions: list[dict], *, index_only: bool = False) -> str:
 def current_prompt_card(contract):
     if not contract:
         return ""
-    from teamEvolver.prompts.ma.evolution import CURRENT_SKILL_PROMPT_GUIDANCE
+    from teamevolver.prompts.ma.evolution import CURRENT_SKILL_PROMPT_GUIDANCE
 
     return CURRENT_SKILL_PROMPT_GUIDANCE + json.dumps(contract, ensure_ascii=False)

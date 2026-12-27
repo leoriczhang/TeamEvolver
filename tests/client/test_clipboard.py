@@ -3,10 +3,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from teamEvolver.client import __main__ as cli
-from teamEvolver.client import clipboard, discovery, onboarding
-from teamEvolver.client.http import ProbeError
-from teamEvolver.client.local import ClientError, config, profile_key, read_json
+from teamevolver.client import __main__ as cli
+from teamevolver.client import clipboard, discovery, onboarding
+from teamevolver.client.http import ProbeError
+from teamevolver.client.local import ClientError, config, profile_key, read_json
 
 
 def copied(**changes):

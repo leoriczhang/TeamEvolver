@@ -10,7 +10,7 @@ from team_skills.evolution.model import model_for
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.reports.queries import DailyReportQueries
 from team_skills.reports.summary import brief_inputs, summarize_brief
-from teamEvolver.runtime import HandlerResult
+from teamevolver.runtime import HandlerResult
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 CUTOFF = time(23)

@@ -1,7 +1,7 @@
 # ruff: noqa: F401
 from __future__ import annotations
 
-from teamEvolver.prompts.mining.rendering import (
+from teamevolver.prompts.mining.rendering import (
     HUMAN_EVIDENCE_HEADER,
     INHERITED_REVISION_RULE,
     REVISION_CONTEXT_HEADER,
