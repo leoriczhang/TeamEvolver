@@ -159,7 +159,7 @@ PostgreSQL stores sessions, candidates and publish records; Managed Agents remai
 <a name="start"></a>
 ## Quick start
 
-1. Clone the repo: `git clone https://github.com/leoriczhang/teamEvolver.git`
+1. Clone the repo: `git clone https://github.com/leoriczhang/TeamEvolver.git`
 2. Open the repo in your coding Agent and say: **“Install and start this project for me.”** One central API, Worker and PostgreSQL is all you deploy.
 3. Open **Settings → Integrations** to choose a session source, or tell your Agent your scenario:
 
@@ -199,5 +199,5 @@ After setup, try asking: “What changed in this candidate? Which session prompt
 <p align="center"><sub><a href="./LICENSE">MIT License</a> · English · <a href="./README.zh-CN.md">简体中文</a> · <a href="./docs/README.md">Full documentation</a></sub></p>
 
 <p align="center">
-  <a href="https://www.star-history.com/#leoriczhang/teamEvolver&Date"><img alt="TeamEvolver star history" src="https://api.star-history.com/image?repos=leoriczhang/teamEvolver&amp;type=date&amp;legend=top-left"></a>
+  <a href="https://www.star-history.com/#leoriczhang/TeamEvolver&Date"><img alt="TeamEvolver star history" src="https://api.star-history.com/image?repos=leoriczhang/TeamEvolver&amp;type=date&amp;legend=top-left"></a>
 </p>

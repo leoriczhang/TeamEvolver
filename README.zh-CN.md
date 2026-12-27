@@ -159,7 +159,7 @@ PostgreSQL 保存会话、候选和发布记录；Managed Agents Skill 的正式
 <a name="start"></a>
 ## 快速开始
 
-1. 克隆仓库：`git clone https://github.com/leoriczhang/teamEvolver.git`
+1. 克隆仓库：`git clone https://github.com/leoriczhang/TeamEvolver.git`
 2. 用编程 Agent 打开仓库，对它说：**“帮我安装并启动这个项目。”** 只需部署一套中心 API、Worker 和 PostgreSQL。
 3. 打开「设置 → 接入中心」选择会话来源，或直接告诉 Agent 你的场景：
 
@@ -199,5 +199,5 @@ PostgreSQL 保存会话、候选和发布记录；Managed Agents Skill 的正式
 <p align="center"><sub><a href="./LICENSE">MIT License</a> · <a href="./README.md">English</a> · 简体中文 · <a href="./docs/README.md">完整文档</a></sub></p>
 
 <p align="center">
-  <a href="https://www.star-history.com/#leoriczhang/teamEvolver&Date"><img alt="TeamEvolver Star 趋势" src="https://api.star-history.com/image?repos=leoriczhang/teamEvolver&amp;type=date&amp;legend=top-left"></a>
+  <a href="https://www.star-history.com/#leoriczhang/TeamEvolver&Date"><img alt="TeamEvolver Star 趋势" src="https://api.star-history.com/image?repos=leoriczhang/TeamEvolver&amp;type=date&amp;legend=top-left"></a>
 </p>
