@@ -1,7 +1,7 @@
 #!/bin/sh
 # Container entrypoint: run the installed release as one role.
-#   TEAMEVOLVER_ROLE=api     HTTP API + console (default port 52010)
-#   TEAMEVOLVER_ROLE=worker  task Worker + health endpoint (default port 52011)
+#   TEAMEVOLVER_ROLE=api     HTTP API + console (default port 52127)
+#   TEAMEVOLVER_ROLE=worker  task Worker + health endpoint (default port 52128)
 # Optional /app/deploy/.env and /app/deploy/config/config.yaml are read-only
 # bootstrap inputs; mutable state lives in PostgreSQL.
 set -eu

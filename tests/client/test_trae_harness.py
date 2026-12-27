@@ -30,7 +30,7 @@ def trae_env(tmp_path, monkeypatch):
     monkeypatch.setenv("TRAE_HARNESS_ROOT", str(harness))
     project = tmp_path / "repo"
     project.mkdir()
-    cfg = {"url": "http://te.example:52010", "tenant": "pilot", "user_id": "alice", "runtime": "trae",
+    cfg = {"url": "http://te.example:52127", "tenant": "pilot", "user_id": "alice", "runtime": "trae",
            "runtimes": ["trae"], "features": {"capture": {"mode": "auto", "scope": "global"}}}
     atomic_json(profile_key("default") / "config.json", cfg)
     set_runtime_capture_scope("default", "trae", scope="global")

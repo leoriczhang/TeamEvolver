@@ -17,7 +17,7 @@ export default function ConnectionForm({ connection, onClose, onSaved, replayInS
     display_name: connection?.config.display_name || "", entry_agent_id: connection?.config.entry_agent_id || "",
     environment_id: connection?.config.environment_id || "", default_user_id: connection?.config.default_user_id || "",
     ma_base_url: connection?.config.ma_base_url ?? "",
-    team_evolver_url: connection?.config.team_evolver_url || "http://127.0.0.1:52010",
+    team_evolver_url: connection?.config.team_evolver_url || "http://127.0.0.1:52127",
     ma_api_key: "", tenant_token: "", vault_ids: (connection?.config.vault_ids || []).join(","),
     replay_enabled: connection?.config.replay_enabled ?? true,
     replay_environment_id: connection?.config.replay_environment_id || "",

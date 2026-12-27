@@ -8,7 +8,7 @@ The API and Worker read environment variables at startup. `TEAMEVOLVER_CONFIG_FI
 | --- | --- |
 | `TEAMEVOLVER_PG_DSN`, `TEAMEVOLVER_PG_SCHEMA` | PostgreSQL connection and application schema, which defaults to `teamevolver`. See the [environment template](../../../.env.example). |
 | `TEAMEVOLVER_ENV`, `TEAMEVOLVER_ROLE` | Deployment environment and runtime role; `all` is available only in `local`. |
-| `TEAMEVOLVER_API_HOST`, `TEAMEVOLVER_API_PORT` | API bind address and port; default `0.0.0.0:52010`. |
+| `TEAMEVOLVER_API_HOST`, `TEAMEVOLVER_API_PORT` | API bind address and port; default `0.0.0.0:52127`. |
 | `TEAMEVOLVER_API_TLS_CERT_FILE`, `TEAMEVOLVER_API_TLS_KEY_FILE` | Set both to serve HTTPS directly on the API port (HTTP is not served); paths to certificate and private key files. |
 | `TEAMEVOLVER_ROOT_API_KEY`, `TEAMEVOLVER_SECRET_MASTER_KEY` | The first authenticates service management calls. The second encrypts saved credentials and falls back to the Root Key if unset. |
 | `TEAMEVOLVER_LLM_BASE_URL`, `TEAMEVOLVER_LLM_MODEL`, `TEAMEVOLVER_LLM_API_KEY` | Service defaults for the analysis model. Tenants can override them. |

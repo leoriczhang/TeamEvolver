@@ -44,7 +44,7 @@ def test_one_machine_routes_to_two_isolated_te_instances(pg_env, tmp_path, monke
     schema = pg_env.schema + "_other"
     pool = DatabasePool(dsn=pg_env.tx.pool._dsn, schema=schema, ssl="disable")
     other = TransactionManager(pool)
-    origin_a, origin_b = "http://te-one.example:52010", "http://te-two.example:52010"
+    origin_a, origin_b = "http://te-one.example:52127", "http://te-two.example:52127"
 
     async def prepare():
         async with pool.admin_conn() as conn:
@@ -195,7 +195,7 @@ def test_developer_key_isolated_by_identity_method_and_tenant(pg_env, tmp_path, 
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
     monkeypatch.setattr(ui, "API", LocalAPI)
     monkeypatch.setattr(ui, "require_ready", lambda *args: None)
-    outcome = ui.apply_payload("default", {"url": "http://127.0.0.1:52010", "tenant": "alpha", "user_id": "alice",
+    outcome = ui.apply_payload("default", {"url": "http://127.0.0.1:52127", "tenant": "alpha", "user_id": "alice",
                                            "key": token, "runtimes": ["doubao-work"], "pull_skills": False})
     assert outcome["runtimes"] == ["doubao-work"]
     assert {d["runtime"] for d in browser.get("/api/agent-connections?mine=true", headers=scope).json()["agents"]

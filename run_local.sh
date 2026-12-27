@@ -2,7 +2,7 @@
 # 本地启动 TeamEvolver（前台运行，Ctrl-C 退出）
 # 配置：首次启动用 config/config.yaml 播种到 runtime/config/，之后以 runtime/config 为准
 #       （与生产容器 container_start.sh 的目录结构同构）
-# 端口：默认 52010，可用 ./run_local.sh 52013 或 PORT=52013 覆盖
+# 端口：默认 52127，可用 ./run_local.sh 52013 或 PORT=52013 覆盖
 set -e
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -16,7 +16,7 @@ if [ -f "$ROOT_DIR/.env" ]; then
     set +a
 fi
 
-PORT="${1:-${PORT:-52010}}"
+PORT="${1:-${PORT:-52127}}"
 RUNTIME_DIR="$ROOT_DIR/runtime"
 CONFIG_DIR="$RUNTIME_DIR/config"
 

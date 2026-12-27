@@ -10,7 +10,7 @@
   "credential_output": {
     "path": "/home/zhangpengkun/CodingVideo/.env",
     "values": {
-      "CODINGVIDEO_TEAMEVOLVER_URL": "http://127.0.0.1:52010",
+      "CODINGVIDEO_TEAMEVOLVER_URL": "http://127.0.0.1:52127",
       "CODINGVIDEO_TEAMEVOLVER_CONNECTION_ID": "codingvideo-visual",
       "CODINGVIDEO_TEAMEVOLVER_USER_ID": "zhangpengkun"
     }
@@ -22,7 +22,7 @@
     "entry_agent_id": {"$json": "/home/zhangpengkun/CodingVideo/data/deployment.json", "pointer": "/agents/coordinator/id"},
     "environment_id": {"$json": "/home/zhangpengkun/CodingVideo/data/deployment.json", "pointer": "/environmentId"},
     "vault_ids": [{"$json": "/home/zhangpengkun/CodingVideo/data/deployment.json", "pointer": "/vaultId"}],
-    "team_evolver_url": "http://127.0.0.1:52010",
+    "team_evolver_url": "http://127.0.0.1:52127",
     "default_user_id": "zhangpengkun",
     "user_tag_prefix": "te-user:",
     "poll_interval_seconds": 60,

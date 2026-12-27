@@ -4,7 +4,7 @@ Install `te` and the `te-connect` Skill on the Agent's execution host. The centr
 
 ## 1. Prepare the central TE instance
 
-1. Apply the Schema before upgrading both roles to the same version. Use a reachable HTTPS URL. For a server listening on HTTP, forward its port over SSH and use `http://127.0.0.1:52010`; do not send credentials or Sessions over cross-machine plaintext HTTP.
+1. Apply the Schema before upgrading both roles to the same version. Use a reachable HTTPS URL. For a server listening on HTTP, forward its port over SSH and use `http://127.0.0.1:52127`; do not send credentials or Sessions over cross-machine plaintext HTTP.
 2. Choose a pilot tenant, grant the console user membership, and verify the tenant Account ID and a successful live test of the analysis model. For a solo pilot, set the distinct-user minimum to 1 under **Evolution Settings → Runtime Policy** while retaining at least two independent Sessions. One person remains one user across runtimes and machines. Use a separate pilot tenant rather than changing existing MA evidence ranges.
 3. Enable automatic Skill evolution and keep publication manual. Automatic validation is a separate switch. Real execution for a custom Agent needs an independently configured [Replay Adapter](../api/03-replay-branch.md). Do not treat a missing Replay result as a passing validation.
 

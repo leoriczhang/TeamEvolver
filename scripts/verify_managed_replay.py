@@ -133,7 +133,7 @@ def check(args, console):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["start", "status", "check"])
-    parser.add_argument("--url", default="http://127.0.0.1:52010")
+    parser.add_argument("--url", default="http://127.0.0.1:52127")
     parser.add_argument("--tenant", default="codingvideo-ma")
     parser.add_argument("--connection", default="codingvideo-visual")
     parser.add_argument("--candidate", default="20261102101424-codingvideo-production-core-e3114deb")

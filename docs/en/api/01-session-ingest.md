@@ -10,7 +10,7 @@ them separately per turn. Omit unknown names; session defaults and analysis
 models do not establish which model handled a turn.
 
 ```bash
-curl --fail-with-body -X POST http://127.0.0.1:52010/ingest_session \
+curl --fail-with-body -X POST http://127.0.0.1:52127/ingest_session \
   -H "Authorization: Bearer $TEAMEVOLVER_TENANT_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{

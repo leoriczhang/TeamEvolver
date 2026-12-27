@@ -66,7 +66,7 @@ it("does not read the tenant key over HTTP", async () => {
 });
 
 it("shows plaintext fields over internal HTTP and falls back when Clipboard API is unavailable", async () => {
-  vi.stubGlobal("location", new URL("http://10.0.0.1:52010/settings"));
+  vi.stubGlobal("location", new URL("http://10.0.0.1:52127/settings"));
   vi.stubGlobal("navigator", {});
   const execCommand = vi.fn().mockReturnValue(true);
   Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
@@ -75,7 +75,7 @@ it("shows plaintext fields over internal HTTP and falls back when Clipboard API 
   render(<AgentConnectionKey tenantId="alpha" />);
   fireEvent.click(screen.getByRole("button", { name: "查看 Agent 接入信息" }));
   await screen.findByText("tevt_example");
-  expect(screen.getByText("http://10.0.0.1:52010/")).toBeTruthy();
+  expect(screen.getByText("http://10.0.0.1:52127/")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "复制租户 Key" }));
   expect(execCommand).toHaveBeenCalledWith("copy");
   await screen.findByText(/已复制租户 Key/);

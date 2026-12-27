@@ -16,7 +16,7 @@ from teamevolver.client.http import API, ProbeError, require_ready
 def test_readiness_requires_a_ready_role_that_serves_the_api(monkeypatch, body, accept):
     request = Mock(return_value=(200, {}, body))
     monkeypatch.setattr(API, "request", request)
-    target = "http://127.0.0.1:52010"
+    target = "http://127.0.0.1:52127"
     if accept:
         require_ready(target, "pilot")
     else:

@@ -118,7 +118,7 @@ button:disabled{opacity:.55;cursor:wait}
       <section id="manualConnection" hidden>
         <h2>手动接入</h2>
         <div class="grid2">
-          <label class="field">TE 地址<input type="text" id="fieldUrl" placeholder="http://te.example.com:52010"></label>
+          <label class="field">TE 地址<input type="text" id="fieldUrl" placeholder="http://te.example.com:52127"></label>
           <label class="field">团队 ID<input type="text" id="fieldTenant" placeholder="例如 my-team"></label>
           <label class="field">接入 Key<input type="password" id="fieldKey" autocomplete="off" placeholder="粘贴个人或租户 Key"></label>
           <label class="field">TE 控制台登录密码（可选）<input type="password" id="fieldRegisterPassword" autocomplete="new-password" placeholder="8 位以上；仅首次注册该用户时设置"></label>

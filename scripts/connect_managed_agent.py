@@ -174,7 +174,7 @@ def main():
     parser.add_argument("command", choices=["plan", "apply", "status"])
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--env-file", action="append", default=[])
-    parser.add_argument("--url", default=os.environ.get("TEAMEVOLVER_URL", "http://127.0.0.1:52010"))
+    parser.add_argument("--url", default=os.environ.get("TEAMEVOLVER_URL", "http://127.0.0.1:52127"))
     args = parser.parse_args()
     try:
         raw = json.loads(args.config.read_text())

@@ -1,6 +1,6 @@
 # 内网 te-connect 更新仓库
 
-可用 Docker 容器 `te-client-updates-origin` 提供更新服务，地址由部署方配置，例如 `https://updates.example.com:52443`。容器只发布签名元数据和按哈希命名的 `te.pyz`，与 `:52010` 上的 TE API 分开运行。
+可用 Docker 容器 `te-client-updates-origin` 提供更新服务，地址由部署方配置，例如 `https://updates.example.com:52443`。容器只发布签名元数据和按哈希命名的 `te.pyz`，与 `:52127` 上的 TE API 分开运行。
 
 ## 发布后续版本
 

@@ -20,13 +20,13 @@ services:
     <<: *teamevolver
     container_name: teamevolver-api
     ports:
-      - "${TEAMEVOLVER_PORT:-52010}:52010"
+      - "${TEAMEVOLVER_PORT:-52127}:52127"
     environment:
       <<: *teamevolver-env
       TEAMEVOLVER_ROLE: api
-      TEAMEVOLVER_PORT: "52010"
+      TEAMEVOLVER_PORT: "52127"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:52010/readyz', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:52127/readyz', timeout=3)"]
       interval: 20s
       timeout: 5s
       retries: 5
@@ -38,9 +38,9 @@ services:
     environment:
       <<: *teamevolver-env
       TEAMEVOLVER_ROLE: worker
-      TEAMEVOLVER_PORT: "52011"
+      TEAMEVOLVER_PORT: "52128"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:52011/readyz', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:52128/readyz', timeout=3)"]
       interval: 20s
       timeout: 5s
       retries: 5

@@ -16,7 +16,7 @@ test -s teamevolver/web/dist/index.html
 
 ## 2. 准备本机密钥和 PostgreSQL
 
-以下示例为本实例保留容器 `te-ma-local-pg`、卷 `te-ma-local-pgdata` 和回环端口 55432。首次运行前确认这些名称、端口及 UI 端口 52010 空闲。重启已有实例时复用原容器、卷和密钥文件，不覆盖或删除其他部署的数据。各段命令在同一 Bash 中执行；新终端先重新加载 `local.env`。
+以下示例为本实例保留容器 `te-ma-local-pg`、卷 `te-ma-local-pgdata` 和回环端口 55432。首次运行前确认这些名称、端口及 UI 端口 52127 空闲。重启已有实例时复用原容器、卷和密钥文件，不覆盖或删除其他部署的数据。各段命令在同一 Bash 中执行；新终端先重新加载 `local.env`。
 
 ```bash
 umask 077
@@ -67,8 +67,8 @@ unset POSTGRES_PASSWORD TE_APP_PASSWORD
 export TEAMEVOLVER_ENV=local TEAMEVOLVER_API_HOST=127.0.0.1
 .venv/bin/teamevolver schema apply
 .venv/bin/teamevolver schema apply --dry-run
-.venv/bin/teamevolver start --role all --port 52010 --daemon --log-file "$state/server.log"
-url=http://127.0.0.1:52010
+.venv/bin/teamevolver start --role all --port 52127 --daemon --log-file "$state/server.log"
+url=http://127.0.0.1:52127
 curl -fsS --retry 20 --retry-connrefused --retry-delay 1 "$url/readyz"
 curl -fsS "$url/" | grep -F 'id="root"'
 asset=$(python3.11 -c 'import pathlib,re; print(re.search(r"<script[^>]+src=\"([^\"]+)\"", pathlib.Path("teamevolver/web/dist/index.html").read_text())[1])')
@@ -76,7 +76,7 @@ curl -fsS "$url$asset" -o /dev/null
 curl -fsS "$url/api/auth/status" | python3.11 -c 'import json,sys; print("需要初始化管理员" if json.load(sys.stdin)["needs_setup"] else "已有管理员，请登录")'
 ```
 
-第二个迁移命令应报告 `no pending versions`。就绪探针、首页、前端 JS 和登录状态接口都成功后，把 `http://127.0.0.1:52010/` 交给用户。首次访问按页面提示创建管理员（密码至少 12 位）。远程开发机需转发 52010 到用户本机。启动失败查看 `$state/server.log`；只有健康探针成功、首页缺失时，先检查前端构建产物。
+第二个迁移命令应报告 `no pending versions`。就绪探针、首页、前端 JS 和登录状态接口都成功后，把 `http://127.0.0.1:52127/` 交给用户。首次访问按页面提示创建管理员（密码至少 12 位）。远程开发机需转发 52127 到用户本机。启动失败查看 `$state/server.log`；只有健康探针成功、首页缺失时，先检查前端构建产物。
 
 ## 4. 按需接入已有 MA
 

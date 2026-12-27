@@ -176,7 +176,7 @@ export default function HealthView({
     {
       name: "控制台服务",
       ok: health?.status === "ok" || health?.ok === true,
-      detail: (health?.status === "ok" || health?.ok === true) ? "52010 服务正常响应" : "无法确认 /healthz 状态",
+      detail: (health?.status === "ok" || health?.ok === true) ? "52127 服务正常响应" : "无法确认 /healthz 状态",
     },
     {
       name: "对象存储",

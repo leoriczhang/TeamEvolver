@@ -65,7 +65,7 @@ If-None-Match: "<上次的 ETag>"
 ## 示例
 
 ```bash
-curl -i "http://localhost:52010/sync/skills?user_id=alice" \
+curl -i "http://localhost:52127/sync/skills?user_id=alice" \
   -H "Authorization: Bearer $TEAMEVOLVER_TENANT_TOKEN"
 ```
 

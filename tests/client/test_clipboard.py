@@ -30,10 +30,10 @@ def test_clipboard_payload_is_strict_and_errors_do_not_echo_contents(text):
 
 def test_clipboard_payload_accepts_internal_http_url():
     data = clipboard.MARKER + json.dumps({
-        "url": "http://10.0.0.1:52010", "tenant": "pilot", "key": "tevt_example",
+        "url": "http://10.0.0.1:52127", "tenant": "pilot", "key": "tevt_example",
     })
     assert clipboard.parse(data) == {
-        "url": "http://10.0.0.1:52010", "tenant": "pilot", "key": "tevt_example",
+        "url": "http://10.0.0.1:52127", "tenant": "pilot", "key": "tevt_example",
     }
 
 

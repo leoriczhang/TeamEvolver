@@ -106,7 +106,7 @@ pass the Key as an argument.
 
 | Field | What to paste or choose |
 | --- | --- |
-| TE address | The plaintext `TE_URL` from the console, for example `https://te.example.com:52010` |
+| TE address | The plaintext `TE_URL` from the console, for example `https://te.example.com:52127` |
 | Tenant ID | The plaintext `TE_TENANT` from the console |
 | Agent user ID | Required. With a team onboarding ZIP, choose a new ID. Saving registers it and joins the team; if the ID is taken, choose another one. With a personal Key, use its existing account ID. |
 | Connection Key | A `tevc_` personal Key from My Agents (use the console user ID), or a `tevt_` tenant Key. Leave empty to reuse the saved Key when the identity and TE address are unchanged. |

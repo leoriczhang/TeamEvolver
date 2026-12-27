@@ -17,7 +17,7 @@ def test_build_state_redacts_key_and_reports_saved_runtimes(monkeypatch, tmp_pat
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     base = profile_key("default")
     atomic_json(base / "config.json", {
-        "url": "http://te.example:52010", "tenant": "pilot", "user_id": "alice",
+        "url": "http://te.example:52127", "tenant": "pilot", "user_id": "alice",
         "runtime": "codex", "runtimes": ["codex", "claude-code"],
         "features": {
             "capture": {"mode": "auto", "scope": "project"},
@@ -96,7 +96,7 @@ def test_apply_payload_saves_multiple_runtimes(monkeypatch, tmp_path):
     monkeypatch.setattr(configure, "bundles", configure.bundles)
     monkeypatch.setattr(configure.bundles, "fetch", lambda *a, **k: [])
     result = ui.apply_payload("default", {
-        "url": "http://te.example:52010", "tenant": "pilot", "user_id": "alice", "key": "tevt_example",
+        "url": "http://te.example:52127", "tenant": "pilot", "user_id": "alice", "key": "tevt_example",
         "runtimes": ["claude-code", "codex"],
         "capture": {"mode": "auto", "scope": "project"},
         "team_skills": {"mode": "manual", "dests": {"codex": str(dest_a), "claude-code": str(dest_b)}},

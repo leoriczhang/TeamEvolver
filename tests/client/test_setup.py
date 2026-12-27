@@ -209,7 +209,7 @@ def test_setup_first_use_checks_https_and_requires_human_before_saving_key(answe
     monkeypatch.setattr("builtins.input", confirm)
     monkeypatch.setattr(cli, "save_tenant_connection", save_key)
     monkeypatch.setattr(cli, "verify_client", Mock())
-    args = cli.build_parser().parse_args(["setup", "--url", "http://10.0.0.1:52010", "--tenant", "pilot"])
+    args = cli.build_parser().parse_args(["setup", "--url", "http://10.0.0.1:52127", "--tenant", "pilot"])
     if answer:
         assert cli.setup(args)["connected"]
         assert order[-1] == "save-key"

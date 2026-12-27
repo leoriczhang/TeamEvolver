@@ -1,6 +1,6 @@
 # 生产部署
 
-使用同一版本启动 `api` 与 `worker`，共用 PostgreSQL。API 提供控制台和接入接口（默认 52010）；Worker 处理后台任务（健康检查默认 52011）。对外只需通过 HTTPS 提供 API。
+使用同一版本启动 `api` 与 `worker`，共用 PostgreSQL。API 提供控制台和接入接口（默认 52127）；Worker 处理后台任务（健康检查默认 52128）。对外只需通过 HTTPS 提供 API。
 
 ## 1. 准备依赖与配置
 
@@ -43,11 +43,11 @@ docker compose ps
 
 ### 为 Agent 提供 HTTPS 入口
 
-产品部署默认只对外暴露 API 的 `52010` 一个端口。内网可信环境可以直接使用 HTTP 单端口部署（不设置 `TEAMEVOLVER_API_TLS_*`）；浏览器会标注「不安全」，且远程 HTTP 不是安全上下文，前端会使用降级复制方式。需要浏览器受信或安全上下文时，在 API 进程同时设置 `TEAMEVOLVER_API_TLS_CERT_FILE` 与 `TEAMEVOLVER_API_TLS_KEY_FILE`，重启后 `52010` 直接提供 HTTPS。也可以用受信域名的 HTTPS 反向代理转发到只监听回环地址的 API；代理保留原始 Host 并设置 `X-Forwarded-Proto: https`。不要把 Worker 健康端口或 PostgreSQL 作为接入入口。
+产品部署默认只对外暴露 API 的 `52127` 一个端口。内网可信环境可以直接使用 HTTP 单端口部署（不设置 `TEAMEVOLVER_API_TLS_*`）；浏览器会标注「不安全」，且远程 HTTP 不是安全上下文，前端会使用降级复制方式。需要浏览器受信或安全上下文时，在 API 进程同时设置 `TEAMEVOLVER_API_TLS_CERT_FILE` 与 `TEAMEVOLVER_API_TLS_KEY_FILE`，重启后 `52127` 直接提供 HTTPS。也可以用受信域名的 HTTPS 反向代理转发到只监听回环地址的 API；代理保留原始 Host 并设置 `X-Forwarded-Proto: https`。不要把 Worker 健康端口或 PostgreSQL 作为接入入口。
 
-改用 HTTPS 后，原来的 `http://...:52010` 调用和健康探针必须同步切换为 HTTPS。直接用 IP 访问 HTTPS 时，证书的 SAN 必须包含该 IP；使用私有证书时，通过可信渠道把公开证书或 CA PEM 交给客户端，私钥只留在服务端。Worker 健康检查端口 `52011`（以及额外 Worker 的健康端口）仅用于内部探活，不承载控制台或业务接口。
+改用 HTTPS 后，原来的 `http://...:52127` 调用和健康探针必须同步切换为 HTTPS。直接用 IP 访问 HTTPS 时，证书的 SAN 必须包含该 IP；使用私有证书时，通过可信渠道把公开证书或 CA PEM 交给客户端，私钥只留在服务端。Worker 健康检查端口 `52128`（以及额外 Worker 的健康端口）仅用于内部探活，不承载控制台或业务接口。
 
-在 API 进程设置 `TEAMEVOLVER_AGENT_HTTPS_URL` 为 Agent 可访问的 HTTPS 地址，例如 `https://te.example.com:52010`。这只在 `GET /api/agent-connect` 公布地址，不创建 TLS 监听、不返回证书或凭证；配置后重启 API。对于私有 HTTPS，管理员从部署端运行 `openssl x509 -in /path/to/server.crt -noout -fingerprint -sha256`，在可信渠道分享公开指纹，不用给每台客户端分发文件。受信证书不需要这一步。若公布的是另一主机，请通过可信渠道直接给用户 HTTPS 地址。最后从 Agent 实际运行的主机检查 `/readyz`。
+在 API 进程设置 `TEAMEVOLVER_AGENT_HTTPS_URL` 为 Agent 可访问的 HTTPS 地址，例如 `https://te.example.com:52127`。这只在 `GET /api/agent-connect` 公布地址，不创建 TLS 监听、不返回证书或凭证；配置后重启 API。对于私有 HTTPS，管理员从部署端运行 `openssl x509 -in /path/to/server.crt -noout -fingerprint -sha256`，在可信渠道分享公开指纹，不用给每台客户端分发文件。受信证书不需要这一步。若公布的是另一主机，请通过可信渠道直接给用户 HTTPS 地址。最后从 Agent 实际运行的主机检查 `/readyz`。
 
 只有在受信内网试用自签证书时，运维才可额外设置 `TEAMEVOLVER_AGENT_TRUST_ON_FIRST_USE=1`。它只为同主机内网 IP 提供首次人工确认，默认关闭；不能用来向公网用户分发自签证书。确认在用户的终端完成，证书仅保存到当前客户端配置，更换后不会自动信任。有冒充风险时使用受信 CA 或从可信渠道核对指纹。
 

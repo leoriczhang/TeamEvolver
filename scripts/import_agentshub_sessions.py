@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 AGENTS_DB = os.environ.get("AGENTSHUB_DB", "")
-INGEST_URL = os.environ.get("TEAMEVOLVER_INGEST_URL", "http://127.0.0.1:52010/ingest_session")
+INGEST_URL = os.environ.get("TEAMEVOLVER_INGEST_URL", "http://127.0.0.1:52127/ingest_session")
 
 
 def load_sessions() -> list[dict]:

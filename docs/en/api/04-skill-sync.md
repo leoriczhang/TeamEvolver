@@ -65,7 +65,7 @@ Beginning with `te-connect` release 4, the next full sync (automatic or `te skil
 ## Example
 
 ```bash
-curl -i "http://localhost:52010/sync/skills?user_id=alice" \
+curl -i "http://localhost:52127/sync/skills?user_id=alice" \
   -H "Authorization: Bearer $TEAMEVOLVER_TENANT_TOKEN"
 ```
 

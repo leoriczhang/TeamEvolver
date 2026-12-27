@@ -75,7 +75,7 @@ def test_no_plaintext_key_or_prompt_on_unconfirmed_https(key_setup, monkeypatch)
         return "https://10.0.0.1:8443", True
 
     monkeypatch.setattr(onboarding.discovery, "discovery_https", discover)
-    args.url = "http://10.0.0.1:52010"
+    args.url = "http://10.0.0.1:52127"
     readiness.side_effect = ProbeError("TLS_CERTIFICATE", "private cert")
     with pytest.raises(ClientError, match="confirmation requires a terminal"):
         cli.setup(args)

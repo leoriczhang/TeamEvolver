@@ -45,7 +45,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("tenant", "connection", "skill"):
         parser.add_argument("--" + arg, required=True)
-    parser.add_argument("--url", default="http://127.0.0.1:52010")
+    parser.add_argument("--url", default="http://127.0.0.1:52127")
     parser.add_argument("--recent-versions", type=int, default=5)
     parser.add_argument("--since", help="业务时间起点（ISO 8601，含时区）；默认北京时间七天前零点")
     parser.add_argument("--confirm", nargs=2, metavar=("SKILL_ID", "MIN_VERSION"),

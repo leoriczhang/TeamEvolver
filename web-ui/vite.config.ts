@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 
 // TeamEvolver 统一控制台前端。
 // 构建产物输出到 teamevolver/web/dist/，由 TeamEvolver 服务托管。
-// dev 模式下把所有后端 API 转发到本机 52010。
+// dev 模式下把所有后端 API 转发到本机 52127。
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -42,13 +42,13 @@ export default defineConfig({
     fs: { allow: [path.resolve(__dirname, '..')] },
     port: 5174,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:52010', changeOrigin: true },
-      '/status': { target: 'http://127.0.0.1:52010', changeOrigin: true },
-      '/storage': { target: 'http://127.0.0.1:52010', changeOrigin: true },
-      '/sessions': { target: 'http://127.0.0.1:52010', changeOrigin: true },
-      '/conversations': { target: 'http://127.0.0.1:52010', changeOrigin: true },
-      '/skills': { target: 'http://127.0.0.1:52010', changeOrigin: true },
-      '/trigger-dreamcycle': { target: 'http://127.0.0.1:52010', changeOrigin: true },
+      '/api': { target: 'http://127.0.0.1:52127', changeOrigin: true },
+      '/status': { target: 'http://127.0.0.1:52127', changeOrigin: true },
+      '/storage': { target: 'http://127.0.0.1:52127', changeOrigin: true },
+      '/sessions': { target: 'http://127.0.0.1:52127', changeOrigin: true },
+      '/conversations': { target: 'http://127.0.0.1:52127', changeOrigin: true },
+      '/skills': { target: 'http://127.0.0.1:52127', changeOrigin: true },
+      '/trigger-dreamcycle': { target: 'http://127.0.0.1:52127', changeOrigin: true },
     },
   },
 });

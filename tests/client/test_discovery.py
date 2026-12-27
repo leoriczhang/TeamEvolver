@@ -15,9 +15,9 @@ def test_discovery_fetches_one_public_hint_without_credentials(monkeypatch):
     opener = Mock()
     opener.open.return_value = BytesIO(json.dumps(payload).encode())
     monkeypatch.setattr(discovery, "build_opener", Mock(return_value=opener))
-    assert discovery.discovery_https("http://te.example:52010/base") == (payload["https_url"], True)
+    assert discovery.discovery_https("http://te.example:52127/base") == (payload["https_url"], True)
     request = opener.open.call_args.args[0]
-    assert request.full_url == "http://te.example:52010/base/api/agent-connect"
+    assert request.full_url == "http://te.example:52127/base/api/agent-connect"
     assert request.header_items() == [("Accept", "application/json")]
     assert request.data is None and request.get_method() == "GET"
 
@@ -27,7 +27,7 @@ def test_discovery_returns_supplied_http_target_when_te_advertises_no_https(monk
     payload = {"protocol": discovery.DISCOVERY_PROTOCOL, "https_url": None}
     opener.open.return_value = BytesIO(json.dumps(payload).encode())
     monkeypatch.setattr(discovery, "build_opener", Mock(return_value=opener))
-    assert discovery.discovery_https("http://10.0.0.1:52010/base") == ("http://10.0.0.1:52010/base", False)
+    assert discovery.discovery_https("http://10.0.0.1:52127/base") == ("http://10.0.0.1:52127/base", False)
 
 
 def test_discovery_rejects_untrusted_cross_host_hint(monkeypatch):
@@ -36,7 +36,7 @@ def test_discovery_rejects_untrusted_cross_host_hint(monkeypatch):
     opener.open.return_value = BytesIO(json.dumps(data).encode())
     monkeypatch.setattr(discovery, "build_opener", Mock(return_value=opener))
     with pytest.raises(ProbeError) as error:
-        discovery.discovery_https("http://te.example:52010")
+        discovery.discovery_https("http://te.example:52127")
     assert error.value.code == "CONFIRM_HTTPS_HOST"
 
 
@@ -53,7 +53,7 @@ def test_onboard_remote_http_with_no_tls_gives_operator_action(tmp_path, monkeyp
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "profile"))
     monkeypatch.setattr(discovery, "discovery_https", lambda _, **kw: ("https://te.example", False))
     monkeypatch.setattr(onboarding, "require_ready", Mock(side_effect=ProbeError("TE_UNREACHABLE", "unreachable")))
-    args = cli.build_parser().parse_args(["onboard", "--url", "http://te.example:52010", "--tenant", "pilot"])
+    args = cli.build_parser().parse_args(["onboard", "--url", "http://te.example:52127", "--tenant", "pilot"])
     verify = Mock()
     result = onboarding.onboarding_plan(args, verify=verify)
     assert result["issue_code"] == "TE_HTTPS_NOT_CONFIGURED"
@@ -64,14 +64,14 @@ def test_onboard_remote_http_with_no_tls_gives_operator_action(tmp_path, monkeyp
 def test_onboard_http_only_endpoint_uses_supplied_http_url(tmp_path, monkeypatch):
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "profile"))
     monkeypatch.setattr(discovery, "discovery_https",
-                        lambda origin, *, policy: ("http://te.example:52010", False))
+                        lambda origin, *, policy: ("http://te.example:52127", False))
     monkeypatch.setattr(onboarding, "require_ready", Mock())
     verify = Mock()
-    args = cli.build_parser().parse_args(["onboard", "--url", "http://te.example:52010", "--tenant", "pilot"])
+    args = cli.build_parser().parse_args(["onboard", "--url", "http://te.example:52127", "--tenant", "pilot"])
     result = onboarding.onboarding_plan(args, verify=verify)
     assert result["state"] == "needs_setup"
-    assert result["url"] == "http://te.example:52010"
-    assert "--url http://te.example:52010" in result["setup_command"]
+    assert result["url"] == "http://te.example:52127"
+    assert "--url http://te.example:52127" in result["setup_command"]
     verify.assert_not_called()
 
 
@@ -83,7 +83,7 @@ def test_private_https_requires_supplied_fingerprint_then_verifies_tls(monkeypat
     ready = Mock(side_effect=ProbeError("TLS_CERTIFICATE", "private cert"))
     monkeypatch.setattr(onboarding, "require_ready", ready)
     verify = Mock()
-    args = cli.build_parser().parse_args(["onboard", "--url", "http://te.example:52010", "--tenant", "pilot"])
+    args = cli.build_parser().parse_args(["onboard", "--url", "http://te.example:52127", "--tenant", "pilot"])
     result = onboarding.onboarding_plan(args, verify=verify)
     assert result["state"] == "needs_fingerprint" and "setup_command" not in result
     discovery.peer_certificate.assert_not_called()
@@ -110,10 +110,10 @@ def test_onboard_offers_one_command_on_advertised_private_ip_without_trusting_it
     monkeypatch.setattr(onboarding, "require_ready", Mock(side_effect=ProbeError("TLS_CERTIFICATE", "untrusted")))
     peer = Mock()
     monkeypatch.setattr(discovery, "peer_certificate", peer)
-    args = cli.build_parser().parse_args(["onboard", "--url", "http://10.0.0.1:52010", "--tenant", "pilot"])
+    args = cli.build_parser().parse_args(["onboard", "--url", "http://10.0.0.1:52127", "--tenant", "pilot"])
     plan = onboarding.onboarding_plan(args, verify=Mock())
     assert plan["state"] == "needs_setup" and plan["first_use_confirmation"]
-    assert "--url http://10.0.0.1:52010" in plan["setup_command"] and "--fingerprint" not in plan["setup_command"]
+    assert "--url http://10.0.0.1:52127" in plan["setup_command"] and "--fingerprint" not in plan["setup_command"]
     assert "endpoint_ready" not in plan
     peer.assert_not_called()
     assert not (tmp_path / "profile").exists()
@@ -130,14 +130,14 @@ def test_target_for_allows_guided_reconfigure_to_update_profile_url_and_user_id(
         "certificate_pem": "old-pem",
     }
     target = SimpleNamespace(
-        url="http://te.example:52010/", tenant="pilot", user_id="new-user",
+        url="http://te.example:52127/", tenant="pilot", user_id="new-user",
         certificate=None, fingerprint=None,
     )
     with pytest.raises(ob.TargetError) as error:
         ob.target_for(target, previous)
     assert error.value.code == "PROFILE_CONFLICT"
     url, tenant, certificate, _ = ob.target_for(target, previous, allow_profile_change=True)
-    assert (url, tenant, certificate) == ("http://te.example:52010", "pilot", None)
+    assert (url, tenant, certificate) == ("http://te.example:52127", "pilot", None)
 
 
 def test_public_address_or_missing_policy_disables_first_use():

@@ -88,7 +88,7 @@ it("does not overwrite credentials or API-managed settings when editing a connec
     connection_id: "existing", revision: 2, enabled: true, status: "ready", detail: {},
     config: {
       display_name: "Existing", entry_agent_id: "agent", environment_id: "env", default_user_id: "",
-      ma_base_url: "https://ark.cn-beijing.volces.com/api/v3", team_evolver_url: "http://127.0.0.1:52010",
+      ma_base_url: "https://ark.cn-beijing.volces.com/api/v3", team_evolver_url: "http://127.0.0.1:52127",
       user_tag_prefix: "te-user:", poll_interval_seconds: 60, sync_interval_seconds: 30, vault_ids: [],
       replay_enabled: true, replay_environment_id: "", replay_vault_ids: [],
       runtime_binding: { skill_name: "fixture" }, replay_isolation: { vaults: true },

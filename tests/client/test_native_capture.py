@@ -17,7 +17,7 @@ def native_profile(tmp_path, monkeypatch):
     project, logs = tmp_path / "project", tmp_path / "qoder-transcripts"
     project.mkdir()
     logs.mkdir()
-    cfg = {"url": "http://127.0.0.1:52010", "tenant": "test", "user_id": "alice",
+    cfg = {"url": "http://127.0.0.1:52127", "tenant": "test", "user_id": "alice",
            "runtimes": RUNTIMES, "features": {"capture": {"mode": "auto"}},
            "transcript_roots": {"qoder": str(logs)}}
     base = profile_key("native")

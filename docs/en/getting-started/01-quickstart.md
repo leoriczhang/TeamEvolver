@@ -47,7 +47,7 @@ export TEAMEVOLVER_API_HOST=127.0.0.1
 teamevolver start --role all
 ```
 
-From another terminal, check `http://127.0.0.1:52010/readyz` for HTTP 200. Open `http://127.0.0.1:52010/` in a browser and set the first administrator's username and password. Press `Ctrl+C` to stop the foreground process.
+From another terminal, check `http://127.0.0.1:52127/readyz` for HTTP 200. Open `http://127.0.0.1:52127/` in a browser and set the first administrator's username and password. Press `Ctrl+C` to stop the foreground process.
 
 ## 4. Connect your first real Session
 

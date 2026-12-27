@@ -23,8 +23,8 @@ from .tenant_workers import run_tenant_workers
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_API_PORT = 52010
-DEFAULT_WORKER_HEALTH_PORT = 52011
+DEFAULT_API_PORT = 52127
+DEFAULT_WORKER_HEALTH_PORT = 52128
 
 
 def _worker_owner_id() -> str:

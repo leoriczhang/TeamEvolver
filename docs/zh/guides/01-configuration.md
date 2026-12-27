@@ -8,7 +8,7 @@ API 和 Worker 启动时读取环境变量；可用 `TEAMEVOLVER_CONFIG_FILE` �
 | --- | --- |
 | `TEAMEVOLVER_PG_DSN`、`TEAMEVOLVER_PG_SCHEMA` | PostgreSQL 连接和应用 Schema；Schema 默认 `teamevolver`。示例见 [环境变量模板](../../../.env.example)。 |
 | `TEAMEVOLVER_ENV`、`TEAMEVOLVER_ROLE` | 运行环境与角色；`all` 仅用于 `local`。 |
-| `TEAMEVOLVER_API_HOST`、`TEAMEVOLVER_API_PORT` | API 监听地址与端口；默认 `0.0.0.0:52010`。 |
+| `TEAMEVOLVER_API_HOST`、`TEAMEVOLVER_API_PORT` | API 监听地址与端口；默认 `0.0.0.0:52127`。 |
 | `TEAMEVOLVER_API_TLS_CERT_FILE`、`TEAMEVOLVER_API_TLS_KEY_FILE` | 同时设置后 API 监听端口直接提供 HTTPS（不再提供 HTTP）；证书与私钥文件路径。 |
 | `TEAMEVOLVER_ROOT_API_KEY`、`TEAMEVOLVER_SECRET_MASTER_KEY` | 前者用于管理 API；后者加密已保存的凭证，未设置时使用 Root Key。 |
 | `TEAMEVOLVER_LLM_BASE_URL`、`TEAMEVOLVER_LLM_MODEL`、`TEAMEVOLVER_LLM_API_KEY` | 分析模型的服务默认值，可由租户模型配置覆盖。 |

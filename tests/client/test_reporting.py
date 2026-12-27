@@ -20,7 +20,7 @@ def report_env(monkeypatch, tmp_path):
     project = tmp_path / "repo"
     project.mkdir()
     cfg = {
-        "url": "http://te.example:52010",
+        "url": "http://te.example:52127",
         "tenant": "pilot",
         "user_id": "alice",
         "runtime": "trae",

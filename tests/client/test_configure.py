@@ -269,7 +269,7 @@ def test_multi_runtime_configure_installs_each_runtime_and_team_dests(monkeypatc
     monkeypatch.setattr(configure.bundles, "fetch", fetch)
     worker = Mock(return_value="started")
     result, _, _ = run_configure(monkeypatch, [
-        "http://te.example:52010", "fde_team", "zpk", "tevt_example",
+        "http://te.example:52127", "fde_team", "zpk", "tevt_example",
         "codex,claude-code", "auto", "project", "manual", str(codex_dest), str(claude_dest),
         "project", True, True,
     ], start_worker=worker)

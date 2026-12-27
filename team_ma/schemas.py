@@ -16,7 +16,7 @@ MA_BASE_URLS = {
 }
 DEFAULTS = {
     "provider": "volcengine-managed-agents", "ma_base_url": MA_BASE_URLS["volcengine-managed-agents"],
-    "team_evolver_url": "http://127.0.0.1:52010", "user_tag_prefix": "te-user:",
+    "team_evolver_url": "http://127.0.0.1:52127", "user_tag_prefix": "te-user:",
     "poll_interval_seconds": 60, "sync_interval_seconds": 30, "vault_ids": [],
     "replay_enabled": True, "replay_environment_id": "", "replay_vault_ids": [], "runtime_binding": {},
     "replay_readonly_mcp": {},

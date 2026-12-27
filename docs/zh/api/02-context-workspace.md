@@ -170,7 +170,7 @@ Body：`user_id`、`context_session_id`、`used_context_refs`（引用 ID 列表
 ## 示例
 
 ```bash
-curl -X POST http://localhost:52010/internal/agents/context/resolve \
+curl -X POST http://localhost:52127/internal/agents/context/resolve \
   -H "Authorization: Bearer $TEAMEVOLVER_TENANT_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"user_id": "alice", "query": "月度成本报告怎么做", "scopes": ["team_skills", "personal_memory"], "max_items": 5}'

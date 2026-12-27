@@ -1,8 +1,8 @@
 // API client for the TeamEvolver unified console.
 //
-// All requests are same-origin: the 52010 evolve server hosts this SPA and
+// All requests are same-origin: the 52127 evolve server hosts this SPA and
 // serves dashboard, auth, user, skill, model-config and session-ingest endpoints natively.
-// In dev, vite.config.ts proxies these paths to 127.0.0.1:52010.
+// In dev, vite.config.ts proxies these paths to 127.0.0.1:52127.
 
 import { toastErr } from "@/lib/toast";
 

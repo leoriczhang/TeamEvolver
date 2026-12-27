@@ -17,7 +17,7 @@ def current_profile(tmp_path, monkeypatch):
     project.mkdir()
     profile = profile_key("latest")
     atomic_json(profile / "config.json", {
-        "url": "http://127.0.0.1:52010", "tenant": "test", "user_id": "alice",
+        "url": "http://127.0.0.1:52127", "tenant": "test", "user_id": "alice",
         "runtimes": ["kimi-code", "zcode"], "features": {"capture": {"mode": "auto"}},
     })
     for runtime in ("kimi-code", "zcode"):

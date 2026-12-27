@@ -60,6 +60,6 @@ RUN apt-get update \
     && mkdir -p "$HOME/.teamevolver"
 
 WORKDIR /var/lib/teamevolver
-EXPOSE 52010 52011
+EXPOSE 52127 52128
 
 ENTRYPOINT ["/usr/local/bin/teamevolver-start"]
