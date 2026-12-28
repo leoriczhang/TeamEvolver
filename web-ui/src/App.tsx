@@ -31,12 +31,13 @@ import type { CalendarEvent } from "@/features/skills/calendarEvents";
 import { type TenantsResp } from "@/features/tenants/api/client";
 import SettingsWorkspace from "@/features/settings/SettingsWorkspace";
 import MyAgents from "@/features/settings/MyAgents";
+import teLogo from "@/assets/te-logo.png";
 import { hasOpenVikingConfiguration } from "@/lib/sharing";
 import { toastErr,toastOk } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import KnowledgeBaseMiningView from "@knowledge-miner/KnowledgeBaseMiningView";
 import MiningView, { type MinePage } from "@skill-miner/MiningView";
-import { Building2,ChevronRight,ChevronsUpDown,Layers,LogOut,PanelLeft,RefreshCw } from "lucide-react";
+import { Building2,ChevronRight,ChevronsUpDown,LogOut,PanelLeft,RefreshCw } from "lucide-react";
 import { useCallback,useEffect,useRef,useState,type ReactNode } from "react";
 
 type MiningViewKey = "mine-overview" | "mine-sources" | "mine-jobs";
@@ -383,11 +384,11 @@ export default function App() {
       <aside className="app-sidebar flex shrink-0 flex-col" id="console-sidebar">
         <div className="sidebar-brand flex h-[60px] items-center gap-2.5 border-b border-sidebar-border px-[18px]">
           <div
-            className="sidebar-brand-mark grid size-[31px] shrink-0 place-items-center rounded-[10px] bg-primary text-primary-foreground"
+            className="sidebar-brand-mark grid size-[31px] shrink-0 place-items-center overflow-hidden rounded-[10px]"
             aria-label="TeamEvolver"
             title="TeamEvolver"
           >
-            <Layers aria-hidden="true" size={18} />
+            <img src={teLogo} alt="" className="size-full object-contain" aria-hidden="true" draggable={false} />
           </div>
           <div className="sidebar-brand-copy">
             <div className="text-[14px] font-[800] leading-tight">TeamEvolver</div>
