@@ -55,3 +55,37 @@ def test_call_without_a_snapshot_is_used_but_cannot_be_presented_as_configured()
     assert shown["used_skills"] == ["audio-name"]
     assert shown["used_skill_versions"][0]["version"] is None
     assert shown["available_skill_versions"] == []
+
+
+def test_existing_portable_archive_projects_versionless_catalog_without_faking_use():
+    shown = session_list_meta({"runtime": {"type": "codex"}, "runtime_context": {"client_source_id": "a" * 64},
+                              "turns": [{"injected_skills": ["one", "two"], "used_skills": ["local"]}]})
+    assert shown["available_skills"] == ["one", "two"]
+    assert shown["used_skills"] == ["local"] and shown["available_skill_versions"] == []
+
+
+def test_grouped_unanalyzed_session_combines_available_catalog_and_partial_flags():
+    from session_ingestion.conversation_page import combine
+
+    common = {"timestamp": "2026-12-28", "ingested_at": "2026-12-28", "num_turns": 1, "source": "push",
+              "title": "Original conversation", "used_skills": [], "used_skill_versions": []}
+    a = {**common, "session_id": "one", "available_skills": ["workflow"], "meta": {}}
+    b = {**common, "session_id": "two", "available_skills": ["checks"], "meta": {"capture": {
+        "sources": ["skill-report"], "partial_turns": 1, "unpaired_tool_calls": 0,
+    }}}
+    combined, = combine([{"gid": "one"}, {"gid": "one"}], [a, b])
+    assert combined["available_skills"] == ["workflow", "checks"]
+    assert combined["meta"]["capture"] == b["meta"]["capture"]
+
+
+def test_paired_versioned_references_outside_catalog_are_not_available():
+    used = {"name": "workflow", "skill_id": "workflow-id", "version": 1}
+    listed = {"name": "notes", "skill_id": "notes-id", "version": 2}
+    value = session_list_meta({"runtime_context": {"client_source_id": "c" * 64}, "runtime": {
+        "type": "antigravity", "agent_graph": {"entry_agent_id": "main",
+        "agents": {"main": {"name": "antigravity", "skills": [used, listed]}}}}, "turns": [{"skill_refs": [
+            {**used, "source": "tool-path", "used": True, "event_id": "read"},
+            {**listed, "source": "configured", "used": False},
+        ]}]})
+    assert [(r["name"], r["version"]) for r in value["used_skill_versions"]] == [("workflow", "1")]
+    assert [(r["name"], r["version"]) for r in value["available_skill_versions"]] == [("notes", "2")]

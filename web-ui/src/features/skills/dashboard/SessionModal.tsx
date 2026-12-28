@@ -15,7 +15,9 @@ DialogContent,
 DialogHeader,
 DialogTitle,
 } from "@/components/ui/dialog";
-import { type SessionDetail,type SessionJudgeDetail,type SessionJudgeReasons,type SessionProcess } from "@/features/sessions/api/client";
+import {
+  type SessionDetail, type SessionJudgeDetail, type SessionJudgeReasons, type SessionProcess, type SessionTurnCapture,
+} from "@/features/sessions/api/client";
 import { type EvidenceClassification } from "@/features/skills/api/client";
 import { fmtTime } from "@/lib/format";
 import { useEffect,useState } from "react";
@@ -300,6 +302,9 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
           {meta.user_attribution === "connection_default" && <span className="text-xs text-muted-foreground">默认归属</span>}
           <span className="text-muted-foreground">·</span>
           <StatusBadge status={summary.status} />
+          {!!meta.capture?.partial_turns && (
+            <Pill tone="amber">部分轨迹 · {meta.capture.partial_turns} 轮</Pill>
+          )}
           <span className="text-muted-foreground">·</span>
           <span>{summary.num_turns != null ? summary.num_turns : "-"} 轮</span>
           <span className="break-all">会话模型：{summary.models?.join("、") || "未记录"}</span>
@@ -327,7 +332,8 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {[
           ["交互轮次", metrics.interaction_turns ?? summary.num_turns ?? 0],
-          ["工具调用", metrics.tool_call_count ?? (d.turns_available ? turns.reduce((n,t) => n+(t.tool_calls?.length || 0),0) : null)],
+          ["工具调用", metrics.tool_call_count ?? (d.turns_available ? turns.reduce((n, t) =>
+            n + (t.tool_calls?.length || 0) + (t.agent_threads || []).reduce((m, c) => m + (c.tool_calls?.length || 0), 0), 0) : null)],
           ["Total Tokens", metrics.total_tokens],
           ["API 调用", metrics.api_call_count],
         ].map(([label, value]) => (
@@ -337,8 +343,8 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
           </div>
         ))}
       </div>
-      <SkillPills title="Injected Skills（本轮系统提示词实际暴露）" skills={d.injected_skills || []} />
-      <SkillPills title="Used Skills（实际调用 skill_view）" skills={d.used_skills || []} tone="green" />
+      <SkillPills title="可用 Skills（不代表使用）" skills={d.available_skills ?? d.injected_skills ?? []} />
+      <SkillPills title="实际使用 Skills（调用或读取）" skills={d.used_skills || []} tone="green" />
       <SessionSkillVersions rows={Array.isArray(d.skill_versions) ? d.skill_versions : []} />
       {d.system_prompt && (
         <details className="rounded-lg border border-border p-3">
@@ -384,10 +390,11 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
                   </div>
                   <div className="text-[11px] text-muted-foreground">
                     工具调用 {t.tool_calls?.length || 0}
+                    <CaptureGaps capture={t.capture} />
                   </div>
                 </div>
-                <SkillPills title="Injected" skills={t.injected_skills || []} compact />
-                <SkillPills title="Used" skills={t.used_skills || []} tone="green" compact />
+                <SkillPills title="本轮可见" skills={t.injected_skills || []} compact />
+                <SkillPills title="本轮实际使用" skills={t.used_skills || []} tone="green" compact />
                 {t.prompt_text && (
                   <div className="bubble user">
                     <div className="mb-1 text-[11px] font-semibold text-muted-foreground">
@@ -407,6 +414,31 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
                 {!!(t.tool_calls?.length || t.tool_results?.length) && (
                   <SessionToolCalls calls={t.tool_calls || []} results={t.tool_results || []} />
                 )}
+                {!!t.agent_threads?.length && (
+                  <div className="mt-3 space-y-2" aria-label="子 Agent 轨迹">
+                    {t.agent_threads.map((thread) => (
+                      <details className="rounded-lg border border-border p-3" key={thread.session_thread_id}>
+                        <summary className="cursor-pointer text-xs font-semibold">
+                          子 Agent · {thread.agent_name || "未命名"} · {thread.tool_calls?.length || 0} 次工具调用
+                          <CaptureGaps capture={thread.capture} />
+                        </summary>
+                        {thread.parent_tool_call_id && (
+                          <div className="mt-1 break-all text-[11px] text-muted-foreground">
+                            委派调用：{thread.parent_tool_call_id}
+                            {thread.parent_session_thread_id && "（由子 Agent 委派）"}
+                          </div>
+                        )}
+                        {thread.prompt_text && <div className="bubble user mt-2">{thread.prompt_text}</div>}
+                        {thread.response_text && <div className="bubble asst">{thread.response_text}</div>}
+                        <SkillPills title="子 Agent 可见" skills={thread.injected_skills || []} compact />
+                        <SkillPills title="子 Agent 实际使用" skills={thread.used_skills || []} tone="green" compact />
+                        {!!(thread.tool_calls?.length || thread.tool_results?.length) && (
+                          <SessionToolCalls calls={thread.tool_calls || []} results={thread.tool_results || []} />
+                        )}
+                      </details>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -415,6 +447,18 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
       )}
     </div>
   );
+}
+
+function CaptureGaps({ capture }: { capture?: SessionTurnCapture }) {
+  if (capture?.status !== "partial") return null;
+  const gaps = [
+    capture.unpaired_tool_calls ? `缺 ${capture.unpaired_tool_calls} 个工具结果` : "",
+    capture.gaps?.includes("tool-result-unattributed") ? "工具回执归属未确认" : "",
+    capture.gaps?.includes("tool-content-truncated") ? "工具正文因上报限制已截断" : "",
+    capture.gaps?.includes("desktop-completion-unconfirmed") ? "原生完成事件未取得" : "",
+    capture.gaps?.includes("delegated-trace-unavailable") ? "子 Agent 轨迹未取得" : "",
+  ].filter(Boolean);
+  return <span className="text-amber-700"> · {gaps.join(" · ") || "部分轨迹"}</span>;
 }
 
 function SkillPills({

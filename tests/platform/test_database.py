@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 import pytest
@@ -116,6 +117,37 @@ async def test_schema_runner_rejects_checksum_drift_on_recorded_version():
     # Tamper with the recorded checksum to simulate an edited committed migration.
     catalog["versions"][1]["checksum"] = "deadbeef"
     with pytest.raises(ValueError, match="checksum mismatch"):
+        await runner.apply(FakeConn(catalog))
+
+
+@pytest.mark.asyncio
+async def test_schema_runner_recognizes_package_rename_comment_edits_without_rewriting_history(tmp_path):
+    migrations = discover_migrations()
+    for migration in migrations:
+        sql = migration.sql
+        if migration.version in {1, 2, 3}:
+            sql = sql.replace("`teamevolver schema apply`", "`teamEvolver schema apply`")
+            sql = sql.replace("via teamevolver/database/schema_runner.py", "via teamEvolver/database/schema_runner.py")
+            assert hashlib.sha256(sql.encode()).hexdigest() != migration.checksum
+        (tmp_path / migration.path.name).write_text(sql, encoding="utf-8")
+    catalog = {}
+    runner = SchemaRunner(schema=DEFAULT_SCHEMA, schema_dir=tmp_path)
+    await runner.apply(FakeConn(catalog))
+    old = {v: dict(catalog["versions"][v]) for v in (1, 2, 3)}
+    for migration in migrations[:3]:
+        (tmp_path / migration.path.name).write_text(migration.sql, encoding="utf-8")
+
+    preview = await runner.apply(FakeConn(catalog), dry_run=True)
+    assert preview == {"applied": [], "pending": [], "skipped": [m.version for m in migrations]}
+    assert (await runner.apply(FakeConn(catalog))) == preview
+    assert all(catalog["versions"][v] == entry for v, entry in old.items())
+
+    catalog["versions"][1]["name"] = "not_init"
+    with pytest.raises(ValueError, match="schema version 1 .* checksum mismatch"):
+        await runner.apply(FakeConn(catalog))
+    catalog["versions"][1] = old[1]
+    (tmp_path / migrations[0].path.name).write_text(migrations[0].sql + "\n-- third variant\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="schema version 1 .* checksum mismatch"):
         await runner.apply(FakeConn(catalog))
 
 

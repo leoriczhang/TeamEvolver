@@ -91,6 +91,7 @@ function SessionSource({ row }: { row: LedgerRow }) {
     title={channel ? `${label} · ${channel}` : label}>
     <AgentRuntimeMark runtime={runtime} compact />
     <span className="truncate">{label}</span>
+    {!!row.meta?.capture?.partial_turns && <span className="shrink-0 text-amber-700" title="部分轨迹">部分</span>}
   </span>;
 }
 

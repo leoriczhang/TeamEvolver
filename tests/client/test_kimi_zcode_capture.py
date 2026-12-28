@@ -1,9 +1,11 @@
 import json
+import os
 import time
 from unittest.mock import Mock
 
 import pytest
 
+from session_ingestion.push.protocol import client_session_envelope, normalize_session_envelope
 from teamevolver.client import capture, native_hooks
 from teamevolver.client.local import atomic_json, profile_key, set_runtime_capture_scope
 from tests.support.client import write_jsonl
@@ -41,7 +43,7 @@ def _kimi_turn(key, at, reason="completed"):
         loop("step.begin", 4),
         loop("content.part", 5, part={"type": "think", "text": "hidden reasoning"}),
         loop("content.part", 6, part={"type": "text", "text": f"Answer {key}"}),
-        loop("step.end", 7, finishReason="end_turn"),
+        loop("step.end", 7, finishReason="end_turn", model="observed-kimi-model"),
         {"type": "turn.ended", "time": at + 8, "turnId": key, "reason": reason},
     ]
 
@@ -68,10 +70,51 @@ def test_kimi_matches_successful_stop_to_main_local_wire_and_does_not_export_oth
     assert capture.enqueue("latest", "kimi-code", event)
     assert capture.drain("latest", api, quiet=0, now=now + 35) == {"sent": 1}
     doc = api.request.call_args.kwargs["body"]
+    assert doc["turns"][0]["models"] == ["observed-kimi-model"]
     assert doc["runtime"] == {"type": "kimi-code"}
     assert [row["prompt_text"] for row in doc["turns"]] == ["Question 1"]
     assert doc["turns"][0]["tool_results"][0]["tool_call_id"] == "read-1"
     assert "hidden reasoning" not in json.dumps(doc)
+
+
+def test_kimi_desktop_watches_only_new_local_turns_and_does_not_replay_cli_or_other_projects(current_profile):
+    project, api = current_profile
+    at = time.time() + 1
+    home = native_hooks.kimi_home() / "sessions" / "wd_work"
+    foreign = project.parent / "not-authorized"
+    foreign.mkdir()
+
+    def wire(ident, kind, cwd, binding, turns):
+        source = home / ident / "agents/main/wire.jsonl"
+        atomic_json(source.parents[2] / "state.json", {"cwd": str(cwd), "id": ident,
+                                                       "version": 2, "clientKind": kind})
+        write_jsonl(source, [{"agentId": "main", **row} for row in [
+            {"type": "environment.set_binding", "environmentId": binding}, *turns]])
+        return source
+
+    desk = wire("session_desktop", "desktop", project, "local", _kimi_turn(1, at - .1))
+    os.utime(desk, (at - .1, at - .1))
+    assert capture.drain("latest", api, quiet=0, now=at) == {}  # Initial watcher activation; no backfill.
+    wire("session_desktop", "desktop", project, "local",
+         [*_kimi_turn(1, at - .1), *_kimi_turn(2, at + 1), *_kimi_turn(3, at + 10, "cancelled")])
+    os.utime(desk, (at + 20, at + 20))
+    for ident, kind, cwd, binding in [
+        ("session_cli", "cli", project, "local"), ("session_foreign", "desktop", foreign, "local"),
+        ("session_remote", "desktop", project, "remote")]:
+        p = wire(ident, kind, cwd, binding, _kimi_turn(4, at + 1))
+        os.utime(p, (at + 20, at + 20))
+    event = {"session_id": "session_desktop", "cwd": str(project), "hook_event_name": "Stop", "turn_id": 2,
+             "client_type": "kimi_code_cli", "finish_reason": "completed", "response_text": "Answer 2",
+             "transcript_path": str(desk)}
+    assert not capture.enqueue("latest", "kimi-code", event)
+    assert capture.drain("latest", api, quiet=0, now=at + 30) == {"sent": 1, "waiting": 1}
+    body = client_session_envelope(normalize_session_envelope(api.request.call_args.kwargs["body"]))
+    turn, = body["turns"]
+    assert turn["prompt_text"] == "Question 2" and turn["response_text"] == "Answer 2"
+    assert turn["capture"] == {"source": "native-trajectory", "status": "native", "unpaired_tool_calls": 0}
+    assert turn["tool_calls"][0]["id"] == turn["tool_results"][0]["tool_call_id"] == "read-2"
+    assert capture.drain("latest", api, quiet=0, now=at + 40) == {"waiting": 1}
+    api.request.assert_called_once()
 
 
 def test_zcode_uses_turn_id_and_complete_tool_count_without_persisting_temporary_transcript(current_profile):
@@ -94,7 +137,7 @@ def test_zcode_uses_turn_id_and_complete_tool_count_without_persisting_temporary
     ]
     for row in turns:
         assert capture.enqueue("latest", "zcode", row)
-    assert capture.drain("latest", api, quiet=0, now=start + 120) == {"sent": 1, "empty": 1}
+    assert capture.drain("latest", api, quiet=0, now=start + 120) == {"sent": 1, "turn_unavailable": 1}
     doc = api.request.call_args.kwargs["body"]
     assert doc["runtime"] == {"type": "zcode"}
     assert doc["turns"][0]["prompt_text"] == "Check the file"

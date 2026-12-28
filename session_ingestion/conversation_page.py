@@ -50,22 +50,34 @@ def combine(rows, values):
         counts = [m["num_turns"] for m in members]
         turns = [m["meta"].get("client_turn_ids") for m in members]
         verified = all(isinstance(ids, list) and len(ids) == count for ids, count in zip(turns, counts))
+        captures = [m["meta"]["capture"] for m in members if isinstance(m["meta"].get("capture"), dict)]
+        if captures:
+            capture = {"sources": sorted({source for c in captures for source in c.get("sources", [])}),
+                       "partial_turns": sum(c.get("partial_turns", 0) for c in captures),
+                       "unpaired_tool_calls": sum(c.get("unpaired_tool_calls", 0) for c in captures)}
+        else:
+            capture = None
         data = {
             **first, "judge": {}, "decision": "", "status": "archived",
+            "meta": {**first["meta"], **({"capture": capture} if capture else {})},
             "num_turns": (len({t for ids in turns for t in ids}) if verified else
                           sum(counts) if all(isinstance(n, int) for n in counts) else None),
             "turn_count_basis": "distinct" if verified else "batch_sum",
             "timestamp": max((m["timestamp"] for m in members if m["timestamp"]), default=None),
             "ingested_at": max((m["ingested_at"] for m in members if m["ingested_at"]), default=None),
             "used_skills": list(dict.fromkeys(s for m in members for s in m["used_skills"])),
+            "available_skills": (list(dict.fromkeys(s for m in members for s in m.get("available_skills") or []))
+                                 if any(m.get("available_skills") is not None for m in members) else None),
             "models": list(dict.fromkeys(n for m in members for n in m.get("models", []))),
             "used_skill_versions": [s for m in members for s in m["used_skill_versions"]],
+            "available_skill_versions": [s for m in members for s in m.get("available_skill_versions", [])],
             "batches": [{k: m[k] for k in ("session_id", "title", "timestamp", "ingested_at", "num_turns")}
                         for m in members],
         }
         if analysis and not analysis["meta"].get("analysis_pending"):
             data.update({k: analysis[k] for k in ("session_id", "title", "status", "decision", "judge", "meta",
-                                                  "num_turns", "used_skills", "used_skill_versions")})
+                                                  "num_turns", "used_skills", "used_skill_versions", "available_skills",
+                                                  "available_skill_versions") if k in analysis})
             data.update(analysis_state="ready", turn_count_basis="conversation", value_judge={
                 "decision": analysis["decision"]})
         elif first["meta"].get("analysis_owner"):

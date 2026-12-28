@@ -1,11 +1,4 @@
-"""Capture Trae CN harness turn events so tool calls survive Session reporting.
-
-Trae's persistent Session store is an encrypted SQLite database; the only
-plaintext record of tool calls is the per-turn harness event log under
-``~/.trae-cn-server/.install-tmp/ai-agent-*/harness/stable/<session>/``. That
-log is transient (removed once the turn is no longer active), so the worker
-scans it incrementally and keeps a small per-turn record for later reports.
-"""
+"""Retain scoped TRAE native plan-item events while the transient journals are readable."""
 
 from __future__ import annotations
 
@@ -13,25 +6,29 @@ import json
 import os
 import re
 import time
+from itertools import islice
 from pathlib import Path
 
 from .local import (
     atomic_json,
-    capture_global_policy,
-    capture_policy,
+    config,
     profile_key,
     read_json,
-    runtime_capture_policy,
 )
-from .transcripts import clean, obj, timestamp
+from .local import automatic_project_rule as project_rule
+from .transcripts import iso, obj, timestamp
 
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]{1,160}")
 EVENTS_NAME = re.compile(r"([A-Za-z0-9._-]{1,160})\.events\.jsonl")
 MAX_READ = 8 * 1024 * 1024
 MAX_RESULT = 60_000
 MAX_TURNS = 400
+MAX_SCAN = 2000
+SCAN_BYTES = 24 * 1024 * 1024
+MAX_CALLS = 1000
 TURN_TTL = 14 * 24 * 60 * 60
-_MATCH_WINDOW = 24 * 60 * 60
+_MATCH_WINDOW = 300
+_HOOK_MATCH_WINDOW = 5
 
 
 def harness_roots():
@@ -54,19 +51,20 @@ def harness_roots():
     return sorted(roots, key=str)
 
 
-def _authorized(profile):
-    try:
-        cfg = read_json(profile_key(profile) / "config.json", {})
-        runtimes = cfg.get("runtimes") if isinstance(cfg, dict) and isinstance(cfg.get("runtimes"), list) else []
-        if isinstance(cfg, dict) and "trae" not in runtimes and cfg.get("runtime") != "trae":
-            return False
-        if capture_global_policy(profile).get("trae") is not None:
-            return True
-        if runtime_capture_policy(profile).get("trae"):
-            return True
-        return bool(capture_policy(profile))
-    except (OSError, ValueError):
-        return False
+def _binding(cfg):
+    return [cfg[k] for k in ("url", "tenant", "user_id")]
+
+
+def _session(value):
+    return isinstance(value, str) and value not in {".", ".."} and bool(SESSION_ID.fullmatch(value))
+
+
+def _scope(profile, record):
+    cwd, created = record.get("cwd"), timestamp(record.get("created_at_ms"))
+    if not isinstance(cwd, str) or not Path(cwd).is_absolute() or not created:
+        return None
+    rule = project_rule(profile, cwd, runtime="trae")
+    return rule if rule and created >= rule[1] else None
 
 
 def _store_dir(profile):
@@ -82,17 +80,24 @@ def _turn_path(profile, session_id, turn_id):
 
 
 def _read_turn(profile, session_id, turn_id):
-    value = read_json(_turn_path(profile, session_id, turn_id))
+    path = _turn_path(profile, session_id, turn_id)
+    if path.is_symlink() or path.parent.is_symlink() or path.parent.parent.is_symlink():
+        return None
+    value = read_json(path)
     return value if isinstance(value, dict) else None
 
 
 def _write_turn(profile, record):
     session_id, turn_id = record.get("session_id"), record.get("turn_id")
-    if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
-        return
+    if not _session(session_id):
+        return False
     if not isinstance(turn_id, str) or not SESSION_ID.fullmatch(turn_id):
-        return
-    atomic_json(_turn_path(profile, session_id, turn_id), record)
+        return False
+    path = _turn_path(profile, session_id, turn_id)
+    if path.parent.is_symlink() or path.parent.parent.is_symlink():
+        return False
+    atomic_json(path, record)
+    return True
 
 
 def _stored_result(value):
@@ -107,9 +112,8 @@ def _stored_result(value):
 
 
 def _call_record(info):
-    ident = str(info.get("id") or "").strip()
-    name = str(info.get("name") or "").strip()
-    if not ident or not name:
+    ident, name = info.get("id"), info.get("name")
+    if not all(isinstance(s, str) and s.strip() and len(s) <= 160 for s in (ident, name)):
         return None
     params = info.get("params")
     if isinstance(params, str):
@@ -123,15 +127,15 @@ def _call_record(info):
 
 
 def _merge_call(old, new):
+    if old.get("name") != new["name"] or old.get("params") and new["params"] and old["params"] != new["params"]:
+        old.update(result=None, ambiguous=True)
+        return True
     changed = False
-    if new.get("result") is not None and new["result"] != old.get("result"):
+    if not old.get("ambiguous") and new.get("result") is not None and new["result"] != old.get("result"):
         old["result"] = new["result"]
         changed = True
     if new.get("params") and new["params"] != old.get("params"):
         old["params"] = new["params"]
-        changed = True
-    if new.get("name") and new["name"] != old.get("name"):
-        old["name"] = new["name"]
         changed = True
     return changed
 
@@ -159,9 +163,11 @@ def _prompts(data):
     return []
 
 
-def _ingest(profile, session_id, filename, chunk):
+def _ingest(profile, binding, session_id, filename, chunk, *, reset):
     turn_id = EVENTS_NAME.fullmatch(filename).group(1)
-    record = _read_turn(profile, session_id, turn_id) or {
+    previous = {} if reset else _read_turn(profile, session_id, turn_id) or {}
+    scope = _scope(profile, previous) if previous.get("binding") == binding else None
+    record = previous if scope and previous.get("scope") == list(scope) else {
         "session_id": session_id, "turn_id": turn_id, "created_at_ms": None, "prompts": [], "tool_calls": [],
     }
     calls = [item for item in record.get("tool_calls") or [] if isinstance(item, dict) and item.get("id")]
@@ -177,9 +183,8 @@ def _ingest(profile, session_id, filename, chunk):
         wire = obj(event.get("wire")) if isinstance(event, dict) else {}
         kind, data = str(wire.get("event_type") or ""), obj(wire.get("data"))
         if kind == "metadata":
-            if data.get("turn_id") and record.get("turn_id") != str(data["turn_id"]):
-                record["turn_id"] = str(data["turn_id"])
-                changed = True
+            if data.get("session_id") != session_id or data.get("turn_id") != turn_id:
+                return False
             if data.get("created_at") and not record.get("created_at_ms"):
                 record["created_at_ms"] = data["created_at"]
                 changed = True
@@ -187,76 +192,108 @@ def _ingest(profile, session_id, filename, chunk):
             if prompts and not record.get("prompts"):
                 record["prompts"] = prompts
                 changed = True
+            cwd = data.get("cwd") or data.get("repo_working_dir")
+            if isinstance(cwd, str) and Path(cwd).is_absolute():
+                cwd = str(Path(cwd).resolve())
+                if record.get("cwd") not in (None, cwd):
+                    return False
+                if "cwd" not in record:
+                    record["cwd"], changed = cwd, True
         elif kind == "plan_item":
             info = obj(data.get("tool_call_info"))
             new = _call_record(info) if info else None
             if new is None:
                 continue
             old = order.get(new["id"])
-            if old is None:
+            if old is None and len(calls) < MAX_CALLS:
                 order[new["id"]] = new
                 calls.append(new)
                 changed = True
-            elif _merge_call(old, new):
+            elif old is not None and _merge_call(old, new):
                 changed = True
+    if not (scope := _scope(profile, record)):
+        return False
     if changed:
+        record.update(binding=binding, scope=list(scope))
         record["tool_calls"] = calls
-        _write_turn(profile, record)
+        return _write_turn(profile, record)
+    return True
 
 
-def scan(profile, now=None):
+def scan(profile, now=None, *, session_id=None):
     """Incrementally ingest new harness events; returns counters for the worker."""
+    from .capture import _runtime_auto, exclusive
+
     now = time.time() if now is None else now
-    if not _authorized(profile):
+    cfg = config(profile)
+    if not _runtime_auto(cfg, "trae") or (session_id is not None and not _session(session_id)):
         return {}
     state_path = _state_path(profile)
-    state = read_json(state_path, {})
-    if not isinstance(state, dict):
-        state = {}
+    with exclusive(state_path.with_suffix(".lock"), wait=True):
+        return _scan(profile, now, state_path, _binding(cfg), session_id)
+
+
+def _scan(profile, now, state_path, binding, session_id):
+    state = obj(read_json(state_path, {}))
     seen, scanned, dropped = set(), 0, 0
+    remaining = SCAN_BYTES
     for root in harness_roots():
+        root = root.resolve()
         try:
-            folders = list(root.iterdir())
+            folders = [root / session_id] if session_id else list(islice(root.iterdir(), MAX_SCAN))
         except OSError:
             continue
         for folder in folders:
-            if not folder.is_dir() or folder.is_symlink() or not SESSION_ID.fullmatch(folder.name):
+            if not folder.is_dir() or folder.is_symlink() or not _session(folder.name):
                 continue
             try:
-                files = [p for p in folder.iterdir()
+                files = [p for p in islice(folder.iterdir(), MAX_SCAN)
                          if p.is_file() and not p.is_symlink() and EVENTS_NAME.fullmatch(p.name)]
             except OSError:
                 continue
             for path in files:
                 key = str(path)
                 seen.add(key)
+                if remaining <= 0:
+                    continue
                 try:
-                    size = path.stat().st_size
+                    stat = path.stat()
+                    size = stat.st_size
+                    if stat.st_nlink != 1 or stat.st_mtime < now - TURN_TTL:
+                        continue
                 except OSError:
                     continue
-                saved = state.get(key) if isinstance(state.get(key), dict) else {}
-                offset = int(saved.get("offset") or 0)
-                if offset > size:
+                saved = obj(state.get(key))
+                offset = saved.get("offset", 0) if saved.get("stamp") == [stat.st_ino, binding] else 0
+                if not isinstance(offset, int) or not 0 <= offset <= size:
                     offset = 0
                 if offset == size:
                     continue
                 try:
                     with path.open("rb") as stream:
                         stream.seek(offset)
-                        data = stream.read(MAX_READ)
+                        data = stream.read(min(MAX_READ, remaining))
+                        remaining -= len(data)
                 except OSError:
                     continue
                 end = data.rfind(b"\n")
                 if end < 0:
                     continue
                 try:
-                    _ingest(profile, folder.name, path.name, data[: end + 1])
+                    if not _ingest(profile, binding, folder.name, path.name, data[: end + 1], reset=not offset):
+                        stale = _turn_path(profile, folder.name, EVENTS_NAME.fullmatch(path.name)[1])
+                        if not stale.parent.is_symlink() and not stale.parent.parent.is_symlink():
+                            stale.unlink(missing_ok=True)  # Source no longer proves the cached evidence.
+                        if key in state:
+                            del state[key]
+                            dropped += 1
+                        continue
                 except (OSError, ValueError, TypeError):
                     continue
-                state[key] = {"offset": offset + end + 1, "seen": now}
+                state[key] = {"offset": offset + end + 1, "stamp": [stat.st_ino, binding]}
                 scanned += 1
     for key in list(state):
-        if key not in seen:
+        if key not in seen and (not session_id or Path(key).parent.name == session_id):
             state.pop(key, None)
             dropped += 1
     if scanned or dropped:
@@ -290,26 +327,32 @@ def _prune(profile, now):
 
 
 def load_turns(profile, session_id):
-    if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
+    if not _session(session_id):
         return []
     folder = _store_dir(profile) / session_id
+    if folder.is_symlink() or folder.parent.is_symlink():
+        return []
     try:
         paths = list(folder.glob("*.json"))
     except OSError:
         return []
     turns = []
+    binding = _binding(config(profile))
     for path in paths:
+        if path.is_symlink():
+            continue
         value = read_json(path)
-        if isinstance(value, dict):
+        if (isinstance(value, dict) and value.get("binding") == binding and value.get("session_id") == session_id
+                and (rule := _scope(profile, value)) and value.get("scope") == list(rule)):
             turns.append(value)
     return sorted(turns, key=lambda item: (item.get("created_at_ms") or 0, str(item.get("turn_id") or "")))
 
 
 def _norm(text):
-    return re.sub(r"\s+", " ", str(text or "")).strip()[:400]
+    return re.sub(r"\s+", " ", str(text or "")).strip()
 
 
-def _convert(turn, mode):
+def _convert(turn):
     calls, results = [], []
     for item in turn.get("tool_calls") or []:
         if not isinstance(item, dict) or not item.get("id") or not item.get("name"):
@@ -317,7 +360,7 @@ def _convert(turn, mode):
         ident, name = str(item["id"]), str(item["name"])
         arguments = json.dumps(item.get("params") if item.get("params") is not None else {}, ensure_ascii=False)
         calls.append({"id": ident, "type": "function", "function": {
-            "name": name, "arguments": clean(arguments, mode)}})
+            "name": name, "arguments": arguments}})
         raw = item.get("result")
         if raw is None:
             continue
@@ -325,59 +368,89 @@ def _convert(turn, mode):
         error = str(raw.get("error_message") or "").strip() if isinstance(raw, dict) else ""
         results.append({
             "tool_call_id": ident, "tool_name": name,
-            "content": clean(json.dumps(raw, ensure_ascii=False, default=str), mode),
+            "content": json.dumps(raw, ensure_ascii=False, default=str),
             "has_error": bool(error) or (bool(status) and status not in {"success", "ok", "completed"}),
         })
     return calls, results
 
 
-def merge_report_turns(profile, session_id, rows, *, tool_content="text"):
-    """Fill tool calls/results missing from a Skill report using captured turns."""
+def merge_report_turns(profile, session_id, rows, *, since=0, project=None):
+    """Use the native turn and tool IDs when the report and event log can be joined unambiguously."""
     captured = load_turns(profile, session_id)
     if not captured or not rows:
         return 0
-    used, matched = set(), {}
-    pending = []
-    for position, row in enumerate(rows):
-        if not isinstance(row, dict) or row.get("tool_calls"):
-            continue
+    used = set()
+    enriched = 0
+    for row in rows:
         prompt = _norm(row.get("prompt_text"))
+        expected = row.get("turn_id")
+        at = timestamp(row.get("timestamp"))
         candidates = []
         for index, turn in enumerate(captured):
             if index in used:
                 continue
-            prompts = [_norm(item) for item in turn.get("prompts") or [] if isinstance(item, str)]
-            if prompt and (prompt in prompts or any(p and p[:200] == prompt[:200] for p in prompts)):
-                candidates.append(index)
-        if len(candidates) == 1:
-            used.add(candidates[0])
-            matched[position] = candidates[0]
+            prompts = [_norm(item) for item in turn.get("prompts") or [] if isinstance(item, str) and item.strip()]
+            created = timestamp(turn.get("created_at_ms"))
+            if not created or created < since or (expected and expected != turn.get("turn_id")):
+                continue
+            if project and turn.get("cwd") and Path(turn["cwd"]).resolve() != project:
+                continue
+            if prompt and (prompt in prompts or prompt == " ".join(prompts)) and (
+                    expected or (not at or abs(created - at) <= _MATCH_WINDOW)):
+                candidates.append((index, created))
+        if len(candidates) != 1:
+            continue
+        index, created = candidates[0]
+        used.add(index)
+        row.setdefault("_native_turn_id", captured[index]["turn_id"])
+        row["timestamp"] = iso(created)
+        calls, results = _convert(captured[index])
+        if not calls:
+            continue
+        if row.get("tool_calls"):
+            # Keep matching explicit calls and add native ones. If a report
+            # synthesized call IDs, the native event log is authoritative.
+            native = {call["id"] for call in calls}
+            reported = {obj(call).get("id") for call in row["tool_calls"]}
+            if not native & reported:
+                row["tool_calls"], row["tool_results"] = calls, results
+            else:
+                row["tool_calls"] = [*calls, *(c for c in row["tool_calls"] if obj(c).get("id") not in native)]
+                have_results = {result["tool_call_id"] for result in results}
+                row["tool_results"] = [*results, *(r for r in row.get("tool_results") or []
+                                                   if obj(r).get("tool_call_id") not in have_results)]
         else:
-            pending.append(position)
-    remaining = [index for index in range(len(captured)) if index not in used]
-    if pending and len(pending) == len(remaining):
-        # Same number of turns on both sides: keep chronological order.
-        for position, index in zip(pending, remaining):
-            matched[position] = index
-    elif pending:
-        for position in pending:
-            at = timestamp(rows[position].get("timestamp")) if rows[position].get("timestamp") else 0
-            best, best_gap = None, None
-            for index in remaining:
-                if index in used:
-                    continue
-                created = float(captured[index].get("created_at_ms") or 0) / 1000.0
-                gap = abs(created - at) if at and created else 0
-                if best is None or gap < best_gap:
-                    best, best_gap = index, gap
-            if best is not None and (not at or best_gap <= _MATCH_WINDOW):
-                used.add(best)
-                matched[position] = best
-    enriched = 0
-    for position, index in matched.items():
-        calls, results = _convert(captured[index], tool_content)
-        if calls:
-            rows[position]["tool_calls"] = calls
-            rows[position]["tool_results"] = results
-            enriched += 1
+            row["tool_calls"], row["tool_results"] = calls, results
+        enriched += 1
     return enriched
+
+
+def supplement_hook(profile, ident, generation, turn):
+    """Complete a known hook call from a unique, explicitly scoped native turn."""
+    missing = set(turn.calls) - turn.results.keys()
+    if not missing:
+        return
+    expected = None if re.fullmatch(r"hook-[0-9a-f]{32}", generation) else generation
+    candidates = [record for record in load_turns(profile, ident)
+                  if record["cwd"] == turn.cwd and (not expected or expected == record["turn_id"])
+                  and abs(timestamp(record.get("created_at_ms")) - turn.start) <= _HOOK_MATCH_WINDOW
+                  and _norm("\n".join(record.get("prompts") or [])) == _norm("\n".join(turn.prompts))]
+    if len(candidates) != 1:
+        return
+    calls, results = _convert(candidates[0])
+    native_calls = {item["id"]: item["function"] for item in calls}
+    supplements = {}
+    for result in results:
+        call_id = result["tool_call_id"]
+        if call_id not in missing:
+            continue
+        name, args = turn.calls[call_id]
+        native = native_calls[call_id]
+        try:
+            raw_args = json.loads(args) if isinstance(args, str) else args
+            other_args = json.loads(native["arguments"])
+        except ValueError:
+            continue
+        if native["name"] == name and raw_args is not None and raw_args == other_args:
+            supplements[call_id] = (result["content"], result["has_error"])
+    turn.results.update(supplements)

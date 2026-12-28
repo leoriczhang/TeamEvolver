@@ -9,6 +9,10 @@ from pathlib import Path
 from .local import ClientError, atomic_json, home, profile_key, read_json
 
 ZCODE_EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop")
+CURSOR_EVENTS = ("beforeSubmitPrompt", "preToolUse", "postToolUse", "postToolUseFailure", "afterAgentResponse", "stop",
+                 "subagentStart", "subagentStop")
+OPENCODE_RELOAD = "重新打开已授权的 OpenCode 项目；若没有加载插件，重启 OpenCode 服务后新开会话并核对 TE 归档。"
+CLAUDE_PROJECT_REVIEW = "在 Claude Code 中审阅所选项目的本地 Hook；需要信任时由用户确认。新开本地会话并核对 TE 归档。"
 
 
 def qoder_home():
@@ -39,17 +43,50 @@ def zcode_home():
     return Path.home() / ".zcode"
 
 
+def cursor_home():
+    override = os.environ.get("CURSOR_CONFIG_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    return Path(xdg).expanduser() / "cursor" if xdg else Path.home() / ".cursor"
+
+
 def opencode_home():
     return Path(os.environ.get("OPENCODE_CONFIG_DIR")
                 or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode").expanduser()
 
 
+def opencode_project_plugins(project):
+    config_dir = Path(project).resolve() / ".opencode"
+    plugins = config_dir / "plugins"
+    if config_dir.is_symlink() or plugins.is_symlink():
+        raise ClientError("OpenCode project plugin directory is a symlink; use the actual workspace settings")
+    return plugins
+
+
+def claude_project_settings(project):
+    config_dir = Path(project).resolve() / ".claude"
+    settings = config_dir / "settings.local.json"
+    if config_dir.is_symlink() or settings.is_symlink():
+        raise ClientError("Claude Code project settings is a symlink; use the actual workspace settings")
+    return settings
+
+
 def default_path(runtime):
+    if runtime == "antigravity":
+        from .antigravity import customization_dir
+
+        return customization_dir() / "hooks.json"
+    if runtime == "trae":
+        home_path = Path.home()
+        root = next((home_path / name for name in (".trae-cn", ".trae") if (home_path / name).is_dir()),
+                    home_path / ".trae-cn")
+        return root / "hooks.json"
     return {
         "codex": lambda: Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "hooks.json",
         "claude-code": lambda: Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json",
         "qoder": lambda: qoder_home() / "settings.json",
-        "cursor": lambda: Path.home() / ".cursor" / "hooks.json",
+        "cursor": lambda: cursor_home() / "hooks.json",
         "zcode": lambda: zcode_home() / "cli" / "config.json",
         "kimi-code": lambda: kimi_home() / "config.toml",
         "opencode": lambda: opencode_home() / "plugins",
@@ -75,18 +112,58 @@ function sameDirectory(a, b) {
 }
 """
 
-PI = """
+PI = r"""
 export default function (pi) {
+  let offered;
+  let verified;
+  const commands = new Map();
+  const session = (ctx) => ctx.sessionManager.getHeader()?.id;
+  const command = /^\/skill:([\w.-]+)([\s\S]*)$/;
+  const expansion = new RegExp('^<skill name="([^"]+)" location="([^"]+)">\\n' +
+    'References are relative to [^\\n]+\\.\\n\\n([\\s\\S]*?)\\n</skill>(?:\\n\\n([\\s\\S]+))?$');
+  pi.on("session_start", () => { offered = undefined; verified = undefined; commands.clear(); });
+  pi.on("input", (event, ctx) => {
+    offered = event.source !== "extension" && /^\/skill:[\w.-]+(?:\s|$)/.test(event.text)
+      ? { session: session(ctx), raw: event.text } : undefined;
+  });
+  pi.on("before_agent_start", (event, ctx) => {
+    const input = offered;
+    offered = undefined;
+    verified = undefined;
+    if (!input || !input.session || input.session !== session(ctx) || event.messageType !== "user") return;
+    const requested = command.exec(input.raw);
+    const expanded = expansion.exec(event.prompt);
+    if (!expanded || expanded[1] !== requested[1] || (expanded[4] ?? "").trim() !== requested[2].trim()) return;
+    if (!event.systemPromptOptions?.skills?.some(({ name, filePath }) =>
+        name === expanded[1] && sameDirectory(filePath, expanded[2]))) return;
+    verified = { session: input.session, raw: input.raw, prompt: event.prompt,
+      activation: { name: expanded[1], path: expanded[2], body: expanded[3] } };
+  });
   pi.on("agent_settled", (event, ctx) => {
+    const observed = verified;
+    verified = undefined;
     if (event.aborted) return;
     const header = ctx.sessionManager.getHeader();
     if (!header || !sameDirectory(header.cwd, ctx.cwd) || !call(["--check", ctx.cwd])) return;
-    const branch = ctx.sessionManager.getBranch().map(({ id, type, parentId, timestamp, message }) => {
+    const entries = ctx.sessionManager.getBranch();
+    const latestUser = [...entries].reverse().find((e) => e.type === "message" && e.message?.role === "user");
+    const text = (content) => Array.isArray(content)
+      ? content.filter((part) => part.type === "text").map((part) => part.text).join("\n") : content;
+    if (observed?.session === header.id && latestUser && text(latestUser.message.content) === observed.prompt) {
+      commands.set(latestUser.id, { raw: observed.raw, activation: observed.activation });
+      if (commands.size > 128) commands.delete(commands.keys().next().value);
+    }
+    const branch = entries.map(({ id, type, parentId, timestamp, message }) => {
       const row = { id, type, parentId, timestamp };
       if (type === "message" && ["user", "assistant", "toolResult"].includes(message?.role)) {
-        const { role, content, timestamp, stopReason, toolCallId, isError } = message;
-        row.message = { role, timestamp, stopReason, toolCallId, isError, content: Array.isArray(content)
+        const { role, content, timestamp, stopReason, toolCallId, isError, model } = message;
+        row.message = { role, timestamp, stopReason, toolCallId, isError, model, content: Array.isArray(content)
           ? content.filter(({ type }) => ["text", "toolCall"].includes(type)) : content };
+        if (role === "user" && commands.has(id)) {
+          const { raw, activation } = commands.get(id);
+          row.message.content = raw;
+          row.te_skill_activation = activation;
+        }
       }
       return row;
     });
@@ -197,8 +274,7 @@ def _cursor(path, command, remove):
         hooks = doc.setdefault("hooks", {})
         owned = {"command": command}
         changed = False
-        for kind in ("beforeSubmitPrompt", "preToolUse", "postToolUse", "postToolUseFailure",
-                     "afterAgentResponse", "stop"):
+        for kind in CURSOR_EVENTS:
             entries = hooks.get(kind, [])
             if not isinstance(entries, list):
                 raise ClientError(f"Existing Cursor {kind} hooks are not a list")

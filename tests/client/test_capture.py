@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from team_skills.evolution.session_processing import independent_session_id
-from teamevolver.client import capture
+from teamevolver.client import capture, transcripts
 from teamevolver.client.http import ApiError
 from teamevolver.client.local import atomic_json, authorize_project, profile_key
 from tests.support.client import write_jsonl
@@ -80,6 +80,110 @@ def test_revoke_capture_before_processing_and_no_history(local_capture):
     api.request.assert_not_called()
 
 
+def test_capture_opt_out_keeps_all_turns_under_one_session(local_capture):
+    profile, project, root = local_capture
+    cfg = capture.config("test")
+    cfg["features"] = {"evolution": {"contribute": False}}
+    atomic_json(profile / "config.json", cfg)
+    authorize_project("test", project, True)
+    start = time.time() + 2
+    source = write_jsonl(root / "rollout.jsonl", log_rows(project, start, 2))
+    assert capture.enqueue("test", "codex", event(source, project))
+    api = Mock()
+    api.request.return_value = (202, {}, {"ingestion_id": "accepted"})
+    assert capture.drain("test", api, now=start + 15)["sent"] == 1
+    payload = api.request.call_args.kwargs["body"]
+    assert [turn["prompt_text"] for turn in payload["turns"]] == ["Prompt 0", "Prompt 1"]
+    assert all(turn["evolution_eligible"] is False for turn in payload["turns"])
+    assert str(project) not in json.dumps(payload)
+
+
+def test_pending_capture_does_not_retry_with_outdated_evolution_consent(local_capture):
+    profile, project, root = local_capture
+    authorize_project("test", project, True)
+    start = time.time() + 2
+    source = write_jsonl(root / "rollout.jsonl", log_rows(project, start, 1))
+    assert capture.enqueue("test", "codex", event(source, project))
+    api = Mock()
+    api.request.side_effect = ApiError(0, None)
+    assert capture.drain("test", api, now=start + 15)["TE_UNREACHABLE"] == 1
+    outbound, = list((profile / "capture-pending").glob("*.json"))
+    original = outbound.read_bytes()
+    cfg = capture.config("test")
+    cfg["features"] = {"evolution": {"contribute": False}}
+    atomic_json(profile / "config.json", cfg)
+    api.reset_mock()
+    assert capture.drain("test", api, now=start + 20) == {"consent_changed": 1}
+    assert outbound.read_bytes() == original
+    assert list((profile / "capture-inbox").glob("*.json"))
+    api.request.assert_not_called()
+
+
+def test_large_batch_is_split_by_turn_and_exact_retry_survives_enrichment_change(local_capture, monkeypatch):
+    profile, project, root = local_capture
+    authorize_project("test", project, True)
+    start = time.time() + 2
+    rows = log_rows(project, start, 4)
+    for row in rows:
+        if row["payload"].get("type") == "user_message":
+            row["payload"]["message"] += "x" * 900
+    source = write_jsonl(root / "rollout.jsonl", rows)
+    monkeypatch.setattr(transcripts, "MAX_PAYLOAD", 2200)
+    assert capture.enqueue("test", "codex", event(source, project))
+    api = Mock()
+    api.request.side_effect = ApiError(0, None)
+    assert capture.drain("test", api, now=start + 10)["TE_UNREACHABLE"] == 1
+    initial = api.request.call_args.kwargs["body"]
+    assert len(initial["turns"]) == 1
+    api.request.side_effect = None
+    api.request.return_value = 202, {}, {"ingestion_id": "accepted"}
+    remaining = [capture.drain("test", api, now=start + 20) for _ in range(4)]
+    accepted = [call.kwargs["body"] for call in api.request.call_args_list[1:]]
+    assert accepted[0] == initial and len(accepted) == 4
+    assert len({body["turns"][0]["client_turn_id"] for body in accepted}) == 4
+    assert remaining[-1] == {"sent": 1} and not list((profile / "capture-inbox").glob("*.json"))
+
+
+def test_large_single_turn_keeps_all_tool_result_ids_instead_of_dropping_the_turn(local_capture, monkeypatch):
+    _, project, root = local_capture
+    authorize_project("test", project, True)
+    at = time.time() + 2
+    rows = log_rows(project, at, 1)
+    for i in range(10):
+        rows[-1:-1] = [{"type": "response_item", "timestamp": at, "payload": {
+            "type": "function_call", "call_id": f"c-{i}", "name": "Read", "arguments": {"path": "example"},
+        }}, {"type": "response_item", "timestamp": at, "payload": {
+            "type": "function_call_output", "call_id": f"c-{i}", "output": "body\n" * 500,
+        }}]
+    source = write_jsonl(root / "long.jsonl", rows)
+    assert capture.enqueue("test", "codex", event(source, project))
+    monkeypatch.setattr(transcripts, "MAX_PAYLOAD", 6000)
+    api = Mock()
+    api.request.return_value = (202, {}, {"ingestion_id": "receipt"})
+    assert capture.drain("test", api, quiet=0, now=at + 10) == {"sent": 1}
+    turn, = api.request.call_args.kwargs["body"]["turns"]
+    assert len(turn["tool_calls"]) == len(turn["tool_results"]) == 10
+    assert {c["id"] for c in turn["tool_calls"]} == {r["tool_call_id"] for r in turn["tool_results"]}
+    assert turn["capture"]["gaps"] == ["tool-content-truncated"]
+
+
+def test_pinned_packet_survives_native_log_rotation_during_outage(local_capture):
+    _, project, root = local_capture
+    authorize_project("test", project, True)
+    start = time.time() + 2
+    source = write_jsonl(root / "rollout.jsonl", log_rows(project, start, 1))
+    assert capture.enqueue("test", "codex", event(source, project))
+    api = Mock()
+    api.request.side_effect = ApiError(0, None)
+    assert capture.drain("test", api, now=start + 10)["TE_UNREACHABLE"] == 1
+    exact = api.request.call_args.kwargs["body"]
+    source.rename(root / "rotated.jsonl")
+    api.request.side_effect = None
+    api.request.return_value = (202, {}, {"ingestion_id": "accepted"})
+    assert capture.drain("test", api, now=start + 20) == {"sent": 1}
+    assert api.request.call_args.kwargs["body"] == exact
+
+
 def test_hooks_install_preserves_other_hooks_and_removes_only_owned(local_capture, tmp_path, monkeypatch):
     _, _, _ = local_capture
     settings = tmp_path / "settings.json"
@@ -96,7 +200,7 @@ def test_hooks_install_preserves_other_hooks_and_removes_only_owned(local_captur
 
 
 @pytest.mark.parametrize("scope", ["project", "global"])
-def test_harness_watch_uses_only_configured_fresh_plain_jsonl(local_capture, scope):
+def test_harness_watch_uses_only_authorized_turns_even_when_resuming_old_session(local_capture, scope):
     profile, project, root = local_capture
     from teamevolver.client.local import config, set_runtime_capture_scope
 
@@ -107,20 +211,23 @@ def test_harness_watch_uses_only_configured_fresh_plain_jsonl(local_capture, sco
     cfg["harness_watch_since"] = time.time()
     atomic_json(profile / "config.json", cfg)
     start = int((time.time() + 1) * 1000)
-    for sid, created in [("new", start), ("historic", start - 3600_000)]:
-        write_jsonl(root / "project" / sid / "session.v4.jsonl", [
-            {"type": "session", "version": 4, "id": sid, "cwd": str(project), "createdAt": created},
-            {"seq": 0, "type": "turn/start", "time": start, "data": {"turn": 1}},
-            {"seq": 1, "type": "user/message", "time": start, "data": {"content": "Task"}},
-            {"seq": 2, "type": "assistant/message", "time": start,
+    old = start - 3600_000
+    rows = [{"type": "session", "version": 4, "id": "resumed", "cwd": str(project), "createdAt": old}]
+    for seq, at, prompt in [(0, old, "Do not backfill"), (4, start, "Task")]:
+        rows.extend([
+            {"seq": seq, "type": "turn/start", "time": at, "data": {"turn": 1}},
+            {"seq": seq + 1, "type": "user/message", "time": at, "data": {"content": prompt}},
+            {"seq": seq + 2, "type": "assistant/message", "time": at,
              "data": {"message": {"content": [{"type": "text", "text": "Done"}]}}},
-            {"seq": 3, "type": "turn/end", "time": start + 1, "data": {"reason": {"kind": "completed"}}},
+            {"seq": seq + 3, "type": "turn/end", "time": at + 1, "data": {"reason": {"kind": "completed"}}},
         ])
+    write_jsonl(root / "project" / "resumed" / "session.v4.jsonl", rows)
     api = Mock()
     api.request.return_value = (202, {}, {"ingestion_id": "accepted"})
     api.request.side_effect = ApiError(0, None)
     assert capture.drain("test", api, quiet=0, now=time.time() + 10)["TE_UNREACHABLE"] == 1
     first = api.request.call_args.kwargs["body"]
+    assert [turn["prompt_text"] for turn in first["turns"]] == ["Task"]
     api.request.side_effect = None
     assert capture.drain("test", api, quiet=0, now=time.time() + 4 * 86400) == {"sent": 1}
     assert api.request.call_args.kwargs["body"] == first

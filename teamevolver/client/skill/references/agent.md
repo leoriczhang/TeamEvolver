@@ -1,13 +1,14 @@
 # Agent workflows
 
-- Start with `te status` to see configured capabilities, scopes, configured
+- Start with `te status --runtime RUNTIME` to see capabilities, scopes, configured
   runtimes, `skill_reporting`, `installed_team_skills`, and authorized projects.
   It does not upload content and never prints a Key. At the start of a new
   session, if `installed_team_skills` contains a Skill that applies to the
   task, read that installed `SKILL.md` before working. `te doctor` additionally
   verifies the saved connection and local capture status.
 - `te session status EXTERNAL_ID` reads the user's receipt and its archive IDs,
-  including children if splitting occurred. `accepted` is not analysis success.
+  including children if splitting occurred. Client batch archival is not proof
+  that the assembled Session passed formal analysis or produced Evidence.
 - **Skill-triggered reporting**: follow [Task completion reporting](../SKILL.md#task-completion-reporting)
   for the trigger, routing, authorization, and payload.
 - To report a selected task manually (outside the scope above), use

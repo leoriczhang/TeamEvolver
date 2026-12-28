@@ -39,6 +39,7 @@ RUNTIMES = (
     ("pi-agent", "Pi Agent"),
     ("zcode", "ZCode"),
     ("kimi-code", "Kimi Code"),
+    ("antigravity", "Antigravity"),
 )
 RUNTIME_KEYS = tuple(key for key, _ in RUNTIMES)
 RUNTIME_LABELS = dict(RUNTIMES)
@@ -231,9 +232,13 @@ def _detect_runtimes(previous):
     for runtime, binary in (("codex", "codex"), ("claude-code", "claude"), ("deepseek-harness", "dsh"),
                             ("opencode", "opencode"), ("cursor", "cursor"), ("qoder", "qodercli"),
                             ("hermes-agent", "hermes"), ("pi-agent", "pi"),
-                            ("zcode", "zcode"), ("kimi-code", "kimi")):
+                            ("zcode", "zcode"), ("kimi-code", "kimi"), ("antigravity", "agy")):
         if shutil.which(binary) and runtime not in detected:
             detected.append(runtime)
+    if ("antigravity" not in detected and sys.platform == "darwin"
+            and any((root / "Antigravity.app").is_dir() for root in (Path("/Applications"),
+                                                                    Path.home() / "Applications"))):
+        detected.append("antigravity")
     return detected or ["codex"]
 
 
@@ -310,17 +315,50 @@ def completion_setup(profile, cfg, skill_reporting):
                              skill=str(skill))
             else:
                 setup.update(state="needs_repair", skill=str(skill))
+            if runtime == "trae":
+                from .desktop_hooks import (
+                    TRAE_IDE_REVIEW,
+                    TRAE_VERIFY_HOOK,
+                    hook_present,
+                    trae_cli_path,
+                    trae_project_hooks,
+                )
+                from .trae_cli import paths
+
+                try:
+                    path, command = capture.hook_config("trae", profile=profile)
+                    setup["native_project_hook_files"] = trae_project_hooks(profile, command)
+                    setup["native_hooks"] = (hook_present(path, command)
+                                             or hook_present(trae_cli_path(), command, cli=True)
+                                             or bool(setup["native_project_hook_files"]))
+                except (OSError, ClientError, TypeError):
+                    setup["native_hooks"] = False
+                setup["native_hook_verification"] = {
+                    "installation_only": True, "ide_next_steps": [TRAE_IDE_REVIEW, TRAE_VERIFY_HOOK],
+                }
+                setup["native_session_roots"] = [str(root) for root in paths(cfg) if root.is_dir()]
         elif runtime in DESKTOP_IMPORT_RUNTIMES:
             setup["skill_import"] = "verify_in_app"
+            if runtime == QWENWORK:
+                from .desktop_journals import DATABASE, database
+                from .qwenwork_hooks import configured
+
+                setup["enterprise_hook_configured"] = configured(profile, cfg)
+                root, = capture.source_roots(runtime, cfg)
+                setup["native_journal_available"] = database(root / DATABASE)
+                setup["capture_fallback"] = "partial-skill-report"
         elif runtime == "deepseek-harness":
-            watch_root = (cfg.get("transcript_roots") or {}).get(runtime)
-            if isinstance(watch_root, str) and watch_root and Path(watch_root).is_dir():
-                setup.update(state="watch_configured", source_root=watch_root)
+            root, = capture.source_roots(runtime, cfg)
+            if root.is_dir():
+                from .deepseek_storage import _executable
+
+                setup.update(state="watch_configured", source_root=str(root),
+                             zstd_available=bool(_executable()), fallback="skill-report")
         tools[runtime] = setup
     for runtime in runtimes:
         if runtime not in WATCH_RUNTIMES:
             continue
-        roots = [str(path) for path in capture.runtime_roots(runtime) if Path(path).expanduser().is_dir()]
+        roots = [str(path) for path in capture.source_roots(runtime, cfg) if path.is_dir()]
         tools[runtime] = {"state": "auto_capture", "settings": TASK_COMPLETION_LOCATIONS.get(runtime, ""),
                           "source_roots": roots}
     if not tools:
@@ -519,7 +557,7 @@ def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, 
         for runtime in runtimes:
             set_runtime_capture_scope(profile, runtime, scope=effective_scope, project=project,
                                       preserve_existing=continuing and runtime in previous_runtimes)
-            if runtime not in NO_HOOK_RUNTIMES and runtime not in WATCH_RUNTIMES:
+            if (runtime not in NO_HOOK_RUNTIMES or runtime == "trae") and runtime not in WATCH_RUNTIMES:
                 try:
                     hooks.append(capture.install_hooks(runtime, profile))
                 except (ClientError, OSError) as exc:
@@ -532,7 +570,7 @@ def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, 
             if runtime in capture.FILE_HOOK_RUNTIMES | capture.SNAPSHOT_RUNTIMES:
                 try:
                     hook_path = capture.hook_config(runtime, profile=profile)
-                    if hook_path[0].exists():
+                    if runtime == "trae" or hook_path[0].exists():
                         capture.install_hooks(runtime, profile, remove=True)
                 except (ClientError, OSError):
                     pass
@@ -606,6 +644,10 @@ def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, 
         result["next_steps"] = ["新开一个 Agent 会话使 Hook 和配置生效。"]
     else:
         result["next_steps"] = ["运行 te status 查看已启用能力；新开 Agent 会话生效。"]
+    if "trae" in hook_runtimes:
+        from .desktop_hooks import TRAE_IDE_REVIEW, TRAE_VERIFY_HOOK
+
+        result["next_steps"].extend([TRAE_IDE_REVIEW, TRAE_VERIFY_HOOK])
     result["next_steps"].extend(hook["next_step"] for hook in hooks
                                 if hook.get("runtime") == "hermes-agent" and hook.get("next_step"))
     return result

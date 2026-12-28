@@ -7,6 +7,7 @@ import logging
 
 from openai import APIError
 
+from session_ingestion.evolution_consent import allows_evolution
 from session_ingestion.schemas import session_payload_hash
 from team_skills.candidates.repository import CandidateRepository, CandidateStateError
 from team_skills.commands import load_command
@@ -73,6 +74,8 @@ async def _run_selected(task, services, command, payload):
             raw = await asyncio.to_thread(services.extras["session_payloads"].get_session, source["content_ref"])
             if session_payload_hash(raw) != source["content_hash"]:
                 raise ValueError("Session content hash changed after acceptance")
+            if not allows_evolution(raw):
+                continue
             sessions.append({**raw, "session_id": source["session_id"]})
         llm = await model_for(services, task.tenant_id, config.get("model", {}))
         history = EvolutionRepository(tx)

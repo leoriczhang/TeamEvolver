@@ -1,12 +1,15 @@
 import base64
 import json
+import shutil
+import subprocess
 import time
 from unittest.mock import Mock
 
 import pytest
 
+from session_ingestion.projections import session_list_meta
 from team_skills.library.bundle import bundle_tree_sha256
-from teamevolver.client import bundles, capture, reporting
+from teamevolver.client import bundles, capture, reporting, transcripts
 from teamevolver.client.local import (
     ClientError,
     atomic_json,
@@ -173,11 +176,16 @@ def test_workbuddy_transcript_watch_parses_items_and_enriches_skills(tmp_path, m
         {"type": "message", "role": "user", "cwd": str(project), "timestamp": now,
          "content": [{"type": "input_text",
                       "text": "<system-reminder>ctx</system-reminder><user_query>Use the skill</user_query>"}]},
-        {"type": "function_call", "name": "Read", "call_id": "c1", "timestamp": now + 1,
+        {"type": "function_call", "id": "row-call", "name": "Read", "callId": "c1", "timestamp": now + 1,
          "arguments": json.dumps({"file_path": str(skill_md)})},
-        {"type": "function_call_result", "call_id": "c1", "output": skill_md.read_text(), "timestamp": now + 2},
+        {"type": "function_call_result", "id": "row-result", "callId": "c1", "timestamp": now + 2,
+         "output": {"type": "text", "text": "\n".join(
+             f"{i:4}→{line}" for i, line in enumerate(skill_md.read_text().splitlines(), 1))
+             + '\n<system-reminder data-role="tool-hint">Read lines 1-5 of 5 (68 bytes).</system-reminder>'},
+         "status": "completed"},
         {"type": "message", "role": "assistant", "cwd": str(project), "timestamp": now + 3,
-         "content": [{"type": "output_text", "text": "Done"}]},
+         "content": [{"type": "output_text", "text": "Done"}], "providerData": {"model": "observed-model"}},
+        {"type": "acp-terminal-state", "cwd": str(project), "timestamp": now + 4, "stopReason": "end_turn"},
     ]
     write_jsonl(root / "-slug" / f"{ident}.jsonl", rows)
     api = Mock()
@@ -189,8 +197,10 @@ def test_workbuddy_transcript_watch_parses_items_and_enriches_skills(tmp_path, m
     assert turn["response_text"] == "Done"
     assert turn["tool_calls"][0]["function"]["name"] == "Read"
     assert turn["tool_results"][0]["tool_call_id"] == "c1"
+    assert turn["models"] == ["observed-model"]
     assert turn["used_skills"] == ["workflow"]
     assert turn["injected_skills"] == ["workflow"]
+    assert next(r for r in turn["skill_refs"] if r["used"])["version"] == 1
 
 
 def test_workbuddy_report_session_rejected_when_local_transcripts_present(tmp_path, monkeypatch):
@@ -211,3 +221,220 @@ def test_workbuddy_report_session_rejected_when_local_transcripts_present(tmp_pa
     with pytest.raises(ClientError, match="captured automatically"):
         reporting.report_session(Mock(), "default", config("default"), runtime="workbuddy",
                                  project=project, source=source)
+
+
+def test_available_versions_are_distinct_from_successful_use_in_omit_mode(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    skills = tmp_path / ".agents" / "skills"
+    content = b"---\nname: workflow\n---\nWhole instructions\n"
+    unused = {**_bundle({"SKILL.md": b"unused"}), "name": "catalog-only", "skill_id": "unused-01", "version": 2}
+    bundles.install("default", skills, [_bundle({"SKILL.md": content}), unused])
+    atomic_json(profile_key("default") / "config.json", {
+        "user_id": "alice", "features": {"team_skills": {"dests": {"antigravity": str(skills)}}},
+    })
+    managed = skills / "workflow" / "SKILL.md"
+    local = tmp_path / "local" / "skills" / "workflow" / "SKILL.md"
+    local.parent.mkdir(parents=True)
+    local.write_text("A different local Skill with the same name")
+    now = time.time() + 5
+    first = Turn("first", now, str(tmp_path), ["first"], "done", completed=now)
+    first.call("local", "read_file", {"Path": str(local)})
+    first.result("local", local.read_text())
+    first.call("partial", "read_file", {"Path": str(managed), "EndLine": 1})
+    first.result("partial", "Showing lines 1-1 of 4\n---")
+    first.call("failed", "Skill", {"name": "catalog-only"})
+    first.result("failed", "not found", True)
+    second = Turn("second", now + 1, str(tmp_path), ["second"], "done", completed=now + 1)
+    second.call("native", "read_file", {"Path": str(managed)})
+    second.result("native", "Showing lines 1-4 of 4\n" + content.decode())
+    packet = transcripts.envelope("antigravity", "chat", "alice", [first, second],
+                                  **capture.evidence_options("default", "antigravity", "omit"))
+    assert "Whole instructions" not in json.dumps(packet)
+    old, new = packet["turns"]
+    assert old["used_skills"] == new["used_skills"] == ["workflow"]
+    assert old["tool_results"][-1]["has_error"] is True
+    assert [(ref.get("skill_id"), ref.get("version")) for ref in old["skill_refs"] if ref["used"]] == [
+        (None, None), ("skill-01", None),
+    ]
+    assert next(ref for ref in new["skill_refs"] if ref["used"])["version"] == 1
+    meta = session_list_meta(packet)
+    assert meta["available_skills"] == ["catalog-only", "workflow"]
+    assert {(r["skill_id"], r["version"]) for r in meta["available_skill_versions"]} == {
+        ("unused-01", "2"), ("skill-01", "1"),
+    }
+    assert {(r["skill_id"], r["version"]) for r in meta["used_skill_versions"]} == {
+        (None, None), ("skill-01", None), ("skill-01", "1"),
+    }
+
+
+def test_delayed_capture_preserves_team_catalog_and_used_versions_across_sync(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    skills = tmp_path / ".agents" / "skills"
+    atomic_json(profile_key("default") / "config.json", {
+        "user_id": "alice", "runtimes": ["antigravity"], "features": {"team_skills": {"dest": str(skills)}},
+    })
+    old = b"---\nname: workflow\n---\nOld private fixture instructions\n"
+    new = b"---\nname: workflow\n---\nNew private fixture instructions\n"
+    bundles.install("default", skills, [_bundle({"SKILL.md": old})])
+    old_at = time.time()
+    bundles.install("default", skills, [{**_bundle({"SKILL.md": new}), "version": 2}])
+    turns = [Turn(key, at, str(tmp_path), [key], "Done", completed=at) for key, at in (
+        ("old", old_at), ("new", time.time()),
+    )]
+    path = str(skills / "workflow" / "SKILL.md")
+    turns[0].call("read-old", "run_command", {"CommandLine": json.dumps(f"cat '{path}'")})
+    turns[0].result("read-old", "Command exited with code 0.\n\nCommand output:\n" + old.decode())
+    turns[1].call("read-new", "read_file", {"Path": path})
+    turns[1].result("read-new", new.decode())
+    turns[1].call("stale", "Skill", {"name": "workflow"})
+    turns[1].result("stale", old.decode())
+    doc = transcripts.envelope("antigravity", "delayed", "alice", turns,
+                               **capture.evidence_options("default", "antigravity", "omit"))
+    assert "private fixture instructions" not in json.dumps(doc)
+    meta = session_list_meta(doc)
+    assert {r["version"] for r in meta["available_skill_versions"]} == {"1", "2"}
+    assert {r["version"] for r in meta["used_skill_versions"] if r["skill_id"]} == {"1", "2"}
+    old_ref, new_ref = [next(ref for ref in t["skill_refs"] if ref.get("skill_id") and ref["used"])
+                        for t in doc["turns"]]
+    assert (old_ref["version"], new_ref["version"]) == (1, 2)
+    ledger = profile_key("default") / "skill-install-history.json"
+    assert "private fixture instructions" not in ledger.read_text()
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["read", "activate"])
+@pytest.mark.parametrize("identical_docs", [False, True], ids=["changed", "same-document"])
+def test_mid_turn_skill_sync_distinguishes_use_from_catalog(tmp_path, monkeypatch, named, identical_docs):
+    from teamevolver.client import skill_evidence
+
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    skills = tmp_path / ".agents" / "skills"
+    runtime = "opencode"
+    atomic_json(profile_key("default") / "config.json", {
+        "user_id": "alice", "runtimes": [runtime], "features": {"team_skills": {"dests": {runtime: str(skills)}}},
+    })
+    before = b"---\nname: workflow\n---\nOld instructions\n"
+    after = before if identical_docs else b"---\nname: workflow\n---\nNew instructions\n"
+    bundles.install("default", skills, [_bundle({"SKILL.md": before})])
+    started = time.time()
+    bundles.install("default", skills, [{**_bundle({"SKILL.md": after, "notes.md": b"changed"}), "version": 2}])
+    turn = Turn("transition", started, str(tmp_path), ["use after sync"], "Done", completed=time.time())
+    path = str(skills / "workflow" / "SKILL.md")
+    for call, data in [("old", before), ("new", after)]:
+        turn.call(call, "Skill" if named else "Read", {"name": "workflow", "path": path})
+        turn.result(call, data.decode())
+    packet = transcripts.envelope(runtime, "chat", "alice", [turn], tool_content="omit",
+                                  known=skill_evidence.observer("default", runtime),
+                                  catalog=skill_evidence.catalog("default", runtime))
+    projected, = packet["turns"]
+    actual = {ref["event_id"]: ref.get("version") for ref in projected["skill_refs"] if ref["used"]}
+    assert actual == ({"old": None, "new": None} if identical_docs else {"old": 1, "new": 2})
+    assert [r["version"] for r in projected["skill_refs"] if not r["used"]] == [1]
+    assert all("instructions" not in row["content"] for row in projected["tool_results"])
+
+
+def test_trae_runcommand_hooks_pin_skill_from_successful_shell_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    runtime, profile = "trae", "default"
+    skills = tmp_path / ".agents/skills"
+    content = b"---\nname: workflow\n---\nNative Skill body\n"
+    bundles.install(profile, skills, [_bundle({"SKILL.md": content})])
+    cfg = {"url": "http://127.0.0.1:52110", "tenant": "test", "user_id": "alice", "runtimes": [runtime],
+           "tool_content": "omit", "features": {"capture": {"mode": "auto"},
+                                                 "team_skills": {"dests": {runtime: str(skills)}}}}
+    atomic_json(profile_key(profile) / "config.json", cfg)
+    set_runtime_capture_scope(profile, runtime, scope="project", project=tmp_path)
+    event = {"session_id": "local", "cwd": str(tmp_path), "workspace_roots": [str(tmp_path)]}
+
+    def hook(kind, **details):
+        return capture.enqueue(profile, runtime, {**event, "hook_event_name": kind, **details})
+
+    assert hook("UserPromptSubmit", prompt="Load the Skill")
+    read = {"tool_use_id": "native-terminal", "tool_name": "RunCommand",
+            "tool_input": {"command": "cat '.agents/skills/workflow/SKILL.md'"}}
+    assert hook("PreToolUse", **read)
+    assert hook("PostToolUse", **read, tool_response={"output": content.decode()})
+    assert hook("Stop", last_assistant_message="Done")
+    api = Mock()
+    api.request.return_value = (202, {}, {"ingestion_id": "received"})
+    assert capture.drain(profile, api, now=time.time() + 10) == {"sent": 1}
+    turn, = api.request.call_args.kwargs["body"]["turns"]
+    used, = [ref for ref in turn["skill_refs"] if ref["used"]]
+    assert (used["skill_id"], used["version"], used["event_id"]) == ("skill-01", 1, "native-terminal")
+    assert turn["tool_results"][0]["content"] == "[omitted by local capture policy]"
+
+
+def test_verified_skill_read_outside_selected_catalog_is_used_not_available(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    skills = tmp_path / "former" / "skills"
+    content = b"---\nname: workflow\n---\nInstructions\n"
+    bundles.install("default", skills, [_bundle({"SKILL.md": content})])
+    atomic_json(profile_key("default") / "config.json", {
+        "user_id": "alice", "features": {"team_skills": {"dests": {"codex": str(tmp_path / "new")}}},
+    })
+    now = time.time() + 2
+    turn = Turn("t", now, str(tmp_path), ["Read docs"], "Done", completed=now)
+    turn.call("read", "Read", {"file_path": str(skills / "workflow" / "SKILL.md")})
+    turn.result("read", content.decode())
+    turn.call("empty", "Skill", {"name": "unobserved"})
+    turn.result("empty", None)
+    turn.activations.append(("event-native", "actually-invoked"))
+    doc = transcripts.envelope("codex", "chat", "alice", [turn],
+                               **capture.evidence_options("default", "codex", "text"))
+    meta = session_list_meta(doc)
+    assert meta["available_skill_versions"] == []
+    assert meta["used_skills"] == ["workflow", "actually-invoked"]
+    assert [(r["name"], r["version"]) for r in meta["used_skill_versions"]] == [
+        ("workflow", "1"), ("actually-invoked", None),
+    ]
+
+
+def test_deepseek_native_zstd_capture_and_skill_report_use_same_source(tmp_path, monkeypatch):
+    if not (zstd := shutil.which("zstd")):
+        pytest.skip("zstd binary is not installed")
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    monkeypatch.setenv("DSH_HOME", str(tmp_path / "dsh"))
+    project = tmp_path / "project"
+    project.mkdir()
+    cfg = {"url": "https://te.example", "tenant": "alpha", "user_id": "alice", "runtimes": ["deepseek-harness"],
+           "features": {"capture": {"mode": "auto"}}}
+    atomic_json(profile_key("default") / "config.json", cfg)
+    set_runtime_capture_scope("default", "deepseek-harness", scope="project", project=project)
+    t = int((time.time() + 1) * 1000)
+    sid = "session-real-shape"
+    plain = tmp_path / "native.jsonl"
+    write_jsonl(plain, [
+        {"type": "session", "version": 4, "id": sid, "cwd": str(project), "createdAt": t - 7200_000},
+        {"seq": 10, "type": "turn/start", "time": t, "data": {"turn": 2}},
+        {"seq": 11, "type": "user/message", "time": t, "data": {"content": "New prompt"}},
+        {"seq": 12, "type": "request/context", "time": t, "data": {"model": "DeepSeek-Test"}},
+        {"seq": 13, "type": "user/message", "time": t, "data": {
+            "source": {"kind": "skill-invocation", "name": "runtime-skill"}, "content": "HIDDEN_CONTEXT",
+        }},
+        {"seq": 14, "type": "tool/call", "time": t, "data": {"callId": "c1", "name": "bash", "arguments": "{}"}},
+        {"seq": 15, "type": "tool/result", "time": t, "data": {
+            "message": {"toolCallId": "c1", "content": [{"type": "text", "text": "ok"}]},
+            "meta": {"cwd": str(project)},
+        }},
+        {"seq": 16, "type": "assistant/message", "time": t,
+         "data": {"message": {"content": [{"type": "text", "text": "Done"}]}}},
+        {"seq": 17, "type": "turn/end", "time": t + 1, "data": {"reason": {"kind": "completed"}}},
+    ])
+    source = tmp_path / "dsh/sessions/project" / sid / "session.v4.jsonl.zstd"
+    source.parent.mkdir(parents=True)
+    with source.open("wb") as output:
+        subprocess.run([zstd, "-qc", str(plain)], stdout=output, check=True)
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps({"session_id": sid, "turns": [
+        {"prompt_text": "New prompt", "response_text": "Done"},
+    ]}))
+    api = Mock()
+    api.request.return_value = (202, {}, {"ingestion_id": "accepted"})
+    assert reporting.report_session(api, "default", cfg, runtime="deepseek-harness", project=project,
+                                    source=report)["capture"] == "native"
+    api.request.assert_not_called()
+    assert capture.drain("default", api, quiet=0, now=time.time() + 10) == {"sent": 1}
+    packet = api.request.call_args.kwargs["body"]
+    turn = packet["turns"][0]
+    assert turn["models"] == ["DeepSeek-Test"] and turn["used_skills"] == ["runtime-skill"]
+    assert turn["tool_results"][0]["content"] == "ok"
+    assert "HIDDEN_CONTEXT" not in json.dumps(packet)

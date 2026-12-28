@@ -5,19 +5,24 @@ license: MIT
 ---
 
 Use `python3 <this-skill-directory>/scripts/te.pyz` if present, otherwise use `te`.
+On machines where `python3` is older than 3.10, use the absolute path to
+Python 3.11+ (also required for Kimi hook installation).
 Use this Skill when the user asks to install, configure, or use TE, its team
 Skills, Session reporting, or team Skill evolution. An explicitly configured
 background capture worker runs outside this Skill.
 
 ## Session-start and multi-turn priority
 
-- **New session entrypoint**: when TE is already configured (`~/.teamevolver-client`),
-  run `te status` at the start of a new session before choosing an approach.
-  Read `installed_team_skills` from the result: if an installed team Skill
-  applies to the user's task, open and read that Skill's `SKILL.md` before
-  starting work. If team Skill sync is configured and published Skills are
-  missing locally, use `te skills list` / `te skills sync` as described in
-  [team-skills.md](references/team-skills.md); never invent a team Skill.
+- **New session entrypoint**: determine the actual runtime and project, then
+  resolve the profile with `te connections --project /absolute/project --runtime RUNTIME`.
+  If automatic routing has no match, use the explicitly selected profile for
+  Skill operations; never guess between profiles. In `te --profile PROFILE status --runtime RUNTIME`,
+  check `installed_team_skills` for this runtime. For an applicable Skill, activate its installed
+  `local_name` (or `name`) with the runtime's Skill tool, or read its actual
+  `SKILL.md` with the file-read tool. A listing, mention, failed read, or unused
+  installation is not use. If team Skill sync is enabled and a published Skill
+  is missing, use `te skills list` / `te skills sync` as described in
+  [team-skills.md](references/team-skills.md).
 - **Multi-turn conversations**: keep this Skill active across a long
   conversation and treat its completion check as high priority at natural task
   boundaries. Do not wait for the user to mention TE or the Skill by name.
@@ -75,7 +80,7 @@ running setup.
    before declaring automatic reporting ready. Handle supported rule and
    Skill installation yourself. Report every configured runtime, Session reporting
    mode/scope, team Skill sync mode, and evolution scope from the result.
-   For OpenCode, Cursor, Qoder, Hermes, Pi, ZCode, and Kimi Code, see the runtime-specific steps
+   For Antigravity, OpenCode, Cursor, Qoder, Hermes, Pi, ZCode, and Kimi Code, see the runtime-specific steps
    in [setup.md](references/setup.md#additional-runtimes).
 
 Never pass a Key on the command line or write one into a conversation, Skill,
@@ -90,11 +95,22 @@ transport error.
 
 ## Task completion reporting
 
-In a Harness without Hooks, run this check before the final reply to a
-substantive task or when the user later confirms the result, even if the task
-did not use any team Skill. The same check applies to Trae, DeepSeek Harness,
-and 千问办公. WorkBuddy and 豆包工作 sessions are captured automatically from
-their local transcripts and do not need Skill-triggered reporting.
+Run this check before finishing a substantive task or when the user later
+confirms the result, even if no team Skill was used. Trae, DeepSeek Harness,
+and 千问办公 use Skill reporting as a fallback when native collection is not
+available. Trae CLI rollouts, verified local journals, and configured runtime
+Hooks take precedence over duplicate Agent-written reports. For native Hook, plugin and journal-watch runtimes (including
+Antigravity, WorkBuddy, 豆包工作, Qoder Desktop and ZCode Desktop), use the receipt after the task settles;
+do not create a second report or summarize the transcript in chat.
+
+When verifying an integration, send several turns in one authorized local
+Session. Read back the archive and compare the actual prompt and final answer,
+paired tool calls/results (including failures), available team Skills, and the
+separately observed Skill ID/version for actual use. Check delegated work under
+the actual parent call. A second scan must not add duplicate turns. `te capture
+recent` includes partial-turn and unpaired-call counts for newly accepted
+batches; older receipts may not have the counts. `te capture gaps` reports
+observed delivery failures; absence of a gap is not proof a Hook ran.
 
 1. Identify the runtime actually running the task and the real project directory:
    use `trae`, `deepseek-harness`, or `qwenwork`.
@@ -108,7 +124,12 @@ their local transcripts and do not need Skill-triggered reporting.
    covered by a background adapter. If no new turns remain, end the task
    normally.
 4. Submit once and check the receipt. A queued submission is retried by the
-   client; do not submit a second copy.
+   client; do not submit a second copy. `delegated: true` means an observed
+   native collector takes precedence, not that TE accepted the turn.
+   `native-hooks-pending` means the client kept the observed report locally
+   while waiting for a native packet. If the native turn is accepted, the
+   saved copy is not sent; a start event on its own does not swallow the
+   fallback. Check `te capture recent` and the actual archive.
 
 To report, create a private temporary JSON file containing the real observed
 messages (never summaries, system/developer prompts, hidden reasoning, or
@@ -122,7 +143,8 @@ python3 <this-skill-directory>/scripts/te.pyz --profile PROFILE session report \
 The JSON format is:
 
 ```json
-{"turns":[{
+{"session_id":"<verified original Session ID>","turns":[{
+  "turn_id":"<verified original turn ID, if exposed>",
   "prompt_text":"...",
   "response_text":"...",
   "timestamp":"2026-12-16T12:00:00Z",
@@ -134,15 +156,26 @@ The JSON format is:
 Include `models` as an array when the runtime identifies the models that
 answered the turn; omit it when unknown. Include the turn's observed key
 `tool_calls` and `tool_results` whenever tools were used; do not send empty
-tool lists for turns with tool use. Each result's
-`tool_call_id` must match the call's `id`. Tool arguments and result content
+tool lists for turns with tool use. Each result's `tool_call_id` must match
+the call's `id`. Use native IDs when available; never fabricate a result,
+Skill activation, or version. The client derives Skill use before applying
+the tool text policy; do not send `used_skills` or `injected_skills` guesses.
+Tool arguments and result content
 follow the profile's `tool_content` policy (default `text` uploads them with
 best-effort redaction; `omit` replaces them with
-`[omitted by local capture policy]`). `timestamp` is optional. For TRAE, the
-client automatically uses `TRAE_CHAT_SESSION_ID`. If it is unavailable, supply
-the verified original chat ID as top-level `session_id` for every batch from
-that chat. If neither is available, skip reporting; never invent a per-turn,
-project, or user ID. Other runtimes retain optional `session_id`.
+`[omitted by local capture policy]`). Include the original start timestamp and
+`turn_id` when observable; omit rather than invent them. Trae automatically
+uses `TRAE_CHAT_SESSION_ID`; otherwise pass the verified original chat ID.
+The TRAE IDE can run a cloud Agent even from a local workspace. Do not assume
+those tasks emit local Hooks. Its Markdown chat export is not a raw transcript:
+do not treat a reasoning excerpt or rendered tool label as a tool receipt.
+DeepSeek Harness also requires its original Session ID. Only completed rows
+that match a readable native journal are delegated to native capture; other
+observed completed rows are eligible for the partial Skill report. If a required
+ID is unavailable, skip reporting. For 千问办公, prefer
+its verified original ID when exposed. If the app does not expose some of the
+original interactions, report only what you directly observed and don't call
+it a complete Session.
 Keep the report and receipt contents out of chat. If the client returns
 `queued: true`, it has not confirmed receipt. If TE is unavailable or the
 project is not authorized, continue the user's task without interruption.
@@ -150,10 +183,12 @@ project is not authorized, continue the user's task without interruption.
 ## Selective capabilities
 
 - **Session reporting**: automatic capture is enabled only by the configured
-  scope. Codex, Claude Code, Cursor, Qoder, ZCode, and Kimi Code use local hooks; OpenCode, Hermes,
-  and Pi use local plugins; WorkBuddy and 豆包工作 use local transcript watchers;
-  the desktop channels in `skill_reporting`
-  and DeepSeek Harness use Skill-triggered reporting. Manual reporting requires a local preview and
+  scope. Antigravity, Codex, Claude Code, and Cursor use local hooks;
+  Kimi Code, Qoder and ZCode use desktop journals or native Hooks; OpenCode, Hermes,
+  and Pi use local plugins; WorkBuddy and 豆包工作 use local journal watchers;
+  Trae and DeepSeek Harness have native sources when supported by the runtime.
+  千问办公 can use a readable local Flash journal or configured enterprise Hooks. Skill fallback is marked partial.
+  The desktop channels in `skill_reporting` may use Skill-triggered fallback. Manual reporting requires a local preview and
   explicit user confirmation. Never silently enable capture, backfill history,
   or submit a preview. See [agent.md](references/agent.md).
 - **Team Skills**: list, pull, or sync published team Skills; never overwrite a
@@ -169,5 +204,7 @@ project is not authorized, continue the user's task without interruption.
 
 A TE receipt is not an archive, and an archive is not proof of qualifying
 Evidence. Show relevant IDs, versions, and missing prerequisites. Do not claim
-a Hook ran just because it is installed. Never send TE passwords, client
+a Hook ran just because it is installed. Check delegated work under its parent
+turn, and never report a child as an additional user turn. If the archive shows
+a partial trajectory or a missing child trace, report that gap explicitly. Never send TE passwords, client
 tokens, or raw transcripts through the conversation.

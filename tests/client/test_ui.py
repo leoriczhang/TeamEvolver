@@ -39,7 +39,7 @@ def test_build_state_redacts_key_and_reports_saved_runtimes(monkeypatch, tmp_pat
     assert {item["key"] for item in state["runtime_options"]} == {
         "codex", "claude-code", "deepseek-harness", "trae", "workbuddy", "doubao-work",
         "opencode", "cursor", "qwenwork", "qoder", "hermes-agent", "pi-agent",
-        "zcode", "kimi-code",
+        "zcode", "kimi-code", "antigravity",
     }
 
 

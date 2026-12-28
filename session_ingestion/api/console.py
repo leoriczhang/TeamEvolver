@@ -15,7 +15,7 @@ from teamevolver.tenants.registry import current_tenant_id
 
 from ..conversation_page import combine, conversation_page
 from ..identifiers import tenant_user_session_id
-from ..projections import session_list_meta, session_models, turn_models
+from ..projections import CLIENT_SKILL_PROJECTION_REVISION, session_list_meta, session_models, turn_models
 from ..repository import SessionIngestionRepository
 from ..skill_versions import session_skill_versions, snapshot_skill_ids
 from ..stage_projection import STAGE_ORDER, stage_result
@@ -151,8 +151,12 @@ def create_router(services):
             content_ref = item.get("content_ref", "")
             title = str(item["meta"].get("title") or "").strip()
             missing_title = not title and item["meta"].get("title_projection_empty") is not True
+            old_client_catalog = (item["meta"].get("client_source_id")
+                                  and item["meta"].get("runtime_type") != "hermes-agent"
+                                  and item["meta"].get("client_skill_projection_revision") !=
+                                  CLIENT_SKILL_PROJECTION_REVISION)
             if content_ref and (missing_title or item["meta"].get("skill_versions_revision") != 1
-                                or "models" not in item["meta"]):
+                                or "models" not in item["meta"] or old_client_catalog):
                 try:
                     async with semaphore:
                         session = await asyncio.to_thread(services.extras["session_payloads"].get_session, content_ref)
@@ -261,12 +265,15 @@ def create_router(services):
         name_reader = services.extras.get("ma_session_skill_names")
         names = (await name_reader(current_tenant_id(), connection_id, snapshot_skill_ids(session))
                  if name_reader else {})
+        projected = session_list_meta(session, meta, skill_names=names)
         return {
             **session, "user_id": row["user_id"],
             "turns": [{**t, "models": turn_models(t)} for t in turns if isinstance(t, dict)],
             "skill_versions": session_skill_versions(session, names, meta=meta),
+            "available_skills": projected.get("available_skills"), "used_skills": projected["used_skills"],
             "user_alias": meta.get("user_display_name") or row["user_id"],
-            "meta": meta, "judge": json.loads(row["judge"]),
+            "meta": {**meta, **({"capture": projected["capture"]} if projected.get("capture") else {})},
+            "judge": json.loads(row["judge"]),
             "turns_available": bool(turns), "turns_source": "archive" if turns else "",
             "summary": {
                 "title": meta.get("title") or session.get("title") or session_id,

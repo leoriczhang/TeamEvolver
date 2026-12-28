@@ -1,6 +1,9 @@
 """Historical Skill references and call evidence, without consulting live versions."""
 from collections.abc import Mapping
 
+# Portable clients encode unknown versions explicitly; keep the older
+# MA/Langfuse matching rules for sources that did not provide that field.
+
 
 def _object(value):
     return value if isinstance(value, Mapping) else {}
@@ -70,11 +73,16 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
     contexts = []
     for raw_turn in _items(session.get("turns")):
         turn = _object(raw_turn)
-        contexts.append((turn, {}))
+        # Local threads name their caller by ID. Without a distinct main
+        # identity, an identically installed team Skill would match two agents.
+        context = {"agent_id": root} if root and _object(session.get("runtime_context")).get("client_source_id") else {}
+        contexts.append((turn, context))
         contexts.extend((_object(thread), _object(thread)) for thread in _items(turn.get("agent_threads")))
     evidence, aggregates = {}, []
     direct_names = set()
-    for turn, context in contexts:
+    local_client = bool(_object(session.get("runtime_context")).get("client_source_id"))
+    portable = local_client and _object(session.get("runtime")).get("type") != "hermes-agent"
+    for position, (turn, context) in enumerate(contexts):
         for raw_ref in _items(turn.get("skill_refs")):
             ref = _object(raw_ref)
             if ref.get("source") == "configured":
@@ -88,9 +96,14 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
             thread_id = _text(ref.get("session_thread_id") or context.get("session_thread_id"))
             agent_id = _text(ref.get("agent_id") or context.get("agent_id"))
             agent_name = _text(ref.get("agent_name") or context.get("agent_name"))
-            key = (event_id, name, sid, thread_id)
+            # Native call IDs are scoped to a turn. Portable runtimes may
+            # reuse them in later turns even when the Skill version changed.
+            scope = (thread_id or position) if portable else thread_id
+            key = (event_id, name, sid, scope)
             value = {"name": name, "skill_id": sid, "agent_id": agent_id,
                      "agent_name": agent_name, "event_id": event_id, "thread_id": thread_id}
+            if "version" in ref:
+                value["version"] = _version(ref.get("version"))
             prior = evidence.get(key)
             # Parent projections repeat child calls; retain the strongest
             # archived caller identity rather than counting the call twice.
@@ -112,8 +125,12 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
     unknown = {}
     for call in calls:
         ambiguous_agent = False
+        # Direct observations without a team ID are local Skills, not proof of
+        # use of a same-named team bundle in the configured catalog.
         candidates = [row for row in rows if row["skill_id"] == call["skill_id"]] if call["skill_id"] else [
-            row for row in rows if row["name"] == call["name"]]
+            row for row in rows if row["name"] == call["name"] and not (local_client and call["event_id"])]
+        if "version" in call:
+            candidates = [row for row in candidates if row["version"] == call["version"]]
         if call["agent_id"]:
             candidates = [row for row in candidates if row["agent_id"] == call["agent_id"]]
         elif call["agent_name"]:
@@ -129,15 +146,19 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
             if call["event_id"] and call["event_id"] not in row["event_ids"]:
                 row["event_ids"].append(call["event_id"])
             continue
-        key = (call["name"], call["skill_id"], call["agent_id"], call["agent_name"])
+        key = (call["name"], call["skill_id"], call["agent_id"], call["agent_name"], call.get("version"))
         if key not in unknown:
+            caller = call["agent_id"] if call["agent_id"] in agents else ""
+            profile = _object(agents.get(caller))
             unknown[key] = {
                 "name": call["name"] or call["skill_id"], "skill_id": call["skill_id"] or None,
                 "version": None, "agent_id": call["agent_id"] or None,
-                "agent_name": call["agent_name"] or "调用 Agent 未确认", "agent_role": "unknown",
-                "agent_version": None, "usage": "used",
+                "agent_name": call["agent_name"] or _text(profile.get("name")) or "调用 Agent 未确认",
+                "agent_role": "main" if caller and caller == root else "member" if root and caller else "unknown",
+                "agent_version": _version(profile.get("version")), "usage": "used",
                 "unknown_reason": "存在多个同名 Agent，调用归属无法确认" if ambiguous_agent else
                                   "调用记录无法唯一对应会话中的 Skill 引用" if candidates else
+                                  "实际调用未核实版本" if "version" in call and call["version"] is None else
                                   "会话快照中缺少对应的 Skill 引用",
                 "event_ids": [],
             }

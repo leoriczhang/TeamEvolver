@@ -79,3 +79,17 @@ def test_duplicate_agent_names_are_ambiguous_even_with_only_one_mounted_referenc
     assert rows[0]["usage"] == "configured"
     assert rows[1]["version"] is None
     assert rows[1]["unknown_reason"] == "存在多个同名 Agent，调用归属无法确认"
+
+
+def test_portable_call_ids_reused_after_a_skill_update_keep_both_versions():
+    session = {"runtime_context": {"client_source_id": "a" * 64},
+               "runtime": {"type": "zcode", "agent_graph": {"entry_agent_id": "main", "agents": {
+                   "main": {"name": "ZCode", "skills": [
+                       {"skill_id": "workflow", "name": "workflow", "version": i} for i in (1, 2, 3)]}}}},
+               "turns": [{"client_turn_id": str(i) * 64, "skill_refs": [
+                   {"name": "workflow", "skill_id": "workflow", "version": i, "source": "tool-path",
+                    "used": True, "event_id": "read-1"}]} for i in (1, 2)]}
+    rows = session_skill_versions(session)
+    assert [(r["version"], r["usage"], r["event_ids"]) for r in rows] == [
+        ("1", "used", ["read-1"]), ("2", "used", ["read-1"]), ("3", "configured", []),
+    ]

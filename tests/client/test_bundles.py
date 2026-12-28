@@ -50,6 +50,10 @@ def test_observed_skill_version_needs_matching_read_and_no_silent_update(tmp_pat
     lookup = bundles.skill_observer("default")
     turn = Turn("t1", time.time() + 1, str(tmp_path))
     assert lookup(turn, "Read", {"file_path": str(path)}, "     1\tversion 1")["version"] == 1
+    assert lookup(turn, "Read", {"file_path": str(path)}, "1\tversion 1\n2\t")["version"] == 1
+    wrapper = (f"<path>{path}</path>\n<type>file</type>\n<content>\n"
+               "1: version 1\n\n(End of file - total 1 line)\n</content>")
+    assert lookup(turn, "read", {"file_path": str(path)}, wrapper)["version"] == 1
     assert "version" not in lookup(turn, "Read", {"file_path": str(path)}, "part of SKILL.md")
     assert lookup(turn, "Bash", {"command": f"echo {path}"}, "version 1") is None
     path.write_text("edited")
@@ -125,6 +129,25 @@ def test_background_sync_records_local_alias_without_overwriting_taken_alias(tmp
     assert (root / installed["local_name"] / "SKILL.md").is_file()
 
 
+def test_full_sync_does_not_lose_unrelated_team_skills_to_one_local_conflict(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
+    atomic_json(profile_key("default") / "config.json", {"user_id": "alice"})
+    root = tmp_path / "skills"
+    reserved = root / "workflow" / "SKILL.md"
+    reserved.parent.mkdir(parents=True)
+    reserved.write_text("Handwritten local workflow")
+    api = Mock()
+    first = published_workflow(b"Team workflow")
+    second = {**bundle({"SKILL.md": b"Team article Skill"}), "name": "article", "skill_id": "article-id"}
+    api.request.return_value = 200, {}, {"skills": [first, second]}
+    out = bundles.fetch(api, "default", root)
+    assert {row["name"]: row["state"] for row in out} == {"article": "installed", "workflow": "unmanaged"}
+    assert reserved.read_text() == "Handwritten local workflow"
+    assert (root / "article" / "SKILL.md").read_bytes() == b"Team article Skill"
+    with pytest.raises(ClientError, match="unmanaged"):
+        bundles.fetch(api, "default", root, names=["workflow"])
+
+
 @pytest.mark.parametrize("cause", [{"reason": "deleted"}, {"reason": "merged", "target": "delivery"}])
 def test_full_sync_retires_only_explicit_matching_receipts(tmp_path, monkeypatch, cause):
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
@@ -198,6 +221,25 @@ def test_installed_skills_lists_verified_team_skills_except_entrypoint(tmp_path,
     }]
     (root / "workflow" / "SKILL.md").write_text("locally edited", encoding="utf-8")
     assert bundles.installed_skills("default") == []
+
+
+def test_pull_and_status_use_the_selected_runtime_destination(tmp_path, monkeypatch):
+    from teamevolver.client import __main__ as cli
+
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    agy, codex = tmp_path / "agy-skills", tmp_path / "codex-skills"
+    cfg = {"user_id": "alice", "runtimes": ["codex", "antigravity"], "runtime": "codex",
+           "features": {"team_skills": {"dests": {"antigravity": str(agy), "codex": str(codex)}}}}
+    atomic_json(profile_key("default") / "config.json", cfg)
+    api = Mock()
+    api.request.return_value = (200, {}, {"skills": [bundle({"SKILL.md": b"team instructions"})]})
+    monkeypatch.setattr(cli, "service_api", lambda *_: api)
+    parser = cli.build_parser()
+    cli.skills(parser.parse_args(["skills", "pull", "--runtime", "antigravity", "--name", "workflow"]), cfg)
+    assert (agy / "workflow" / "SKILL.md").is_file() and not codex.exists()
+    assert cli.status(parser.parse_args(["status", "--runtime", "codex"]))["installed_team_skills"] == []
+    assert cli.status(parser.parse_args(["status", "--runtime", "antigravity"]))["installed_team_skills"][0][
+        "name"] == "workflow"
 
 
 def test_trae_skill_tool_and_shell_reads_count_as_used_and_injected(tmp_path, monkeypatch):

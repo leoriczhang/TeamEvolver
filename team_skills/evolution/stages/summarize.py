@@ -249,6 +249,8 @@ def _build_session_payload(session: dict) -> dict[str, Any]:
     turns = session.get("turns", [])
     first_prompt = (turns[0].get("prompt_text") or "")[:_SUMMARY_PROMPT_MAX_CHARS] if turns else ""
     interactions: list[dict[str, Any]] = []
+    runtime_context = session.get("runtime_context")
+    scoped_tool_ids = isinstance(runtime_context, dict) and bool(runtime_context.get("client_source_id"))
 
     for idx, t in enumerate(turns):
         raw_prompt = (t.get("prompt_text") or "")[:_SUMMARY_PROMPT_MAX_CHARS]
@@ -263,8 +265,10 @@ def _build_session_payload(session: dict) -> dict[str, Any]:
         }
         if t.get("archive_sources"):
             interaction["turn_num"] = t["turn_num"]
+        if isinstance(coverage := t.get("capture"), dict) and coverage.get("status") == "partial":
+            interaction["capture"] = coverage
         for key in ("trace_id", "session_thread_id", "agent_name", "parent_trace_id", "parent_turn_num",
-                    "used_skills"):
+                    "parent_tool_call_id", "used_skills"):
             if t.get(key):
                 interaction[key] = t[key]
         if t.get("skill_refs"):
@@ -305,12 +309,12 @@ def _build_session_payload(session: dict) -> dict[str, Any]:
         injected = t.get("injected_skills") or []
         if injected:
             interaction["injected_skills"] = injected
-        # Keep every call. Child bodies already live in agent_threads; the
-        # parent's projection carries identity references instead of duplicate
-        # arguments/results. This does not mutate the stored session.
+        # Older MA projections may repeat child calls on their parent.
+        # Portable traces have separate ID namespaces: an equal call ID
+        # across lanes is not proof that a parent event is a child mirror.
         calls = t.get("tool_calls") or []
         tc = compact_tool_calls(calls, max_items=len(calls))
-        child_ids = {
+        child_ids = set() if scoped_tool_ids else {
             str(call.get("id") or "")
             for thread in threads for call in thread.get("tool_calls") or []
             if call.get("id")

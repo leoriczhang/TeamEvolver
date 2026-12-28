@@ -18,6 +18,7 @@ export interface SessionMeta {
   session_id?: string;
   trace_id?: string;
   ma_parent_session_id?: string;
+  capture?: { sources: string[]; partial_turns: number; unpaired_tool_calls: number };
 }
 
 export interface LedgerRow {
@@ -80,6 +81,28 @@ export interface SessionToolResult {
   has_error?: boolean;
 }
 
+export interface SessionAgentThread {
+  session_thread_id: string;
+  parent_session_thread_id?: string;
+  agent_name?: string;
+  parent_tool_call_id?: string;
+  prompt_text?: string;
+  response_text?: string;
+  models?: string[];
+  capture?: SessionTurnCapture;
+  injected_skills?: string[];
+  used_skills?: string[];
+  tool_calls?: SessionToolCall[];
+  tool_results?: SessionToolResult[];
+}
+
+export type SessionTurnCapture = {
+  source: string;
+  status: "native" | "partial";
+  unpaired_tool_calls: number;
+  gaps?: string[];
+};
+
 export interface SessionSkillVersion {
   name: string;
   skill_id: string | null;
@@ -110,6 +133,7 @@ export interface SessionDetail {
   turns_available?: boolean;
   turns_source?: string;
   system_prompt?: string;
+  available_skills?: string[] | null;
   injected_skills?: string[];
   used_skills?: string[];
   skill_versions?: SessionSkillVersion[];
@@ -127,6 +151,7 @@ export interface SessionDetail {
   };
   turns?: {
     models?: string[];
+    capture?: SessionTurnCapture;
     archive_sources?: { session_id: string; turn_num: number }[];
     turn_num?: number | null;
     prompt_text?: string;
@@ -135,6 +160,7 @@ export interface SessionDetail {
     used_skills?: string[];
     tool_calls?: SessionToolCall[];
     tool_results?: SessionToolResult[];
+    agent_threads?: SessionAgentThread[];
   }[];
   value_judge?: {
     decision?: string;

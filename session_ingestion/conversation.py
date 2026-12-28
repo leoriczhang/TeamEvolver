@@ -6,6 +6,7 @@ import re
 from dataclasses import replace
 from datetime import datetime, timezone
 
+from .conversation_threads import merge_children, parent_projection
 from .projections import session_list_meta
 from .repository import SessionIngestionRepository
 from .schemas import IngestionTaskPayload, session_payload_hash
@@ -120,6 +121,7 @@ def assemble(payload, manifest, load):
             or revision(manifest["inputs"]) != payload.pull["revision"]):
         raise ValueError("Conversation manifest does not match the pinned revision")
     records, strong_for, agents, used = [], {}, {}, []
+    entry_agent = None
     times = []
     for item in manifest["inputs"]:
         original = load(item["content_ref"])
@@ -131,37 +133,56 @@ def assemble(payload, manifest, load):
         if fallback:
             times.append(fallback)
         used.extend(name for name in original.get("used_skills") or [] if name not in used)
-        for aid, agent in ((original["runtime"].get("agent_graph") or {}).get("agents") or {}).items():
+        graph = original["runtime"].get("agent_graph") or {}
+        entry_agent = entry_agent or graph.get("entry_agent_id")
+        for aid, agent in (graph.get("agents") or {}).items():
             dest = agents.setdefault(aid, {**agent, "skills": []})
             dest["skills"].extend(ref for ref in agent.get("skills") or [] if ref not in dest["skills"])
         for index, turn in enumerate(original["turns"], 1):
-            body = {k: v for k, v in turn.items() if k not in ("turn_num", "client_turn_id", "archive_sources")}
+            body = {k: v for k, v in turn.items()
+                    if k not in ("turn_num", "client_turn_id", "archive_sources", "evolution_eligible")}
             signed = bool(turn.get("timestamp") and turn.get("prompt_text") and turn.get("response_text"))
             signature = session_payload_hash(body)
             key = turn.get("client_turn_id") or None
             if key and signed:
                 strong_for.setdefault(signature, set()).add(key)
             records.append((turn, signature, signed, key, item["session_id"], index, fallback))
-    merged = {}
+    merged, parents = {}, {}
     for turn, sig, signed, key, sid, index, fallback in records:
         if not key and signed and len(strong_for.get(sig, ())) == 1:
             key = next(iter(strong_for[sig]))
         # Changed content for a repeated native ID stays visible instead of silently picking a winner.
         token = (key, sig) if key or signed else (sid, index)
         citation = {"session_id": sid, "turn_num": turn.get("turn_num") or index}
+        if key and (turn.get("agent_threads") or parents):
+            parent = (key, session_payload_hash(parent_projection(turn)))
+            other = parents.get(parent)
+            if other is not None and other != token:
+                target = merged[other][1]
+                if not any(c["session_id"] == sid for c in target["archive_sources"]) and merge_children(target, turn):
+                    if turn.get("evolution_eligible") is False:
+                        target["evolution_eligible"] = False
+                    target["archive_sources"].append(citation)
+                    continue
         if token in merged and not any(c["session_id"] == sid for c in merged[token][1]["archive_sources"]):
-            merged[token][1]["archive_sources"].append(citation)
+            target = merged[token][1]
+            target["archive_sources"].append(citation)
+            if turn.get("evolution_eligible") is False:
+                target["evolution_eligible"] = False
             continue
         if token in merged:
             token = (sid, index)
         order = (_time(turn.get("timestamp") or fallback), _time(fallback), sid, index)
         merged[token] = (order, {**copy.deepcopy(turn), "archive_sources": [citation]})
+        if key:
+            parents.setdefault((key, session_payload_hash(parent_projection(turn))), token)
     turns = [{**turn, "turn_num": n} for n, (_, turn) in enumerate(sorted(merged.values(), key=lambda t: t[0]), 1)]
     if not turns:
         raise ValueError("Empty conversation input")
     runtime = {"type": manifest["runtime"]}
     if agents:
-        runtime["agent_graph"] = {"entry_agent_id": next(iter(agents)), "agents": agents}
+        runtime["agent_graph"] = {"entry_agent_id": entry_agent if entry_agent in agents else next(iter(agents)),
+                                  "agents": agents}
     return {"session_id": owner, "user_id": payload.user_id, "runtime": runtime,
             "schema_version": "teamevolver.agent-session.v2", "protocol_version": "2.0",
             "runtime_context": {"user_id": payload.user_id, "client_source_id": manifest["source"]}, "turns": turns,

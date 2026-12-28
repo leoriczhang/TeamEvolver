@@ -4,7 +4,30 @@ from collections import Counter
 from pathlib import Path
 from time import time
 
-from .local import ClientError, atomic_json, fingerprint, profile_key, project_rule, read_json
+from .local import ClientError, atomic_json, evolution_retry_allowed, fingerprint, profile_key, project_rule, read_json
+
+
+class DeliveryUnconfirmed(ClientError):
+    """TE's response or local acknowledgement was not durably confirmed."""
+
+
+def source_stamp(path):
+    try:
+        st = path.stat()
+        return [st.st_mtime_ns, st.st_size]
+    except FileNotFoundError:
+        return None
+
+
+def pin_hook_packet(base, source, stamp, pending_path, packet):
+    """Do not freeze a stale packet if a callback just delivered a result."""
+    from .capture import exclusive
+
+    with exclusive(base / "inbox.lock", wait=True):
+        if stamp != source_stamp(source):
+            return False
+        atomic_json(pending_path, packet)
+        return True
 
 
 def signature(turn):
@@ -19,7 +42,10 @@ def journal(profile, cfg, payload, *, receipt=None, preview=None, pre_scope=None
     record = {"external_id": external, "runtime": payload["runtime"]["type"],
               "binding": [cfg["url"], cfg["tenant"], cfg["user_id"]],
               "source": payload["runtime_context"].get("client_source_id"),
-              "turns": [signature(t) for t in payload["turns"]], "updated_at": time()}
+              "turns": [signature(t) for t in payload["turns"]],
+              "keys": [t.get("client_turn_id") for t in payload["turns"]], "updated_at": time(),
+              "children": {t["client_turn_id"]: [c["session_thread_id"] for c in t.get("agent_threads", [])]
+                           for t in payload["turns"] if t.get("client_turn_id")}}
     if preview:
         record["preview"] = str(preview.resolve())
     if pre_scope is not None:
@@ -27,6 +53,9 @@ def journal(profile, cfg, payload, *, receipt=None, preview=None, pre_scope=None
     if receipt:
         if not isinstance(receipt, dict) or not receipt.get("ingestion_id"):
             raise ClientError("TE did not return a Session receipt")
+        coverage = [turn.get("capture") or {} for turn in payload["turns"]]
+        record["partial_turns"] = sum(row.get("status") == "partial" for row in coverage)
+        record["unpaired_tool_calls"] = sum(row.get("unpaired_tool_calls", 0) for row in coverage)
         record.update(ingestion_id=receipt["ingestion_id"], accepted_at=time())
     with exclusive(path.parent / "receipts.lock", wait=True):
         atomic_json(path, {**read_json(path, {}), **record})
@@ -34,6 +63,60 @@ def journal(profile, cfg, payload, *, receipt=None, preview=None, pre_scope=None
 
 def receipt_directory(profile, cfg, source):
     return profile_key(profile) / "session-receipts" / fingerprint(cfg["url"], cfg["tenant"], cfg["user_id"], source)
+
+
+def send_capture_packet(profile, cfg, item, api, payload, pending_path, last, now, pre_scope):
+    from .http import ApiError
+    from .transcripts import timestamp
+
+    try:
+        _, _, result = api.request("POST", "/ingest_session", body=payload)
+        if not isinstance(result, dict) or not result.get("ingestion_id"):
+            raise ClientError("TE did not return a Session receipt")
+        journal(profile, cfg, payload, receipt=result, pre_scope=pre_scope)
+        cursor = {"turn": last, "external_id": payload["session_id"], "ingestion_id": result["ingestion_id"],
+                  "accepted_at": now, "runtime": item["runtime"]}
+        if item["runtime"] == "doubao-work":
+            cursor["turn_started_at"] = timestamp(payload["turns"][-1]["timestamp"])
+        atomic_json(profile_key(profile) / "capture-cursors" / f"{item['key']}.json", cursor)
+        pending_path.unlink(missing_ok=True)
+    except ApiError:
+        raise
+    except (ClientError, OSError, TypeError, KeyError) as exc:
+        raise DeliveryUnconfirmed("TE Session receipt unconfirmed") from exc
+
+
+def received_turns(folder, *, include_reviewed=False):
+    keys, reviewed = set(), set()
+    for path in folder.glob("*.json"):
+        saved = read_json(path, {})
+        if saved.get("ingestion_id"):
+            keys.update(saved.get("keys") or [])
+            if saved.get("preview") and (include_reviewed or not any(saved.get("keys") or [])):
+                reviewed.update(saved.get("turns", []))
+    return keys, reviewed
+
+
+def is_received(turn, source, keys, reviewed):
+    from .transcripts import adapt_turn
+
+    return fingerprint(source, turn.key) in keys or bool(reviewed and signature(
+        adapt_turn(turn, 1, "omit", lambda *args: None)) in reviewed)
+
+
+def unreceived_prefix(folder, source, turns, *, hold=()):
+    """Keep a contiguous unreceived run, including after a hook/watcher handover."""
+    keys, reviewed = received_turns(folder, include_reviewed=True)
+    result = []
+    for turn in turns:
+        if fingerprint(source, turn.key) in hold:
+            return result or None
+        if is_received(turn, source, keys, reviewed):
+            if result:
+                break
+        else:
+            result.append(turn)
+    return result
 
 
 def remote_batches(api, user, starts, source):
@@ -73,6 +156,8 @@ def submit_preview(api, profile, cfg, doc, path):
                 return {"ingestion_id": batch["ingestion_id"], "already_received": True}
         if {t["signature"] for b in found for t in b["received"]}.intersection(signatures):
             raise ClientError("Some preview turns are already received; reconcile the range again")
+    if not evolution_retry_allowed(cfg, payload["runtime"]["type"], payload, doc.get("evidence_paths", ())):
+        raise ClientError("Evidence scope changed after preview; prepare a new preview before uploading")
     result = api.request("POST", "/ingest_session", body=payload)[2]
     journal(profile, cfg, payload, receipt=result, preview=path)
     return result
@@ -112,7 +197,7 @@ def coverage_states(batches, source, signatures, keys, starts=()):
 
 
 def reconcile(api, profile, cfg, args):
-    from . import bundles, capture, transcripts
+    from . import capture, transcripts
 
     if getattr(args, "source_id", None):
         if args.file or args.id or not re.fullmatch("[0-9a-f]{64}", args.source_id):
@@ -184,13 +269,14 @@ def reconcile(api, profile, cfg, args):
         ranges.append(current)
     prepared = []
     if args.preview_dir:
-        known = bundles.skill_observer(profile)
+        options = capture.evidence_options(profile, args.runtime, cfg.get("tool_content", "text"))
         for indices in ranges:
             start, end = indices[0], indices[-1]
-            payload = transcripts.envelope(args.runtime, args.id, cfg["user_id"], native[start - 1:end],
-                                           known=known, tool_content=cfg.get("tool_content", "text"))
+            turns = native[start - 1:end]
+            payload = transcripts.envelope(args.runtime, args.id, cfg["user_id"], turns, **options)
             path = args.preview_dir / f"{source[:12]}-turns-{start}-{end}.json"
-            doc = {"binding": binding, "session": payload, "batch_starts": starts[start - 1:end]}
+            doc = {"binding": binding, "session": payload, "batch_starts": starts[start - 1:end],
+                   "evidence_paths": sorted({p for t in turns for p in {t.cwd, *t.paths}})}
             if path.is_symlink() or (path.exists() and read_json(path) != doc):
                 raise ClientError(f"Existing preview differs: {path.name}")
             atomic_json(path, doc)

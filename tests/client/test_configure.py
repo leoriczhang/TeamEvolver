@@ -252,6 +252,8 @@ def test_trae_only_auto_capture_uses_skill_reporting_and_installs_skill(monkeypa
     rule = status["completion_setup"]["tools"]["trae"]
     assert rule["state"] == "rule_written"
     assert rule["rule"] == str(tmp_path / "home/.trae-cn/user_rules/te-connect-default.md")
+    assert rule["native_hook_verification"]["installation_only"] is True
+    assert all(step in result["next_steps"] for step in rule["native_hook_verification"]["ide_next_steps"])
     assert status["installed_team_skills"] == []
 
 

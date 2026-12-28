@@ -35,6 +35,13 @@ def _session(workspace, sid, assignment, rows):
     return system.parents[2]
 
 
+def _bound_workspace(workspace, ident, project):
+    db = workspace.parents[3] / "profile_explorer/IndexedDB/ahalet_doubao-chat_0.indexeddb.leveldb"
+    db.mkdir(parents=True, exist_ok=True)
+    entry = {"local_conversation_id": ident, "folder_path": str(project)}
+    (db / "000003.log").write_bytes(b"x" + json.dumps(entry).encode() + b"y")
+
+
 def test_doubao_work_report_merges_trajectory_and_skills(tmp_path, monkeypatch):
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
@@ -67,6 +74,7 @@ def test_doubao_work_report_merges_trajectory_and_skills(tmp_path, monkeypatch):
         {"role": "assistant", "content": "second answer"},
     ]
     session = _session(workspace, "38461099297158658", assignment, rows)
+    _bound_workspace(workspace, session.name, project)
     data = doubao_work.load_session(session, workspace)
     assert data["cwd"] == str(project)
     assert [turn["prompt"] for turn in data["turns"]] == ["first prompt", "second prompt"]
@@ -122,9 +130,12 @@ def test_doubao_work_watcher_captures_configured_workspace(tmp_path, monkeypatch
          "content": "1\t---\n2\tname: workflow\n3\tdescription: A workflow\n4\t---\n5\tBody"},
         {"role": "assistant", "content": "Done"},
     ]
-    _session(workspace, "38461099297158659", f"## [{_iso(start)}] 需求\nUse the skill\n", rows)
+    session = _session(workspace, "38461099297158659", f"## [{_iso(start)}] 需求\nUse the skill\n", rows)
     api = Mock()
     api.request.return_value = (202, {}, {"ingestion_id": "receipt"})
+    assert capture.drain("default", api, quiet=0, now=start + 3) == {}
+    api.request.assert_not_called()  # No automatic project authorization by timestamp or a tool path.
+    _bound_workspace(workspace, session.name, project)
     counts = capture.drain("default", api, quiet=0, now=start + 5)
     assert counts.get("sent") == 1
     turn = api.request.call_args.kwargs["body"]["turns"][0]
@@ -145,7 +156,7 @@ def test_doubao_work_resolves_cwd_from_indexeddb_and_lark_chats(tmp_path, monkey
            / "profile_explorer" / "IndexedDB" / "ahalet_doubao-chat_0.indexeddb.leveldb")
     idb.mkdir(parents=True)
     (idb / "000003.log").write_bytes(
-        b'x"local_conversation_id":"38461099297158660","folder_path":"' + folder.encode() + b'"y')
+        b'x{"local_conversation_id":"38461099297158660","folder_path":"' + folder.encode() + b'"}y')
     assert doubao_work.resolve_cwd(session, workspace) == folder
 
     other = workspace / ".sessions" / "38461099297158661"
@@ -155,6 +166,30 @@ def test_doubao_work_resolves_cwd_from_indexeddb_and_lark_chats(tmp_path, monkey
     started = time.time() - 10
     os.utime(chat, (started, started))
     assert doubao_work.resolve_cwd(other, workspace, rows=[], meta=[{"start": started}]) == str(chat)
+    assert doubao_work.resolve_cwd(other, workspace, exact=True) == ""
+    assert not list(doubao_work._idb_pairs('{"sessionId":"other"}{"folder_path":"/other/project"}'))
+
+
+def test_doubao_rotation_keeps_assignment_identity_and_never_guesses_missing_answer(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setattr(doubao_work, "resolve_cwd", lambda *args, **kwargs: str(project))
+    start = time.time()
+
+    def docs(indices):
+        return [{"role": role, "content": f"{role} request or answer {i}"} for i in indices
+                for role in ("user", "assistant")]
+
+    md = "".join(f"## [{_iso(start + i)}] 需求\nuser request or answer {i}\n" for i in range(1, 4))
+    session = _session(workspace, "rotating", md, docs([1, 2]))
+    before = doubao_work.load_session(session)["turns"]
+    _session(workspace, "rotating", md, docs([2, 3]))
+    after = doubao_work.load_session(session)["turns"]
+    assert [v["prompt"] for v in after] == ["user request or answer 2", "user request or answer 3"]
+    assert before[1]["key"] == after[0]["key"] and after[1]["key"] != before[1]["key"]
+    _session(workspace, "rotating", md, docs([4]))
+    assert not doubao_work.load_session(session)["turns"]
 
 
 def test_doubao_work_report_session_rejected_when_local_capture_active(tmp_path, monkeypatch):
@@ -176,3 +211,45 @@ def test_doubao_work_report_session_rejected_when_local_capture_active(tmp_path,
     with pytest.raises(ClientError, match="captured automatically"):
         reporting.report_session(Mock(), "default", config("default"), runtime="doubao-work",
                                  project=project, source=source)
+
+
+def test_doubao_organizer_and_nested_worker_are_joined_to_native_create_calls(tmp_path, monkeypatch):
+    from session_ingestion.push.protocol import client_session_envelope, normalize_session_envelope
+    from teamevolver.client import transcripts
+
+    workspace, fixture = tmp_path / "workspace", tmp_path / "project"
+    fixture.mkdir()
+    monkeypatch.setattr(doubao_work, "resolve_cwd", lambda *_, **__: str(fixture))
+    start = time.time() - 30
+    launch = lambda cid, dst, owner: [
+        {"role": "assistant", "tool_calls": [{"id": cid, "function": {
+            "name": "create_agent", "arguments": {"agent_type": "reader"}}}]},
+        {"role": "tool", "tool_call_id": cid, "content": f"create_agent ok\nagent_id: {dst}\nparent_id: {owner}\n"},
+    ]
+    session = _session(workspace, "native", f"## [{_iso(start)}] 需求\nMain request\n", [
+        *launch("delegate-1", "o_reader", "main_agent"), {"role": "assistant", "content": "Main result"},
+    ])
+    for agent, prompt, rows in [
+        ("o_reader", "Organize", [*launch("delegate-2", "s_reader", "o_reader"),
+                                 {"role": "assistant", "content": "Organized"}]),
+        ("s_reader", "Check", [{"role": "assistant", "tool_calls": [{"id": "read-1", "function": {
+            "name": "Skill", "arguments": {"name": "verify"}}}]},
+            {"role": "tool", "tool_call_id": "read-1", "content": "activated"},
+            {"role": "assistant", "content": "Verified"}]),
+    ]:
+        folder = session / "agents" / agent / "system"
+        write_jsonl(folder / "trajectory.jsonl", rows)
+        (folder / "assignment.md").write_text(f"## [{_iso(start + 1)}] 需求\n{prompt}\n")
+    (session / "board.md").write_text(f"_最后更新：{_iso(start + 20)}_\n")
+    source, _ = doubao_work.system_paths(session)
+    turns = doubao_work.parse(source, "native")
+    body = transcripts.envelope("doubao-work", "native", "alice", turns,
+                                  **capture.evidence_options("default", "doubao-work", "text"))
+    projected = client_session_envelope(normalize_session_envelope(body))
+    root, = projected["turns"]
+    organizer, worker = root["agent_threads"]
+    assert organizer["parent_tool_call_id"] == "delegate-1"
+    assert worker["parent_tool_call_id"] == "delegate-2"
+    assert worker["parent_session_thread_id"] == organizer["session_thread_id"]
+    assert len(worker["tool_calls"]) == len(worker["tool_results"]) == 1
+    assert worker["used_skills"] == ["verify"]

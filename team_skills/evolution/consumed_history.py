@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from session_ingestion.evolution_consent import eligible_sql
 from team_skills.evolution.repository import digest
 from team_skills.evolution.session_processing import evidence_counts, evidence_gap
 
@@ -14,6 +15,7 @@ async def recall_batch(conn, repo, config, tenant):
     eligible = (
         "s.source='conversation' AND s.decision='valuable' AND s.content_ref<>'' AND s.content_hash<>'' "
         "AND NOT (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending' OR s.meta ? 'ma_connection_id') "
+        f"AND {eligible_sql('s')} "
         "AND s.meta->>'runtime_type' NOT IN ('','managed-agents') AND s.meta->'used_skills'='[]'::jsonb"
     )
     columns = ("s.session_id,s.content_hash,s.user_id AS user_alias,s.meta->>'runtime_type' AS runtime_type,"

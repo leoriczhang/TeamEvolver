@@ -46,9 +46,21 @@ sync is optional: leave the directory blank to skip it, or set a verified
 local Skills directory (or download to a local directory and import the Skills
 in the app). Local sync does not update the app's imported copy automatically.
 WorkBuddy and 豆包工作 sessions are captured automatically from their local
-transcripts (`.workbuddy`/`.codebuddy` projects and the LarkShell `.sessions`
-tree); no Skill-triggered report is needed. `te capture source-root --runtime
-workbuddy|doubao-work DIR` overrides the default transcript root.
+transcripts (`.workbuddy`/`.codebuddy` projects and the LarkShell/standalone
+Doubao Work `.sessions` trees); no Skill-triggered report is needed. On the
+supported standalone build, the client also reads the local workspace operation log
+so compacted turns are not assumed missing. If a completion packet rotates out,
+the client can corroborate the same run's successful receipt, dispatch and
+queue drain in the app's local log. This log cannot authorize a project or
+substitute for a tool result. A confirmed authorized turn is queued locally
+before sending, and an outage does not require a second report.
+On supported LarkShell builds the local task request must explicitly bind the
+conversation to its workspace, and capture waits for the normal idle window.
+The client never authorizes a workspace from a nearby timestamp or a path in
+the conversation. If the task has no verified local binding it is not uploaded. When the local trajectory drops answer text, TE can restore the
+original completed answer only if the native request, reply edge, and
+remaining tool receipts unambiguously identify the same turn.
+`te capture source-root --runtime workbuddy|doubao-work DIR` overrides the default root.
 
 ## Additional runtimes
 
@@ -58,19 +70,43 @@ Linux/macOS. The adapters share the same TE profile and reporting policy.
 
 | Runtime | What to enable |
 | --- | --- |
-| OpenCode (`opencode`) | Use the [OpenCode 2 distribution](https://opencode.ai/v2/docs/), not the `opencode-ai` v1 npm package. TE writes a server plugin to the OpenCode plugins directory. Restart the server, including any shared background service. |
-| Cursor (`cursor`) | Use [Cursor Desktop Agent Chat](https://cursor.com/docs/agent/hooks) in a single-folder workspace and permit user hooks. TE joins lifecycle events by conversation and generation, including tool calls and results. Tab and Cloud Agents are outside this adapter. |
-| Qoder (`qoder`) | Use the [Qoder CLI](https://docs.qoder.com/cli/hooks-reference). Trust the project when prompted. For `qodercli --config-dir DIR`, write the hooks to `DIR/settings.json` with `te capture install --runtime qoder --config DIR/settings.json` and authorize `DIR/projects` with `te capture source-root --runtime qoder DIR/projects`. Use absolute paths. |
+| Trae (`trae`) | For TRAE CLI, TE watches native completed rollouts under `$TRAECLI_HOME/sessions` (default `~/.trae/cli/sessions`; override with `te capture source-root --runtime trae DIR`). For IDE/Agent builds with local Hooks, `capture enable` writes the authorized project’s `.trae/hooks.json`; user-level `hooks.json` is also supported. Verify a new task’s archive before treating either as active. Review and enable the relevant configuration in [TRAE Settings → Hooks](https://docs.trae.cn/ide_automate-actions-with-hooks); project Hooks also require workspace trust. Keep the existing sandbox mode and the Skill fallback when native events do not arrive. |
+| Antigravity (`antigravity`) | Select Antigravity in `configure`. The [native Hooks](https://antigravity.google/docs/hooks) go in `~/.gemini/config/hooks.json`, and [Skills](https://antigravity.google/docs/skills) in `~/.gemini/config/skills`. Open a new local conversation in an authorized workspace. TE correlates the hook's turn and tool IDs with the native JSONL; no Skill report or change to permissions is required. The CLI can show active Hooks with `/hooks`. |
+| OpenCode (`opencode`) | Use the [OpenCode 2 distribution](https://opencode.ai/v2/docs/), not the `opencode-ai` v1 npm package. The desktop app and CLI use a server plugin. For one authorized workspace, `capture enable --runtime opencode --project ABSOLUTE_PATH --tenant TENANT` installs only in `.opencode/plugins/`. Reopen that project; if the server has not loaded the plugin, restart the OpenCode server, including any shared background service. Confirm a new conversation's archive. |
+| Cursor (`cursor`) | Use [Cursor Desktop Agent Chat](https://cursor.com/docs/agent/hooks) in a single-folder workspace and permit user Hooks. Use the same Cursor config directory when running `configure`; the default is `~/.cursor`, or the CLI's `CURSOR_CONFIG_DIR` / `$XDG_CONFIG_HOME/cursor` override. TE joins prompt, response, and tool events by conversation and generation. Where Cursor emits all child lifecycle, tool, and answer events, TE attaches that child to its verified parent call rather than making it a user turn. Tab and Cloud Agent are excluded. |
+| Qoder (`qoder`) | Qoder Desktop reads the active branch in its local project journal, including parallel tool receipts belonging to the same prompt. The [Qoder CLI](https://docs.qoder.com/cli/hooks-reference) uses lifecycle Hooks. Trust the project when prompted. For `qodercli --config-dir DIR`, install Hooks with `te capture install --runtime qoder --config DIR/settings.json` and select the record root with `te capture source-root --runtime qoder DIR/projects`. Use absolute paths. |
 | Hermes Agent (`hermes-agent`) | Use the [Hermes CLI](https://hermes-agent.nousresearch.com/docs/developer-guide/plugins) with the same `HERMES_HOME` as the wizard. In that profile run `hermes plugins enable teamevolver-default` (replace `default` with the TE profile name). Start a fresh session in the authorized project. The adapter skips Gateway sessions and sessions resumed from a different CLI process. |
-| Pi Agent (`pi-agent`) | Use the current [Pi Agent](https://docs.pi.dev/latest/extensions) release. TE installs an extension and reads only the active branch on `agent_settled`. Reload or restart Pi. |
-| ZCode (`zcode`) | Use [ZCode 4.2.1 or its bundled Agent runtime](https://zcode.z.ai/en/changelog). TE adds user [Hooks](https://zcode.z.ai/en/docs/hooks) to `~/.zcode/cli/config.json`; start a new session after setup. Reports are built by joining native prompt, tool, result, and Stop events by turn ID. |
-| Kimi Code (`kimi-code`) | Use [Kimi Code CLI 2.10.1](https://moonshotai.github.io/kimi-code/en/release-notes/changelog.html) in an interactive local project. Use Python 3.11+ for the TOML hook installer. TE adds a `Stop` hook to `$KIMI_CODE_HOME/config.toml` (default `~/.kimi-code/config.toml`); if file watching is disabled, reload or restart. Only the main local agent's completed turn is eligible. |
-| 千问办公 (`qwenwork`) | In the desktop app's [Skills](https://help.aliyun.com/zh/qwenwork/skills-3) area, import `te-connect.zip`. Select 千问办公 in the wizard and invoke `te-connect` in a task that can run local Python using your saved TE profile. This uses Skill reporting; enterprise HTTP hooks are not configured by TE. |
+| Pi Agent (`pi-agent`) | Use the [Pi extension API](https://docs.pi.dev/latest/extensions). TE reads only the active branch on `agent_settled`. Reload or restart Pi after upgrading. The extension can verify `/skill:NAME` expansions without reporting the injected instructions as user text. |
+| ZCode (`zcode`) | Use [ZCode 4.2.1 or its bundled Agent runtime](https://zcode.z.ai/en/changelog). The read-only journal at `~/.zcode/cli/db/db.sqlite` owns matching local desktop Sessions, even with [Hooks](https://zcode.z.ai/en/docs/hooks) installed. Completed child tool results and Skill use stay attached to the originating parent call. Native Hooks in `~/.zcode/cli/config.json` handle other Sessions. Neither reads model I/O logs. |
+| Kimi Code (`kimi-code`) | The desktop client uses the read-only local main Agent wire journal in `$KIMI_CODE_HOME/sessions` (default `~/.kimi-code/sessions`). Start the TE worker before opening a new authorized local task; it does not backfill Desktop history. [Kimi Code CLI 2.10.1](https://moonshotai.github.io/kimi-code/en/release-notes/changelog.html) uses the `Stop` hook in `$KIMI_CODE_HOME/config.toml` (its installer requires Python 3.11+). If the worker uses a different Kimi home, set `te capture source-root --runtime kimi-code ABSOLUTE_SESSIONS_DIR` before testing. |
+| 千问办公 (`qwenwork`) | For local Flash tasks on the supported desktop build, TE reads its native journal (`~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db`) read-only, including verified local child work. Authorize the actual task workspace. The configured enterprise Hooks take precedence; use Skill fallback only where a native source is missing. Import `te-connect.zip` in [Skills](https://help.aliyun.com/zh/qwenwork/skills-3) for Skill workflows. |
 
 Use `te capture recent` to find the background adapter's receipt, then
-`te session status EXTERNAL_ID` to check the archive. For 千问办公,
-use the receipt returned by `te session report --runtime qwenwork`. A saved
-configuration or loaded adapter does not mean a task has been archived.
+`te session status EXTERNAL_ID` to check the archive. For personal 千问办公,
+use the native receipt first; the receipt from `te session report --runtime qwenwork`
+is only for the explicitly partial fallback. A saved configuration or loaded
+adapter does not mean a task has been archived.
+
+### QwenWork enterprise hooks
+
+This requires enterprise administration and a local task on the same machine
+as `te`. Configure the QwenWork runtime and authorize only the intended test
+project first. Then prepare the private event rules and run the listener:
+
+```sh
+te --profile PROFILE capture qwenwork-hook-config
+te --profile PROFILE capture qwenwork-hook-serve
+```
+
+Keep `te --profile PROFILE capture run` active through the ordinary capture
+worker. Use the per-event arrays in `event_config_file` in the [official enterprise
+Hook settings](https://help.aliyun.com/zh/qwenwork/hooks-integration). That file
+contains a separate loopback secret, not a TE Key; never post it in chat or use
+it across hosts. Test only if the enterprise client can reach the local
+listener under its existing policies. Do not change network or trust controls
+to make it reachable. The listener never blocks or approves a valid task
+and does not accept remote traffic. Missing native results and Skill fallback
+reports are visibly marked partial; a saved config is not evidence of delivery.
 
 ## Open the settings window
 
@@ -115,7 +151,7 @@ pass the Key as an argument.
 | Session reporting | `off` (manual reporting only), `manual`, or `auto` |
 | Automatic reporting scope | When `auto`: current project only, or all projects on this machine |
 | Team Skill sync | `off`, `manual` (`te skills sync`), or `auto` (background refresh of published team Skills) |
-| Team Skill install directories | `~` is the current user's home on the machine running the wizard. Codex uses `~/.agents/skills`. Trae checks local `~/.trae-cn/skills` and `~/.trae/skills` (override with `TRAE_SKILLS_DIR`). 豆包工作 uses in-app import; leave its optional local sync directory blank unless you need an export directory. |
+| Team Skill install directories | `~` is the current user's home on the machine running the wizard. Codex uses `~/.agents/skills`; Antigravity uses `~/.gemini/config/skills`. DeepSeek Harness uses the filesystem provider's `$DSH_AGENTS_HOME/skills` (default `~/.agents/skills`) unless overridden. Trae checks local `~/.trae-cn/skills` and `~/.trae/skills` (override with `TRAE_SKILLS_DIR`). For 豆包工作 and 千问办公, a generic export directory still requires in-app import. |
 | Team Skill self-evolution | Do not participate, participate with current-project Sessions as evidence, or participate with all projects on this machine as evidence |
 
 When team Skill self-evolution is set to current-project scope, automatic
@@ -194,8 +230,9 @@ the local TE profile.
   Restore missing managed files through `configure`; preserve a user-edited
   rule. If the app offers a supported rule editor, keep existing content and
   add the TE instruction only if its equivalent is absent.
-- **`watch_configured`**: DeepSeek Harness already has a dedicated plain
-  JSONL root configured; verify the watcher instead of adding a second trigger.
+- **`watch_configured`**: DeepSeek Harness has a native session root; verify
+  the watcher instead of adding a second trigger. If `zstd_available` is false
+  and the journal is compressed, use the `zstd` command or the plain JSONL fallback.
   Never guess a transcript root or enable a new source without authorization.
 
 Use the supported settings interface yourself when it is accessible. Do not
@@ -217,25 +254,46 @@ receipt via `te capture recent`, then run `te session status EXTERNAL_ID` and
 check for `archived`. Test without asking the Agent to report. A missing
 receipt, a locally queued report, server acceptance and archival are different
 states. Use `te doctor` for the worker's last poll and `te capture gaps` for
-recorded issues; neither proves an event actually fired.
+recorded issues; neither proves an event actually fired. `turn_unavailable`
+means an observed completion marker could not be matched to a reportable turn.
 
-- Codex, Claude Code, Cursor, Qoder, ZCode and Kimi Code: use the native hooks.
+- Antigravity, Codex, Claude Code, Cursor, Qoder CLI, ZCode CLI and Kimi Code CLI: use the native hooks.
+  For one explicitly authorized Claude Code project, `capture enable --runtime claude-code --project ABSOLUTE_PATH --tenant TENANT`
+  installs the local project Hooks without changing personal settings or workspace trust.
+  When testing a delegated Antigravity, Codex, Claude Code, DeepSeek Harness,
+  OpenCode v2, Kimi Code CLI, WorkBuddy, Doubao Work, or TRAE CLI task, expand
+  **子 Agent** in the archived parent turn. Verify
+  the delegation ID, child tool results, and its actual Skill usage separately.
+  An unlinked or unauthorized child is never reported as its own Session.
   OpenCode, Hermes and Pi: use the plugin/extension described above. WorkBuddy
   and 豆包工作: the client scans their local transcript roots automatically
-  (`~/.workbuddy`/`~/.codebuddy` projects and the LarkShell `.sessions` tree);
+  (`~/.workbuddy`/`~/.codebuddy` projects and the LarkShell/standalone `.sessions` trees);
   authorize a scope that covers those directories. The worker retries captured
   events; it cannot recreate a plugin event never emitted.
-- DeepSeek Harness: the client also scans plain `session*.jsonl` under
-  `$DSH_HOME/sessions` (default `~/.dsh/sessions`) and skips `.zstd`/SQLite
-  stores. For unattended delivery of compressed stores, explicitly select its dedicated
-  plain JSONL export directory with `te capture source-root --runtime deepseek-harness DIR`.
-  Both project and global authorization are supported. Without an export root
-  the adapter relies on Skill reporting.
-- Trae: follow [Agent-owned completion setup](#agent-owned-completion-setup).
-- 千问办公: TE's personal integration uses the imported Skill. [Enterprise HTTP hooks](https://help.aliyun.com/zh/qwenwork/hooks)
-  require administrator configuration and a receiving service; installing TE
-  does not connect them. For guaranteed end events, a separate enterprise
-  integration is required.
+- DeepSeek Harness: the client scans plain `session*.jsonl` and native
+  `session*.jsonl.zstd` under `$DSH_HOME/sessions` (default `~/.dsh/sessions`).
+  Install the `zstd` executable for compressed stores. `te capture source-root
+  --runtime deepseek-harness DIR` can select an alternate native/plain export
+  directory; SQLite still needs a logical export or Skill-triggered reporting.
+  A resumed session contributes only its new authorized turns.
+- Trae: verify the CLI rollout watcher or the IDE's Hooks. Keep the
+  [completion rule](#agent-owned-completion-setup) when native events are unavailable.
+  If **Settings → Hooks → Project** only shows **Create** after TE wrote
+  `.trae/hooks.json`, run **Developer: Reload Window** in that workspace and
+  reopen the tab. Turn on the existing **Configured Hooks** switch after
+  review; **Create** tries to make a new file, not enable the existing one.
+  Keep the current sandbox setting.
+  If a Hook omits a tool result, the client can recover it only from a readable
+  native plan-item journal with a verified scope and matching turn, call ID,
+  tool name and arguments. Otherwise the turn remains partial. An assistant
+  answer that describes a failure is not its tool result.
+  A local IDE workspace is not proof of local execution. If the runtime uses a
+  cloud Agent, the local Hook may not see its events; report only directly
+  observed turns and keep the archive marked partial.
+- 千问办公: for the verified desktop Flash journal, compare a real new task with
+  its receipt; `native_journal_available` says only that the file exists. For other
+  backends or builds, use the [enterprise receiver](#qwenwork-enterprise-hooks)
+  or the partial Skill fallback. Do not read or report a chat outside the authorized workspace.
 
 Once `session report` has queued a segment, the worker can retry the same
 redacted payload after an outage. `queued: true` is not a receipt. Do not

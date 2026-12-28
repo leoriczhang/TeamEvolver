@@ -7,6 +7,8 @@ from typing import Any
 
 from teamevolver.database.transaction import TransactionManager
 
+from .evolution_consent import eligible_sql
+
 # Hard upper bound on a single page so a caller cannot ask for an unbounded scan.
 MAX_PAGE_SIZE = 200
 DEFAULT_PAGE_SIZE = 50
@@ -137,6 +139,7 @@ class SessionQueries:
             "OR ($5 AND decision='skipped' AND content_ref<>'' AND content_hash<>'' "
             "AND judge->>'source'='llm' AND filter_audit->>'mode'='merged')) "
             "AND NOT (meta ? 'analysis_owner' OR meta ? 'analysis_pending') "
+            f"AND {eligible_sql()} "
             f"AND ($1::text[] IS NULL OR session_id=ANY($1) OR session_id IN (SELECT meta->>'analysis_owner' "
             f"FROM {self._schema}.sessions WHERE session_id=ANY($1))) "
             "AND ($2::timestamptz IS NULL OR (ingested_at,session_id)>($2,$3)) "
@@ -152,6 +155,7 @@ class SessionQueries:
         rows = await conn.fetch(
             f"SELECT session_id,user_id,judge,business_time,ingested_at FROM {self._schema}.sessions "
             "WHERE NOT (meta ? 'analysis_owner' OR meta ? 'analysis_pending') "
+            f"AND {eligible_sql()} "
             "AND ingested_at <= $1 AND ($2::timestamptz IS NULL OR ingested_at >= $2) "
             "AND ($3::timestamptz IS NULL OR (ingested_at,session_id)>($3,$4)) "
             "ORDER BY ingested_at,session_id LIMIT $5",
@@ -167,6 +171,7 @@ class SessionQueries:
             "COALESCE(NULLIF(meta->>'ma_parent_session_id',''),session_id) AS native_id "
             f"FROM {self._schema}.sessions WHERE business_time >= $2 AND content_hash<>'' AND content_ref<>'' "
             "AND NOT (meta ? 'analysis_owner' OR meta ? 'analysis_pending') "
+            f"AND {eligible_sql()} "
             "AND jsonb_typeof(meta->'num_turns')='number' AND meta->'num_turns'>='3'::jsonb "
             "AND (meta->'available_skills' ? $1 OR meta->'used_skills' ? $1) "
             "ORDER BY native_id,ingested_at DESC,session_id DESC"

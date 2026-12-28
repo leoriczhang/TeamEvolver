@@ -543,10 +543,21 @@ def create_router(services, **kwargs):
                             (connection is not None and (not isinstance(connection, str) or len(connection) > 200))):
                         raise HTTPException(400, "Specify 1–10 archived Session IDs and a valid target Skill")
                     sources, source_connections = [], set()
+                    queries = SessionQueries(tx)
                     for sid in dict.fromkeys(s.strip() for s in ids):
-                        source = await SessionQueries(tx).get_session(conn, session_id=sid)
+                        source = await queries.get_session(conn, session_id=sid)
                         if not source or not source["content_ref"] or not source["content_hash"]:
                             raise HTTPException(404, f"Readable Session archive not found: {sid}")
+                        if owner := source["meta"].get("analysis_owner"):
+                            source = await queries.get_session(conn, session_id=owner)
+                            if not source or not source["content_ref"] or not source["content_hash"]:
+                                raise HTTPException(409, "Wait for Session analysis before using it as Evidence")
+                        if source["meta"].get("analysis_pending"):
+                            raise HTTPException(409, "Wait for Session analysis before using it as Evidence")
+                        if source["meta"].get("evolution_eligible") is False:
+                            raise HTTPException(400, "A selected Session opted out of team Skill evolution")
+                        if any(s["session_id"] == source["session_id"] for s in sources):
+                            continue
                         source_connections.add(source["meta"].get("ma_connection_id") or "")
                         sources.append({k: source[k] for k in ("session_id", "content_ref", "content_hash")})
                     if len(source_connections) != 1 or (

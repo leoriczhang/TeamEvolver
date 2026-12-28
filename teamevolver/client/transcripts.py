@@ -12,10 +12,12 @@ from pathlib import Path
 from .local import ClientError, fingerprint
 
 RUNTIMES = ("codex", "claude-code", "deepseek-harness", "opencode", "cursor", "qoder", "hermes-agent", "pi-agent",
-            "kimi-code", "workbuddy", "doubao-work")
+            "kimi-code", "workbuddy", "doubao-work", "antigravity", "trae", "qwenwork", "zcode")
 MAX_SOURCE = 64 * 1024 * 1024
 MAX_PAYLOAD = 8 * 1024 * 1024
 LIMIT_TEXT = 48_000
+TRUNCATED_TEXT = "\n[truncated by TE client]"
+NATIVE_SKILL_ACTIVATION = object()  # An explicit native event, not an absent tool result.
 _SECRET_VALUE = r'''(?:"[^"\s\n]*"|'[^'\s\n]*'|`[^`\s\n]*`|[^\s,;，；&}()\[\]{}"'`\\<>]+)'''
 _SECRET_NAME = (
     r"(?<![A-Za-z0-9])"
@@ -171,7 +173,7 @@ def clean(value, mode="text"):
         return "[omitted by local capture policy]" if value else ""
     value = _redact_text(value)
     if len(value) > LIMIT_TEXT:
-        value = value[:LIMIT_TEXT] + "\n[truncated by TE client]"
+        value = value[:LIMIT_TEXT] + TRUNCATED_TEXT
     return value
 
 
@@ -205,6 +207,20 @@ def text_blocks(value):
     return ""
 
 
+def tool_result_content(value):
+    """Keep text and structured results, not known native binary/media blocks."""
+    if isinstance(value, list):
+        blocks = [block for block in value if obj(block).get("type") not in {
+            "image", "image_url", "input_image", "file", "attachment", "resource", "thinking", "reasoning",
+        }]
+        if all(isinstance(block, str) for block in blocks):
+            return "\n".join(blocks)
+        if all(obj(block).get("type") in {"text", "Text", "input_text", "output_text"} for block in blocks):
+            return text_blocks(blocks)
+        return blocks
+    return value
+
+
 @dataclass
 class Turn:
     key: str
@@ -217,6 +233,13 @@ class Turn:
     completed: float = 0
     paths: set = field(default_factory=set)
     models: list = field(default_factory=list)
+    activations: list = field(default_factory=list)
+    capture_source: str = ""
+    children: list[AgentThread] = field(default_factory=list)
+    delegations: list[dict] = field(default_factory=list)
+    waiting_for_children: bool = False
+    capture_gaps: list[str] = field(default_factory=list)
+    skill_read_witnesses: dict[str, str] = field(default_factory=dict)
 
     def observe_model(self, value):
         if isinstance(value, str) and value.strip() and value.strip() != "<synthetic>":
@@ -234,12 +257,25 @@ class Turn:
             self.results[ident] = (content, error)
 
 
-def source_records(path):
+@dataclass
+class AgentThread:
+    identifier: str
+    name: str
+    parent_call_id: str
+    turn: Turn
+
+
+def source_records(path, *, runtime=None):
     try:
         if not stat.S_ISREG(path.stat().st_mode):
             raise ClientError("Transcript is not a regular file")
-        with path.open("rb") as stream:
-            data = stream.read(MAX_SOURCE + 1)
+        if runtime == "deepseek-harness" and path.suffix == ".zstd":
+            from . import deepseek_storage
+
+            data = deepseek_storage.read(path, MAX_SOURCE)
+        else:
+            with path.open("rb") as stream:
+                data = stream.read(MAX_SOURCE + 1)
     except FileNotFoundError:
         return []
     except OSError as exc:
@@ -262,35 +298,62 @@ def source_records(path):
     return rows
 
 
-def parse(path, runtime, native_id):
+def parse(path, runtime, native_id, *, scope_root=None):
     if runtime not in RUNTIMES:
         raise ClientError("Unknown runtime")
-    records = source_records(path)
     if runtime == "doubao-work":
         from . import doubao_work
 
-        return doubao_work.parse(path, native_id)
+        return doubao_work.parse(path, native_id, exact=scope_root is not None)
+    if runtime == "qwenwork":
+        from .desktop_journals import parse as qwenwork
+
+        return qwenwork(path, native_id)
+    if runtime == "zcode":
+        from .desktop_journals import parse_zcode
+
+        return parse_zcode(path, native_id)
+    records = source_records(path, runtime=runtime)
+    if runtime == "antigravity":
+        from . import antigravity
+
+        if path.name not in antigravity.TRANSCRIPTS or not path.parent.parent.parent.name == native_id:
+            raise ClientError("Select the Antigravity transcript.jsonl or transcript_full.jsonl for this conversation")
+        return antigravity.parse(records)
     if runtime == "workbuddy":
-        try:
-            modified = path.stat().st_mtime
-        except OSError:
-            modified = 0
-        return workbuddy(records, native_id, fallback_cwd=workbuddy_cwd(path), fallback_start=modified)
-    parser = {"codex": codex, "claude-code": claude, "deepseek-harness": deepseek}.get(runtime)
-    if parser:
-        return parser(records, native_id)
-    from . import native_sessions
+        parsed = workbuddy(records, native_id, fallback_cwd=workbuddy_cwd(path))
+    elif runtime == "trae":
+        from . import trae_cli
 
-    return native_sessions.parse(path, records, runtime, native_id)
+        parsed = trae_cli.parse(records, native_id)
+    else:
+        if runtime == "qoder":
+            from .qoder_capture import parse as parser
+        else:
+            parser = {"codex": codex, "claude-code": claude, "deepseek-harness": deepseek}.get(runtime)
+        if not parser:
+            from . import native_sessions
+
+            return native_sessions.parse(path, records, runtime, native_id)
+        parsed = parser(records, native_id)
+    if scope_root and parsed:
+        from .agent_threads import enrich
+
+        return enrich(runtime, Path(path), records, native_id, parsed, root=scope_root)
+    return parsed
 
 
-def codex(rows, ident):
+def codex(rows, ident, *, parent=None):
     meta = next((obj(r.get("payload")) for r in rows if r.get("type") == "session_meta"), {})
     if meta.get("id") != ident:
         return []
     # Forks can contain an indistinguishable inherited prefix. Don't import it automatically.
-    if meta.get("forked_from_id") or meta.get("parent_thread_id"):
+    spawn = obj(obj(obj(meta.get("source")).get("subagent")).get("thread_spawn"))
+    if meta.get("forked_from_id") or (parent is None and (meta.get("parent_thread_id") or spawn)):
         raise ClientError("Codex fork needs a selected Session v2 export")
+    if parent is not None and (spawn.get("parent_thread_id") != parent or
+                               meta.get("parent_thread_id", parent) != parent):
+        return []
     turns, turn, cwd = [], None, meta.get("cwd", "")
     early_prompts = []
     for row in rows:
@@ -298,8 +361,10 @@ def codex(rows, ident):
         event, kind, time = row.get("type"), p.get("type"), timestamp(row.get("timestamp"))
         if event == "turn_context":
             cwd = p.get("cwd") or cwd
-            if turn and p.get("turn_id") in (None, turn.key) and cwd:
-                turn.paths.add(cwd)
+            if turn and p.get("turn_id") in (None, turn.key):
+                if cwd:
+                    turn.paths.add(cwd)
+                turn.observe_model(p.get("model"))
         if event == "event_msg" and kind in {"task_started", "turn_started"}:
             key = p.get("turn_id")
             queued = [v for at, v in early_prompts if 0 <= time - at <= 10]
@@ -348,10 +413,16 @@ def codex(rows, ident):
                     turn.result(p.get("call_id"), output, bool(exit_code and int(exit_code.group(1))))
             elif kind == "message" and p.get("role") == "assistant" and p.get("phase") == "final_answer":
                 turn.response = text_blocks(p.get("content")) or turn.response
+            elif parent is not None and kind == "message" and p.get("role") == "user":
+                details = obj(p.get("internal_chat_message_metadata_passthrough"))
+                if details.get("turn_id") == turn.key and details.get("content_item_kinds") == ["user.text"]:
+                    content = text_blocks(p.get("content"))
+                    if content and (not turn.prompts or content != turn.prompts[-1]):
+                        turn.prompts.append(content)
     return turns
 
 
-def claude(rows, ident):
+def claude(rows, ident, *, require_results=True):
     turns, turn = [], None
     for row in rows:
         if row.get("sessionId") != ident or row.get("isSidechain") or row.get("isMeta") or row.get("isCompactSummary"):
@@ -363,9 +434,14 @@ def claude(rows, ident):
             if turn:
                 for block in content:
                     if obj(block).get("type") == "tool_result":
-                        turn.result(block.get("tool_use_id"), text_blocks(block.get("content")), block.get("is_error"))
+                        turn.result(block.get("tool_use_id"), tool_result_content(block.get("content")),
+                                    block.get("is_error"))
         elif kind == "user" and (prompt := text_blocks(content)) and not prompt.lstrip().startswith((
                 "<local-command-", "<command-", "<system-reminder>", "[Request interrupted")):
+            if prompt.startswith("<task-notification>") and (row.get("turnOrigin") == "task_notification" or
+                    obj(row.get("origin")).get("kind") == "task-notification"):
+                turn = None  # A background result is not a new user request.
+                continue
             key = row.get("uuid")
             turn = Turn(key, time, row.get("cwd", ""), [prompt]) if isinstance(key, str) and key else None
             if turn:
@@ -385,22 +461,25 @@ def claude(rows, ident):
                         turn.completed = time
         if turn and isinstance(row.get("cwd"), str) and row["cwd"]:
             turn.paths.add(row["cwd"])
-    return [t for t in turns if t.completed and set(t.calls) <= set(t.results)]
+    return [t for t in turns if t.completed and (not require_results or set(t.calls) <= set(t.results))]
 
 
 def harness_header(row):
     return obj(row.get("header")) or obj(obj(row.get("data")).get("header")) or row
 
 
-def deepseek(rows, ident):
+def deepseek(rows, ident, *, parent=None):
     turns, turn = [], None
-    # Accept logical JSONL (header followed by events), not compressed storage.
     header = harness_header(rows[0]) if rows else {}
-    if (header.get("id") or header.get("sessionId")) != ident or header.get("origin") == "subagent":
+    is_child = header.get("origin") == "subagent" and bool(header.get("delegationDepth"))
+    if ((header.get("id") or header.get("sessionId")) != ident or
+            (parent is None and (is_child or header.get("delegationDepth") or header.get("origin") == "subagent")) or
+            (parent is not None and (not is_child or header.get("parentSession") != parent))):
         return []
     inherited = max((r.get("seq", -1) for r in rows if r.get("type") == "session/end-seed"
                      and obj(r.get("data")).get("inherited") is True), default=-1)
-    cwd = header.get("cwd", "")
+    cwd, model, last_call = header.get("cwd", ""), None, None
+    pending_activations = []
     for row in rows:
         kind, d, seq = row.get("type"), obj(row.get("data")), row.get("seq")
         if not isinstance(seq, int) or seq <= inherited:
@@ -413,6 +492,15 @@ def deepseek(rows, ident):
                 turn.paths.add(cwd)
         if kind == "turn/start":
             turn = Turn(str(seq), time, cwd)
+            last_call = None
+            turn.activations.extend(pending_activations)
+            pending_activations.clear()
+        if kind == "request/context" and isinstance(d.get("model"), str):
+            model = d["model"]
+        if kind == "user/message":
+            source = obj((obj(d.get("message")) or d).get("source"))
+            if source.get("kind") == "skill-invocation" and isinstance(source.get("name"), str):
+                (turn.activations if turn else pending_activations).append((f"event-{seq}", source["name"]))
         if not turn:
             continue
         if kind == "user/message":
@@ -421,15 +509,27 @@ def deepseek(rows, ident):
             source = obj(raw_source).get("kind", obj(raw_source).get("type", raw_source))
             if source in (None, "human", "user", "prompt", "inbox", "input", "direct"):
                 turn.prompts.append(text_blocks(message.get("content")))
+            elif parent is not None and source == "agent-message" and obj(raw_source).get("senderSessionId") == parent:
+                # The native subagent wrapper contains metadata and tool instructions;
+                # the requested text comes from the verified parent spawn call instead.
+                continue
         elif kind == "assistant/message" and not d.get("interrupted"):
             message = obj(d.get("message")) or d
-            turn.observe_model(message.get("model"))
+            turn.observe_model(message.get("model") or model)
             turn.response = text_blocks(message.get("content")) or turn.response
         elif kind == "tool/call":
             turn.call(d.get("callId"), d.get("name"), d.get("arguments"))
+            last_call = d.get("callId") if d.get("name") == "subagent" else None
+        elif kind == "subagent/catalog" and last_call and isinstance(d.get("childId"), str):
+            turn.delegations.append({"id": d["childId"], "call": last_call, "name": d.get("name"),
+                                     "created": d.get("childCreatedAt")})
+            last_call = None
         elif kind == "tool/result":
             m = obj(d.get("message")) or d
-            turn.result(m.get("callId") or m.get("toolCallId"), text_blocks(m.get("content")), m.get("isError"))
+            turn.result(m.get("callId") or m.get("toolCallId"), tool_result_content(m.get("content")), m.get("isError"))
+            tool_cwd = obj(d.get("meta")).get("cwd")
+            if isinstance(tool_cwd, str) and Path(tool_cwd).is_absolute():
+                turn.paths.add(tool_cwd)
         elif kind == "turn/end":
             reason = obj(d.get("reason")).get("kind", d.get("reason"))
             if reason in {"complete", "completed", "success", "done", "stop"} and time:
@@ -494,7 +594,7 @@ def _workbuddy_complete(turn):
     return bool(turn and turn.response and turn.completed and set(turn.calls) <= set(turn.results))
 
 
-def workbuddy(rows, ident, *, fallback_cwd="", fallback_start=0):
+def workbuddy(rows, ident, *, fallback_cwd=""):
     """Parse WorkBuddy/CodeBuddy JSONL items (OpenAI Agents SDK style, one file per session)."""
     items = []
     for row in rows or []:
@@ -512,6 +612,7 @@ def workbuddy(rows, ident, *, fallback_cwd="", fallback_start=0):
         at = timestamp(item.get("timestamp") or item.get("createdAt") or item.get("time") or item.get("ts"))
         cwd = str(item.get("cwd") or fallback_cwd or "")
         role = str(item.get("role") or "").strip().lower()
+        provider = obj(item.get("providerData"))
         if kind in {"message", "user", "assistant"}:
             text = _workbuddy_text(item.get("content") if "content" in item else item.get("text"))
             if role == "user" or kind == "user":
@@ -523,16 +624,18 @@ def workbuddy(rows, ident, *, fallback_cwd="", fallback_start=0):
                         turns.append(turn)
                     key = item.get("id") or item.get("uuid")
                     turn = Turn(str(key) if isinstance(key, (str, int)) else str(len(turns) + 1),
-                                at or fallback_start, cwd, [text.strip()])
+                                at, cwd, [text.strip()])
             elif turn and (role == "assistant" or kind == "assistant"):
-                if text.strip():
-                    turn.response, turn.completed = text.strip(), at or fallback_start
+                if item.get("status") in {"incomplete", "cancelled", "error"} or provider.get("error"):
+                    turn.response, turn.completed = "", 0
+                elif text.strip():
+                    turn.response, turn.completed = text.strip(), at
         elif kind in {"function_call", "tool_call", "tool_use"}:
             if turn:
-                turn.call(item.get("call_id") or item.get("tool_call_id") or item.get("id"),
+                turn.call(item.get("call_id") or item.get("callId") or item.get("tool_call_id") or item.get("id"),
                           item.get("name") or item.get("tool_name"),
                           item.get("arguments") if item.get("arguments") is not None else item.get("input"))
-                turn.completed = 0
+                turn.response, turn.completed = "", 0
         elif kind in {"function_call_result", "tool_result", "tool_call_result"}:
             if turn:
                 output = item.get("output")
@@ -540,21 +643,49 @@ def workbuddy(rows, ident, *, fallback_cwd="", fallback_start=0):
                     output = item.get("content")
                 if output is None:
                     output = item.get("result")
-                turn.result(item.get("call_id") or item.get("tool_call_id") or item.get("id"),
-                            output, bool(item.get("is_error") or item.get("error")))
+                if isinstance(output, dict) and (body := _workbuddy_text(output)):
+                    output = body
+                turn.result(item.get("call_id") or item.get("callId") or item.get("tool_call_id") or item.get("id"),
+                            tool_result_content(output), bool(item.get("is_error") or item.get("error") or
+                                         item.get("status") in {"incomplete", "failed", "error"}))
+        elif turn and kind == "acp-terminal-state":
+            if item.get("stopReason") != "end_turn":
+                turn.response, turn.completed = "", 0
+            elif at and turn.response:
+                turn.completed = at
         if turn and cwd and not turn.cwd:
             turn.cwd = cwd
+        if turn and cwd:
+            turn.paths.add(cwd)
+        if turn and role != "user" and item.get("status") not in {"incomplete", "error"}:
+            turn.observe_model(provider.get("model") or provider.get("requestModelId"))
     return [*turns, turn] if _workbuddy_complete(turn) else turns
 
 
 def project_turns(turns, root, since):
-    return [t for t in turns if t.start >= since and t.completed >= t.start and any(t.prompts) and t.response
-            and t.cwd and all(Path(p).is_absolute() and Path(p).resolve().is_relative_to(root)
-                              for p in {t.cwd, *t.paths})]
+    return [t for t in turns if t.start and t.start >= since and t.completed >= t.start
+            and any(t.prompts) and t.response and t.cwd
+            and all(Path(p).is_absolute() and Path(p).resolve().is_relative_to(root) for p in {t.cwd, *t.paths})]
 
 
-def adapt_turn(turn, num, mode, known, *, injected=None):
-    calls, results, refs = [], [], {}
+def adapt_turn(turn, num, mode, known, *, injected=None, catalog=(), legacy_refs=False):
+    calls, results, refs = [], [], []
+
+    def observe(name, args, result, event_id):
+        found = known(turn, name, args, result)
+        for ref in [found] if isinstance(found, dict) else found or []:
+            entry = {"name": ref["name"], "used": True, "source": ref.get("source", "tool-path"),
+                     "event_id": clean(event_id)}
+            if ref.get("skill_id"):
+                entry["skill_id"] = ref["skill_id"]
+                if "source" in ref:
+                    # Null means use was observed but the actual version was not pinned.
+                    entry["version"] = ref.get("version")
+            if legacy_refs and entry["name"] in {ref["name"] for ref in refs}:
+                refs[:] = [ref for ref in refs if ref["name"] != entry["name"]]
+            if entry not in refs:
+                refs.append(entry)
+
     for call_id, (name, args) in turn.calls.items():
         calls.append({"id": clean(call_id), "type": "function", "function": {
             "name": clean(name), "arguments": clean(args, mode)}})
@@ -563,30 +694,51 @@ def adapt_turn(turn, num, mode, known, *, injected=None):
         result, error = turn.results[call_id]
         results.append({"tool_call_id": clean(call_id), "tool_name": clean(name),
                         "content": clean(result, mode), "has_error": bool(error)})
-        if not error and (ref := known(turn, name, args, result)):
-            refs[ref["name"]] = {"name": ref["name"], "skill_id": ref["skill_id"], "used": True,
-                                 "source": "tool-path", "event_id": clean(call_id)}
+        if not error:
+            observe(name, args, turn.skill_read_witnesses.get(call_id, result), call_id)
+    for event_id, name, *details in turn.activations:
+        if details:
+            path, body = details
+            observe("activate_skill", {"name": name, "path": path}, body, event_id)
+        else:
+            observe("skill", {"name": name}, NATIVE_SKILL_ACTIVATION, event_id)
     result = {"turn_num": num, "timestamp": iso(turn.start), "prompt_text": clean("\n".join(turn.prompts)),
               "response_text": clean(turn.response), "tool_calls": calls, "tool_results": results}
     if turn.models:
         result["models"] = turn.models
+    unpaired = sum(ident not in turn.results for ident in turn.calls)
+    gaps = list(dict.fromkeys(turn.capture_gaps))
+    if not legacy_refs and (any(c["function"]["arguments"].endswith(TRUNCATED_TEXT) for c in calls) or
+                            any(r["content"].endswith(TRUNCATED_TEXT) for r in results)):
+        gaps.append("tool-content-truncated")
+    if turn.capture_source or gaps or (unpaired and not legacy_refs):
+        partial = turn.capture_source == "skill-report" or unpaired or gaps
+        result["capture"] = {"source": turn.capture_source or "native-trajectory",
+                             "status": "partial" if partial else "native", "unpaired_tool_calls": unpaired}
+        if gaps:
+            result["capture"]["gaps"] = list(dict.fromkeys(gaps))
     if refs:
-        result.update(skill_refs=list(refs.values()), used_skills=list(refs))
-    if injected:
-        names = list(dict.fromkeys(str(name).strip() for name in injected if str(name or "").strip()))
-        if names:
-            result["injected_skills"] = names
+        result["used_skills"] = list(dict.fromkeys(ref["name"] for ref in refs))
+    if catalog or refs:
+        result["skill_refs"] = [*refs, *({**ref, "source": "configured", "used": False} for ref in catalog)]
+    names = list(dict.fromkeys([
+        *(str(name).strip() for name in injected or [] if str(name or "").strip()),
+        *(ref["name"] for ref in catalog),
+    ]))
+    if names:
+        result["injected_skills"] = names
     return result
 
 
 def envelope(runtime, ident, user, turns, *, known=lambda *args: None, tool_content="text", legacy=False,
-             injected=None):
+             injected=None, catalog=None, legacy_refs=False, fit_tool_text=False, eligible=None):
     if not turns:
         raise ClientError("No completed user/assistant turns in the selected range")
-    refs = {}
+    refs, observed, configured, agents = {}, {}, {}, {}
 
     def lookup(*args):
-        if ref := known(*args):
+        ref = known(*args)
+        if isinstance(ref, dict):  # Existing callers and pinned pre-upgrade batches.
             current = refs.setdefault(ref["name"], ref.copy())
             if current.get("version") != ref.get("version"):
                 current.pop("version", None)
@@ -597,7 +749,20 @@ def envelope(runtime, ident, user, turns, *, known=lambda *args: None, tool_cont
     for n, turn in enumerate(turns, 1):
         extra = (injected(turn) if callable(injected)
                  else injected[n - 1] if isinstance(injected, (list, tuple)) and n - 1 < len(injected) else None)
-        rows.append(adapt_turn(turn, n, tool_content, lookup, injected=extra))
+        available = catalog(turn) if catalog else []
+        for ref in available:
+            configured[(ref["skill_id"], ref.get("version"))] = ref
+        row = adapt_turn(turn, n, tool_content, lookup, injected=extra, catalog=available, legacy_refs=legacy_refs)
+        if eligible is not None and not eligible(turn):
+            row["evolution_eligible"] = False
+        if not legacy_refs:
+            for ref in pinned_skill_refs(row):
+                observed[(ref["skill_id"], ref["version"])] = ref
+        if turn.children and not legacy:
+            from .agent_threads import wire_threads
+
+            row["agent_threads"] = wire_threads(source, turn, tool_content, known, catalog, agents)
+        rows.append(row)
     doc = {
         "schema_version": "teamevolver.agent-session.v2", "protocol_version": "2.0",
         "session_id": "te-client-" + fingerprint(user, source, turns[0].key),
@@ -605,23 +770,45 @@ def envelope(runtime, ident, user, turns, *, known=lambda *args: None, tool_cont
         "runtime_context": {"user_id": user, "client_source_id": source},
         "turns": rows,
     }
-    if refs:
+    if refs or observed or configured or agents:
+        fixed = {**configured, **observed}
         doc["runtime"]["agent_graph"] = {"entry_agent_id": "main", "agents": {
-            "main": {"name": runtime, "skills": list(refs.values())}}}
+            "main": {"name": runtime, "skills": [*fixed.values(), *(
+                ref for ref in refs.values() if (ref["skill_id"], ref.get("version")) not in fixed)]}, **agents}}
     if not legacy:
         for row, turn in zip(doc["turns"], turns):
             row["client_turn_id"] = fingerprint(source, turn.key)
-        doc["session_id"] += ":" + source + ":" + fingerprint(doc["turns"])
+        if fit_tool_text:
+            doc["session_id"] += ":" + source + ":" + ("0" * 64)  # Reserve the eventual wire ID size.
+            try:
+                check_size(doc)
+            except PayloadTooLarge:
+                from .agent_threads import trim_tool_text
+
+                trim_tool_text(doc)
+            doc["session_id"] = doc["session_id"][:-64] + fingerprint(doc["turns"])
+        else:
+            doc["session_id"] += ":" + source + ":" + fingerprint(doc["turns"])
     return check_size(doc)
+
+
+def pinned_skill_refs(row):
+    return [{k: ref[k] for k in ("name", "skill_id", "version")} for ref in row.get("skill_refs", [])
+            if ref.get("used") and ref.get("skill_id") and ref.get("version")]
+
+
+class PayloadTooLarge(ClientError):
+    pass
 
 
 def check_size(doc):
     if len(json.dumps(doc, ensure_ascii=False, allow_nan=False).encode()) > MAX_PAYLOAD:
-        raise ClientError("TE Session exceeds the client limit; choose a smaller evidence range")
+        raise PayloadTooLarge("TE Session exceeds the client limit; choose a smaller evidence range")
     return doc
 
 
-def import_envelope(raw, user, tool_content, *, known=None, project=None, injected=None):
+def import_envelope(raw, user, tool_content, *, known=None, project=None, injected=None, catalog=None,
+                    native_turn_ids=False, capture_source="", eligible=None):
     """Accept the portable v2 format with an explicit projection, never opaque raw attachments."""
     raw = obj(raw)
     runtime = obj(raw.get("runtime")).get("type")
@@ -639,7 +826,9 @@ def import_envelope(raw, user, tool_content, *, known=None, project=None, inject
         if not isinstance(prompt, str) or not prompt.strip() or not isinstance(answer, str) or not answer.strip():
             raise ClientError(f"Import turn {i} needs observed prompt_text and response_text")
         started = timestamp(row.get("timestamp")) or start
-        turn = Turn(fingerprint(started, prompt, answer), started, prompts=[prompt], response=answer, completed=started)
+        key = row.get("_native_turn_id") if native_turn_ids else None
+        turn = Turn(key or fingerprint(started, prompt, answer), started, prompts=[prompt], response=answer,
+                    completed=started, capture_source=capture_source)
         models = row.get("models", [])
         if not isinstance(models, list) or any(not isinstance(m, str) or not m.strip() for m in models):
             raise ClientError(f"Import turn {i} needs a list of observed model names")
@@ -661,4 +850,4 @@ def import_envelope(raw, user, tool_content, *, known=None, project=None, inject
                             result.get("has_error", result.get("is_error")))
         turns.append(turn)
     return envelope(runtime, ident, user, turns, known=known or (lambda *args: None), tool_content=tool_content,
-                    injected=injected)
+                    injected=injected, catalog=catalog, eligible=eligible)

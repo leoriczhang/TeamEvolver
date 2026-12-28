@@ -248,6 +248,75 @@ def test_capture_enable_runs_without_prompt_and_scopes_the_selected_runtime(setu
     assert capture_policy("default", runtime="codex") == {}
 
 
+def test_capture_enable_trae_writes_ide_hook_only_to_authorized_project(setup_state, monkeypatch, capsys):
+    project = setup_state
+    home = project.parent / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(cli, "verify_client", Mock())
+    monkeypatch.setattr(cli, "start_capture_worker", Mock(return_value="started"))
+    base = profile_key("default") / "config.json"
+    cfg = read_json(base)
+    atomic_json(base, {**cfg, "runtimes": ["trae"], "features": {"capture": {"mode": "auto"}}})
+    args = ["capture", "enable", "--runtime", "trae", "--tenant", "test", "--project", str(project)]
+    ide_hook = project / ".trae/hooks.json"
+    assert cli.main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["hook"]["path"] == str(ide_hook)
+    assert result["hook"]["activation"] == "runtime_review_required"
+    assert all(result["hook"]["next_steps"])
+    assert any("重新加载窗口" in step and "不要重新创建" in step for step in result["hook"]["next_steps"])
+    assert set(read_json(ide_hook)["hooks"]) == {
+        "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop",
+    }
+    assert not (home / ".trae-cn/hooks.json").exists() and not (home / ".trae/cli/hooks.json").exists()
+    assert capture_policy("default", runtime="trae") == {str(project): result["authorized_since"]}
+    assert cli.main(["status", "--runtime", "trae"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    completion = status["completion_setup"]["tools"]["trae"]
+    assert completion["native_project_hook_files"] == [str(ide_hook)]
+    assert completion["native_hook_verification"]["installation_only"] is True
+    assert completion["native_hook_verification"]["ide_next_steps"] == result["hook"]["next_steps"]
+
+
+@pytest.mark.parametrize(("runtime", "env", "settings_name", "activation", "signature"), [
+    ("opencode", "OPENCODE_CONFIG_DIR", ".opencode/plugins/teamevolver-default.ts", "server_load_required",
+     "experimental.idle"),
+    ("claude-code", "CLAUDE_CONFIG_DIR", ".claude/settings.local.json", "runtime_review_required", "SessionEnd"),
+])
+def test_capture_enable_keeps_user_settings_unchanged(setup_state, monkeypatch, capsys, runtime, env,
+                                                      settings_name, activation, signature):
+    project = setup_state
+    default = project.parent / "global-config"
+    monkeypatch.setenv(env, str(default))
+    monkeypatch.setattr(cli, "verify_client", Mock())
+    monkeypatch.setattr(cli, "start_capture_worker", Mock(return_value="started"))
+    cfg = profile_key("default") / "config.json"
+    atomic_json(cfg, {**read_json(cfg), "runtimes": [runtime], "features": {"capture": {"mode": "auto"}}})
+    args = ["capture", "enable", "--runtime", runtime, "--tenant", "test", "--project", str(project)]
+    settings = project / settings_name
+    if runtime == "claude-code":
+        atomic_json(settings, {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other"}]}]},
+                               "permissions": {"deny": ["Edit"]}})
+    assert cli.main(args) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["hook"]["path"] == str(settings) and first["hook"]["activation"] == activation
+    initial = settings.read_text()
+    assert signature in initial
+    if runtime == "claude-code":
+        assert read_json(settings)["permissions"] == {"deny": ["Edit"]}
+        assert [g["hooks"][0]["command"] for g in read_json(settings)["hooks"]["Stop"]].count("other") == 1
+    assert not default.exists()
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["authorized_since"] == first["authorized_since"]
+    assert initial == settings.read_text()
+    sibling = project.parent / "other-project"
+    sibling.mkdir()
+    dirname = Path(settings_name).parts[0]
+    (sibling / dirname).symlink_to(project / dirname, target_is_directory=True)
+    assert cli.main([*args[:-1], str(sibling)]) != 0
+    assert capture_policy("default", runtime=runtime) == {str(project): first["authorized_since"]}
+
+
 @pytest.mark.parametrize("failure", ["tenant", "relative", "root", "verify", "worker"])
 def test_capture_enable_fails_without_new_scope_on_invalid_input_or_startup_failure(
     setup_state, monkeypatch, failure,

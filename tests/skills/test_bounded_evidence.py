@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from team_skills.evolution.stages.analyze import SessionAnalysisError, analyze_session
-from team_skills.evolution.stages.trace_analyze import analyze_and_dispatch_traces
+from team_skills.evolution.stages.analyze import SessionAnalysisError, analyze_session, build_analysis_payload
+from team_skills.evolution.stages.trace_analyze import analyze_and_dispatch_traces, build_trace_payload
 from teamevolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size, evidence_summary_cache
 
 
@@ -69,6 +69,31 @@ def test_all_long_child_tools_reach_bounded_model_and_storage_is_not_mutated():
     for key in ("tool_calls", "tool_results", "agent_threads", "prompt_text", "response_text"):
         assert session["turns"][0][key] == stored[0][key], key
     assert session["_judge_scores"]["source"] == "llm"
+
+
+def test_portable_child_tool_id_never_hides_the_parent_call_or_result():
+    child = {"session_thread_id": "child", "parent_tool_call_id": "same-id", "agent_name": "Explore",
+             "prompt_text": "Review the Skill", "response_text": "Reviewed", "used_skills": ["workflow"],
+             "tool_calls": [{"id": "same-id", "function": {"name": "Read", "arguments": '{"path":"SKILL.md"}'}}],
+             "tool_results": [{"tool_call_id": "same-id", "content": "Versioned workflow instructions"}],
+             "skill_refs": [{"name": "workflow", "skill_id": "workflow", "version": 2, "used": True}]}
+    session = {"session_id": "client", "runtime_context": {"client_source_id": "a" * 64}, "turns": [
+        {"prompt_text": "Delegate a review", "response_text": "Done", "agent_threads": [child],
+         "tool_calls": [{"id": "same-id", "function": {"name": "Agent", "arguments": '{"prompt":"Review"}'}}],
+         "tool_results": [{"tool_call_id": "same-id", "content": "Delegated review completed"}]},
+    ]}
+    before = copy.deepcopy(session)
+    payload = build_analysis_payload(session)
+    root, = payload["interactions"]
+    delegated, = root["agent_threads"]
+    assert "Review" in root["tool_calls"][0]["arguments"]
+    assert root["tool_results"][0]["content"] == "Delegated review completed"
+    assert delegated["tool_results"][0]["content"] == "Versioned workflow instructions"
+    assert payload["used_skills"] == ["workflow"] and delegated["skill_refs"][0]["version"] == 2
+    main_trace, child_trace = build_trace_payload(session)["traces"]
+    assert main_trace["tool_results"][0]["content"] == "Delegated review completed"
+    assert child_trace["tool_results"][0]["content"] == "Versioned workflow instructions"
+    assert session == before
 
 
 def test_incomplete_summary_coverage_blocks_final_judgment():

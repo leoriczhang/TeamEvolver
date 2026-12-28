@@ -137,6 +137,15 @@ def _hook_installed(runtime, profile):
         return False
     try:
         path, command = capture.hook_config(runtime, profile=profile)
+        if runtime == "antigravity":
+            from .antigravity import hook_present
+
+            return hook_present(path, profile, command)
+        if runtime == "trae":
+            from .desktop_hooks import hook_present, trae_cli_path, trae_project_hooks
+
+            return (hook_present(path, command) or hook_present(trae_cli_path(), command, cli=True)
+                    or bool(trae_project_hooks(profile, command)))
         if runtime in {"zcode", "kimi-code"}:
             from . import native_hooks
 
@@ -149,7 +158,10 @@ def _hook_installed(runtime, profile):
         doc = read_json(path, {}) or {}
         hooks = doc.get("hooks") if isinstance(doc, dict) else {}
         if runtime == "cursor":
-            return {"command": command} in hooks.get("stop", []) if isinstance(hooks, dict) else False
+            from .native_hooks import CURSOR_EVENTS
+
+            return isinstance(hooks, dict) and all(isinstance(hooks.get(event), list)
+                        and {"command": command} in hooks[event] for event in CURSOR_EVENTS)
         for groups in hooks.values() if isinstance(hooks, dict) else []:
             for group in groups if isinstance(groups, list) else []:
                 if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):

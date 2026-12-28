@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from teamevolver.client import capture, receipts, repair, transcripts
-from teamevolver.client.local import atomic_json, profile_key
+from teamevolver.client.local import ClientError, atomic_json, profile_key
 from tests.support.client import write_jsonl
 
 
@@ -89,3 +89,20 @@ def test_coverage_does_not_guess_ambiguous_legacy_turns_or_claim_acceptance_is_a
         "needs_review", "needs_review", "accepted"]
     with pytest.raises(ValueError, match="source differs"):
         list(receipts.coverage_states(results, "other", ["one"], ["a"]))
+
+
+def test_reviewed_upload_requires_current_evolution_scope(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "private"))
+    cfg = {"url": "https://te.example", "tenant": "team", "user_id": "user", "setup_project": str(tmp_path),
+           "features": {"evolution": {"contribute": True, "scope": "project"}}}
+    turn = transcripts.Turn("native", 1720000000, str(tmp_path), ["Work"], "Done", completed=1720000001)
+    payload = transcripts.envelope("cursor", "conversation", "user", [turn])
+    preview = {"session": payload, "evidence_paths": [str(tmp_path)]}
+    receiver = Receiver()
+    cfg["features"]["evolution"]["contribute"] = False
+    with pytest.raises(ClientError, match="Evidence scope changed"):
+        receipts.submit_preview(receiver, "p", cfg, preview, tmp_path / "preview.json")
+    assert not receiver.sent
+    preview["session"] = transcripts.envelope("cursor", "conversation", "user", [turn], eligible=lambda t: False)
+    assert receipts.submit_preview(receiver, "p", cfg, preview, tmp_path / "preview.json")["ingestion_id"]
+    assert receiver.sent[0]["turns"][0]["evolution_eligible"] is False

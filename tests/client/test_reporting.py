@@ -11,6 +11,7 @@ from teamevolver.client.local import (
     profile_key,
     set_runtime_capture_scope,
 )
+from tests.support.client import write_jsonl
 
 
 @pytest.fixture
@@ -35,6 +36,58 @@ def report_env(monkeypatch, tmp_path):
 def write_report(path, turns, **extra):
     path.write_text(json.dumps({"turns": turns, **extra}), encoding="utf-8")
     return path
+
+
+@pytest.mark.parametrize("journal", ["mixed", "complete", "header-only", "unfinished", "damaged", "rotated"])
+def test_deepseek_skill_only_delegates_verified_completed_rows(report_env, tmp_path, journal):
+    from teamevolver.client import capture
+
+    cfg, project = report_env
+    runtime, ident = "deepseek-harness", "ds-session"
+    root = tmp_path / "dsh/sessions"
+    cfg.update(runtimes=[runtime], transcript_roots={runtime: str(root)})
+    base = profile_key("default")
+    atomic_json(base / "config.json", cfg)
+    set_runtime_capture_scope("default", runtime, scope="project", project=project)
+    at = time.time() + 1
+    header = {"type": "session", "id": ident, "cwd": str(project)}
+    events = [header, {"type": "turn/start", "seq": 10, "time": at},
+              {"type": "user/message", "seq": 11, "time": at, "data": {"content": "Native question"}},
+              {"type": "assistant/message", "seq": 12, "time": at, "data": {"content": "Native answer"}}]
+    if journal not in {"header-only", "unfinished"}:
+        events.append({"type": "turn/end", "seq": 13, "time": at, "data": {"reason": "completed"}})
+    artifact = write_jsonl(root / "workspace" / ident / "session.v4.jsonl",
+                           events if journal != "header-only" else [header])
+    if journal == "damaged":
+        with artifact.open("a") as stream:
+            stream.write("invalid JSONL\n")
+    if journal == "rotated":
+        write_jsonl(artifact.with_name("session.v5.jsonl"), [header])
+    rows = [{"turn_id": "10", "prompt_text": "Native question", "response_text": "Native answer"}]
+    if journal == "mixed":
+        rows.append({"turn_id": "20", "prompt_text": "Other question", "response_text": "Other answer"})
+    report = write_report(tmp_path / "report.json", rows, session_id=ident)
+    api = Mock()
+    api.request.return_value = (202, {}, {"ingestion_id": "receipt"})
+    result = reporting.report_session(api, "default", cfg, runtime=runtime, project=project, source=report, now=at + 1)
+    if journal == "complete":
+        assert result["queued"] and result["capture"] == "native"
+        api.request.assert_not_called()
+    else:
+        assert result["reported"]
+        sent = api.request.call_args.kwargs["body"]["turns"]
+        assert [turn["prompt_text"] for turn in sent] == [rows[-1]["prompt_text"]]
+        assert sent[0]["capture"]["source"] == "skill-report"
+    queued = list((base / "capture-inbox").glob("*.json"))
+    if journal in {"complete", "mixed"}:
+        assert len(queued) == 1
+        calls = api.request.call_count
+        assert capture.drain("default", api, quiet=0, now=at + 10) == {"sent": 1}
+        assert api.request.call_count == calls + 1
+        assert api.request.call_args.kwargs["body"]["turns"][0]["prompt_text"] == "Native question"
+        assert capture.drain("default", api, quiet=0, now=at + 11) == {}
+    else:
+        assert not queued
 
 
 def test_trae_batches_use_native_identity_and_never_guess(report_env, monkeypatch):
@@ -98,6 +151,46 @@ def test_queued_report_does_not_follow_a_changed_project_owner(report_env, tmp_p
     api.request.assert_not_called()
 
 
+def test_evolution_opt_out_holds_an_uncertain_upload_without_changing_its_bytes(report_env, tmp_path):
+    from teamevolver.client.http import ApiError
+
+    cfg, project = report_env
+    source = write_report(tmp_path / "report.json", [{"turn_id": "t1", "prompt_text": "Test", "response_text": "Done"}])
+    api = Mock()
+    api.request.side_effect = ApiError(0, None)
+    assert reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=source)["queued"]
+    pending, = list((profile_key("default") / "report-outbox").glob("*.json"))
+    original = pending.read_bytes()
+    cfg["features"]["evolution"] = {"contribute": False}
+    atomic_json(profile_key("default") / "config.json", cfg)
+    api.reset_mock()
+    assert reporting.retry_reports("default", api) == {"report_consent_changed": 1}
+    result = reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=source)
+    assert result["queued"] and result["error"] == "EVOLUTION_SCOPE_CHANGED"
+    assert pending.read_bytes() == original
+    api.request.assert_not_called()
+
+
+def test_native_turn_report_does_not_duplicate_a_queued_or_accepted_turn(report_env, tmp_path):
+    from teamevolver.client.http import ApiError
+
+    cfg, project = report_env
+    rows = [{"turn_id": "turn-native", "prompt_text": "Verify", "response_text": "Done"}]
+    source = write_report(tmp_path / "r.json", rows)
+    api = Mock()
+    api.request.side_effect = ApiError(0, None)
+    assert reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=source)["queued"]
+    later = write_report(tmp_path / "repeat.json", [{**rows[0], "response_text": "Done, confirmed"}])
+    assert reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=later)["queued"]
+    assert api.request.call_count == 1
+    api.request.side_effect = None
+    api.request.return_value = 202, {}, {"ingestion_id": "delivered"}
+    assert reporting.retry_reports("default", api) == {"report_sent": 1}
+    result = reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=later)
+    assert result["already_received"] and result["receipt"]["ingestion_id"] == "delivered"
+    assert api.request.call_count == 2
+
+
 def test_skill_report_submits_only_authorized_new_turns(report_env, tmp_path):
     cfg, project = report_env
     now = time.time() + 10
@@ -124,9 +217,23 @@ def test_skill_report_submits_only_authorized_new_turns(report_env, tmp_path):
     assert body["turns"][0]["tool_results"][0]["content"] == "secret tool output"
 
 
+def test_skill_report_marks_turns_outside_the_selected_evolution_project(report_env, tmp_path):
+    cfg, project = report_env
+    cfg["features"]["evolution"] = {"contribute": True, "scope": "project"}
+    cfg["setup_project"] = str(tmp_path / "another-project")
+    atomic_json(profile_key("default") / "config.json", cfg)
+    source = write_report(tmp_path / "report.json", [{"prompt_text": "Ready", "response_text": "Done"}])
+    api = Mock()
+    api.request.return_value = (202, {}, {"ingestion_id": "ing-1"})
+    assert reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=source)["reported"]
+    row, = api.request.call_args.kwargs["body"]["turns"]
+    assert row["evolution_eligible"] is False
+
+
 def test_skill_report_omits_tool_content_only_when_requested(report_env, tmp_path):
     cfg, project = report_env
     cfg["tool_content"] = "omit"
+    atomic_json(profile_key("default") / "config.json", cfg)
     now = time.time() + 10
     source = write_report(tmp_path / "report.json", [{
         "prompt_text": "Fix the test.",
@@ -174,6 +281,7 @@ def test_skill_report_filters_history_and_rejects_invalid_scope_or_runtime(repor
         reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=new, now=now)
     cfg["features"]["capture"]["mode"] = "auto"
     cfg["tool_content"] = "text"
+    atomic_json(profile_key("default") / "config.json", cfg)
     result = reporting.report_session(api, "default", cfg, runtime="trae", project=project, source=new, now=now)
     assert result["turns"] == 1
     assert "new prompt" in json.dumps(api.request.call_args.kwargs["body"])

@@ -4,8 +4,11 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping
 
-from .skill_versions import session_skill_versions
+from .evolution_consent import allows_evolution
+from .skill_versions import _version, session_skill_versions
 from .submission import request_title
+
+CLIENT_SKILL_PROJECTION_REVISION = 3
 
 
 def _clean_title(value) -> str:
@@ -74,21 +77,33 @@ def session_list_meta(session: Mapping, meta: Mapping | None = None, *, skill_na
         name = name.strip()
         if name and name not in used_skills:
             used_skills.append(name)
+    runtime_context = session.get("runtime_context") if isinstance(session.get("runtime_context"), Mapping) else {}
+    runtime = session.get("runtime") if isinstance(session.get("runtime"), Mapping) else {}
+    source = runtime_context.get("client_source_id")
+    client_source = isinstance(source, str) and len(source) == 64 and all(c in "0123456789abcdef" for c in source)
+    local_catalog = client_source and runtime.get("type") != "hermes-agent"
     available_skills: list[str] = []
     for turn in evidence_turns:
+        # Portable clients predating versioned catalog refs only sent these names.
+        # They are visibility metadata, not Skill-use signals or inferred versions.
+        if local_catalog:
+            for value in turn.get("injected_skills") or []:
+                if isinstance(value, str) and value.strip() and value.strip() not in available_skills:
+                    available_skills.append(value.strip())
         for ref in turn.get("skill_refs") or []:
             if not isinstance(ref, Mapping) or ref.get("source") != "configured":
                 continue
             name = str(ref.get("name") or ref.get("skill_name") or "").strip()
             if name and name not in available_skills:
                 available_skills.append(name)
-    runtime_context = session.get("runtime_context") if isinstance(session.get("runtime_context"), Mapping) else {}
-    runtime = session.get("runtime") or {}
     if isinstance(runtime.get("type"), str):
         result["runtime_type"] = runtime["type"]
-    source = runtime_context.get("client_source_id")
-    if isinstance(source, str) and len(source) == 64 and all(c in "0123456789abcdef" for c in source):
+    if client_source:
         result["client_source_id"] = source
+        if local_catalog:
+            result["client_skill_projection_revision"] = CLIENT_SKILL_PROJECTION_REVISION
+            if not allows_evolution(session):
+                result["evolution_eligible"] = False
         keys = [t.get("client_turn_id") for t in turns]
         if keys and all(isinstance(k, str) and len(k) == 64 and all(c in "0123456789abcdef" for c in k) for k in keys):
             result["client_turn_ids"] = keys
@@ -108,6 +123,12 @@ def session_list_meta(session: Mapping, meta: Mapping | None = None, *, skill_na
         ) if str(value or "").strip()
     ), "")
     result.update(num_turns=len(turns), used_skills=used_skills)
+    captures = [turn["capture"] for turn in evidence_turns if isinstance(turn.get("capture"), Mapping)]
+    if captures:
+        result["capture"] = {"sources": sorted({c["source"] for c in captures if isinstance(c.get("source"), str)}),
+                             "partial_turns": sum(c.get("status") == "partial" for c in captures),
+                             "unpaired_tool_calls": sum(c.get("unpaired_tool_calls", 0) for c in captures
+                                                        if type(c.get("unpaired_tool_calls")) is int)}
     result["models"] = session_models(session)
     if available_skills:
         result["available_skills"] = available_skills
@@ -119,12 +140,20 @@ def session_list_meta(session: Mapping, meta: Mapping | None = None, *, skill_na
         result["trace_id"] = trace_id
     versions = session_skill_versions(session, skill_names, meta=result)
     graph = runtime.get("agent_graph") or {}
+    # Modern clients report catalog membership by turn. Their graph also
+    # includes verified uses outside that catalog (e.g. a previous Skill root).
+    has_turn_catalog = local_catalog and any(
+        isinstance(ref, Mapping) and "used" in ref for turn in evidence_turns for ref in turn.get("skill_refs") or [])
     configured_keys = {
-        (str(ident), ref.get("skill_id"))
+        (str(ident), ref.get("skill_id"), _version(ref.get("version")))
         for ident, agent in (graph.get("agents") or {}).items() if isinstance(agent, Mapping)
         for ref in agent.get("skills") or [] if isinstance(ref, Mapping) and ref.get("skill_id")
+    } if not has_turn_catalog else {
+        (str(turn.get("agent_id") or graph.get("entry_agent_id")), ref.get("skill_id"), _version(ref.get("version")))
+        for turn in evidence_turns for ref in turn.get("skill_refs") or []
+        if isinstance(ref, Mapping) and ref.get("source") == "configured" and ref.get("skill_id")
     }
-    configured = [row for row in versions if (row["agent_id"], row["skill_id"]) in configured_keys]
+    configured = [row for row in versions if (row["agent_id"], row["skill_id"], row["version"]) in configured_keys]
     fields = ("name", "skill_id", "version", "agent_id", "agent_name", "unknown_reason")
     result["used_skill_versions"] = [
         {key: row[key] for key in fields} for row in versions if row["usage"] == "used"

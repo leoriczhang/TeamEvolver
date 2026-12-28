@@ -6,6 +6,7 @@ import hashlib
 import json
 from typing import Any
 
+from session_ingestion.evolution_consent import allows_evolution, eligible_sql
 from team_replay.fingerprints import execution_fingerprint, execution_provenance
 from team_skills.library.repository import SkillLibraryError, SkillMutationConflict
 from teamevolver.storage.artifacts import ArtifactStore
@@ -261,6 +262,7 @@ class EvolutionRepository:
             "AND b.result #>> '{experience,status}'='no_eligible_sessions') missed ON e.command_id IS NOT NULL "
             "WHERE s.content_ref<>'' AND s.content_hash<>'' "
             "AND NOT (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending') "
+            f"AND {eligible_sql('s')} "
             "AND (s.decision='valuable' OR (s.decision='skipped' AND s.judge->>'source'='llm' "
             "AND s.filter_audit->>'mode'='merged')) "
             "AND (e.command_id IS NULL OR missed.skills IS NOT NULL) "
@@ -405,7 +407,7 @@ class EvolutionRepository:
         rows = await conn.fetch(
             f"SELECT projection FROM {self.schema}.skill_evidence e WHERE skill_name=$1 "
             f"AND NOT EXISTS (SELECT 1 FROM {self.schema}.sessions s WHERE s.session_id=e.session_id "
-            "AND (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending' "
+            f"AND (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending' OR NOT ({eligible_sql('s')}) "
             "OR (s.source='conversation' AND s.content_hash<>e.content_hash))) "
             "AND archived_at IS NULL AND ($3::timestamptz IS NULL OR captured_at>$3) "
             "AND ($4::text[] IS NULL OR session_id=ANY($4)) "
@@ -432,6 +434,8 @@ class EvolutionRepository:
         boundary = await evolution_boundary(conn, self.tx, name)
         projections = []
         for s in sessions:
+            if not allows_evolution(s):
+                continue
             scoped = any(r["skill_name"] == name for r in s.get("_confirmed_ranges", ()))
             if not scoped and not after_reset(s, boundary):
                 continue

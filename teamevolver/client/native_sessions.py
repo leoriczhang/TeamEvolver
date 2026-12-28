@@ -1,6 +1,7 @@
 """Read structured records from newer local Agent runtimes."""
 
 import json
+import re
 from pathlib import Path
 
 from . import transcripts as tx
@@ -16,6 +17,23 @@ def _object_list(value):
 
 def _complete(turn):
     return turn and turn.response and turn.completed and set(turn.calls) <= set(turn.results)
+
+
+def _pi_prompt(turn, row):
+    prompt = turn.prompts[0]
+    expanded = re.fullmatch(r'<skill name="([\w.-]+)" location="[^"\n]+">\n.*?\n</skill>(?:\n\n(.*))?',
+                            prompt, re.DOTALL)
+    if expanded:
+        # Older extensions can expose the expanded input but not attest that
+        # the user actually selected the Skill. Keep only the visible command.
+        turn.prompts = [f"/skill:{expanded[1]}" + (f" {expanded[2]}" if expanded[2] else "")]
+        return
+    event = tx.obj(row.get("te_skill_activation"))
+    command = re.match(r"^/skill:([\w.-]+)(?:\s|$)", prompt)
+    path, body = event.get("path"), event.get("body")
+    if (command and command[1] == event.get("name") and isinstance(path, str) and Path(path).is_absolute()
+            and Path(path).name == "SKILL.md" and isinstance(body, str) and body.strip()):
+        turn.activations.append((f"pi-skill-{turn.key}", command[1], path, body))
 
 
 def pi(rows, ident):
@@ -42,6 +60,7 @@ def pi(rows, ident):
             if _complete(turn):
                 turns.append(turn)
             turn = tx.Turn(row["id"], at, header.get("cwd", ""), [_text(content)])
+            _pi_prompt(turn, row)
         elif turn and role == "assistant":
             why = msg.get("stopReason")
             turn.response, turn.completed = "", 0
@@ -54,13 +73,13 @@ def pi(rows, ident):
             if why == "stop":
                 turn.response, turn.completed = _text(content), at
         elif turn and role == "toolResult":
-            turn.result(msg.get("toolCallId"), _text(content), msg.get("isError"))
+            turn.result(msg.get("toolCallId"), tx.tool_result_content(content), msg.get("isError"))
     return [*turns, turn] if _complete(turn) else turns
 
 
-def opencode(rows, ident):
+def opencode(rows, ident, *, parent_id=None):
     header = rows[0] if rows else {}
-    if header.get("id") != ident or header.get("parentID") or header.get("type") != "te_opencode_session":
+    if header.get("id") != ident or header.get("parentID") != parent_id or header.get("type") != "te_opencode_session":
         return []
     # Work backwards from the session's current directory to recover the original one.
     cwd = header.get("cwd", "")
@@ -70,11 +89,14 @@ def opencode(rows, ident):
             if tx.obj(row.get("location")).get("directory") != cwd or not previous.get("directory"):
                 return []
             cwd = previous["directory"]
-    turns, turn = [], None
+    turns, turn, links = [], None, {}
     for row in rows[1:]:
         kind, key = row.get("type"), row.get("id")
         at = tx.timestamp(tx.obj(row.get("time")).get("created"))
-        if kind == "location-switched":
+        if kind == "te_opencode_child" and parent_id is None:
+            if isinstance(cid := row.get("child"), str):
+                links[cid] = row
+        elif kind == "location-switched":
             cwd = tx.obj(row.get("location")).get("directory")
             if turn and isinstance(cwd, str):
                 turn.paths.add(cwd)
@@ -94,26 +116,47 @@ def opencode(rows, ident):
                 if state.get("status") == "streaming":
                     continue
                 if state.get("status") == "completed":
-                    turn.result(call_id, _text(state.get("content")))
+                    turn.result(call_id, tx.tool_result_content(state.get("content")))
+                    cid = state.get("child_id")
+                    if part.get("name") == "subagent" and isinstance(cid, str):
+                        turn.delegations.append({"id": cid, "call": call_id})
                 elif state.get("status") == "error":
-                    turn.result(call_id, _text(state.get("content")) or state.get("error"), True)
+                    turn.result(call_id, tx.tool_result_content(state.get("content")) or state.get("error"), True)
         elif turn and kind == "idle":
             turn.completed = at
             if row.get("outcome") == "succeeded" and _complete(turn):
                 turns.append(turn)
             turn = None
+    if parent_id is None:
+        from .agent_threads import _attach
+
+        for turn in turns:
+            for edge in turn.delegations:
+                cid, call = edge["id"], edge["call"]
+                link = links.get(cid)
+                if (not link or link.get("parent_call") != call or not isinstance(link.get("rows"), list)
+                        or not (completed := tx.timestamp(link.get("finished")))):
+                    turn.waiting_for_children = True
+                    continue
+                child = opencode(link["rows"], cid, parent_id=ident)
+                args = tx.obj(turn.calls[call][1])
+                if not _attach(turn, turn.cwd, cid, str(args.get("agent") or "Subagent"), call, child,
+                               str(args.get("prompt") or ""), finished=completed):
+                    turn.waiting_for_children = True
     return turns
 
 
-def opencode_export(doc, ident, cwd, observed):
+def opencode_export(doc, ident, cwd, observed, *, parent_id=None):
     """Project only the public fields used by the adapter, dropping reasoning and provider metadata."""
     header = tx.obj(doc.get("info"))
     directory = tx.obj(header.get("location")).get("directory")
-    if (header.get("id") != ident or header.get("parentID") or header.get("fork")
+    if (header.get("id") != ident or header.get("parentID") != parent_id or header.get("fork")
             or not isinstance(directory, str) or Path(directory).resolve() != Path(cwd).resolve()
             or header.get("outcome") != "succeeded"):
         return []
     rows = [{"type": "te_opencode_session", "id": ident, "cwd": directory}]
+    if parent_id:
+        rows[0]["parentID"] = parent_id
     for msg in _object_list(doc.get("messages")):
         kind = msg.get("type")
         if kind not in {"user", "assistant", "idle", "location-switched"}:
@@ -121,8 +164,10 @@ def opencode_export(doc, ident, cwd, observed):
         row = {k: msg[k] for k in ("id", "type", "time", "finish", "text", "outcome", "location", "previous")
                if k in msg}
         if kind == "assistant":
-            if isinstance(msg.get("modelID"), str):
-                row["modelID"] = msg["modelID"]
+            identity = tx.obj(msg.get("model"))
+            model = msg.get("modelID") or identity.get("id")
+            if isinstance(model, str):
+                row["modelID"] = model
             row["error"] = bool(msg.get("error"))
             row["content"] = []
             for part in _object_list(msg.get("content")):
@@ -130,10 +175,12 @@ def opencode_export(doc, ident, cwd, observed):
                     row["content"].append({"type": "text", "text": part.get("text")})
                 if part.get("type") == "tool":
                     state = tx.obj(part.get("state"))
+                    child = tx.obj(state.get("metadata")).get("sessionID") if part.get("name") == "subagent" else None
                     row["content"].append({
                         "type": "tool", "id": part.get("id"), "name": part.get("name"),
                         "state": {**{k: state[k] for k in ("status", "input", "error") if k in state},
-                                  "content": _text(state.get("content"))},
+                                  "content": tx.tool_result_content(state.get("content")),
+                                  **({"child_id": child} if isinstance(child, str) else {})},
                     })
         rows.append(row)
     latest = rows[-1]
@@ -221,7 +268,8 @@ def cursor(rows, ident):
         elif turn:
             for block in _object_list(content):
                 if block.get("type") == "tool_result":
-                    turn.result(block.get("tool_use_id"), _text(block.get("content")), block.get("is_error"))
+                    turn.result(block.get("tool_use_id"), tx.tool_result_content(block.get("content")),
+                                block.get("is_error"))
     return turns
 
 
@@ -230,8 +278,6 @@ def parse(path, rows, runtime, ident):
         from . import kimi_session
 
         return kimi_session.parse(path, rows, ident)
-    if runtime == "qoder":
-        return tx.claude(rows, ident)
     if runtime == "cursor" and ident not in {Path(path).stem, Path(path).parent.name}:
         return []
     return {"pi-agent": pi, "opencode": opencode, "hermes-agent": hermes, "cursor": cursor}[runtime](rows, ident)

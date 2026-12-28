@@ -2,17 +2,16 @@
 
 import base64
 import hashlib
-import json
 import os
 import re
-import shlex
 import shutil
 import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
+from . import skill_history
 from .local import ClientError, atomic_json, fingerprint, home, profile_key, read_json
-from .transcripts import obj, text_blocks
+from .transcripts import obj
 
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,127}")
 _HEADER = re.compile(rb"\A---[ \t]*\r?\n(?P<header>.*?)^---[ \t]*(?:\r?\n|\Z)", re.DOTALL | re.MULTILINE)
@@ -21,10 +20,16 @@ _NAME_FIELD = re.compile(rb"""^(?:name|'name'|"name")[ \t]*:[^\r\n]*(\r?\n)(?:[ 
 
 
 def default_skill_dir(runtime):
+    if runtime == "antigravity":
+        from .antigravity import customization_dir
+
+        return customization_dir() / "skills"
     if runtime == "codex":
         return Path.home() / ".agents" / "skills"
     if runtime == "claude-code":
         return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "skills"
+    if runtime == "deepseek-harness":
+        return Path(os.environ.get("DSH_AGENTS_HOME") or Path.home() / ".agents").expanduser() / "skills"
     if runtime == "workbuddy":
         return Path.home() / ".codebuddy" / "skills"
     if runtime == "doubao-work":
@@ -36,7 +41,7 @@ def default_skill_dir(runtime):
     if runtime in {"opencode", "cursor", "qoder", "hermes-agent", "pi-agent", "zcode", "kimi-code"}:
         from . import native_hooks
 
-        return {"opencode": native_hooks.opencode_home, "cursor": lambda: Path.home() / ".cursor",
+        return {"opencode": native_hooks.opencode_home, "cursor": native_hooks.cursor_home,
                 "qoder": native_hooks.qoder_home, "hermes-agent": native_hooks.hermes_home,
                 "pi-agent": native_hooks.pi_home, "zcode": native_hooks.zcode_home,
                 "kimi-code": native_hooks.kimi_home}[runtime]() / "skills"
@@ -97,14 +102,20 @@ def _local_digest(receipt):
     return receipt.get("local_tree_sha256") or receipt.get("tree_sha256")
 
 
-def installed_skills(profile):
+def installed_skills(profile, runtime=None):
     """List verified installed team Skills (excluding the te-connect entrypoint)."""
+    root = skill_dest(profile, runtime) if runtime else None
+    if runtime and root is None:
+        return []
+    root = root.resolve() if root is not None else None
     index = read_json(index_path(profile), {})
     rows = []
     for path, item in index.items() if isinstance(index, dict) else ():
         if not isinstance(item, dict) or item.get("name") == "te-connect":
             continue
         target = Path(path)
+        if root is not None and target.parent != root:
+            continue
         if not target.is_dir() or target.is_symlink() or not (target / "SKILL.md").is_file():
             continue
         try:
@@ -122,13 +133,15 @@ def installed_skills(profile):
     return sorted(rows, key=lambda row: (row["name"], row["path"]))
 
 
-def install(profile, skill_root, bundles, *, names=None, preview=False, entrypoint=False, retired=()):
+def install(profile, skill_root, bundles, *, names=None, preview=False, entrypoint=False, retired=(),
+            continue_on_conflict=False):
     from .capture import exclusive
 
     with exclusive(home() / "skill-destinations.lock", wait=True), exclusive(profile_key(profile) / "skills.lock"):
         root = skill_root.expanduser().resolve()
         owners = {} if entrypoint else _other_owners(profile, root)
-        results = _install(profile, root, bundles, names=names, preview=preview, entrypoint=entrypoint, owners=owners)
+        results = _install(profile, root, bundles, names=names, preview=preview, entrypoint=entrypoint,
+                           owners=owners, continue_on_conflict=continue_on_conflict)
         if retired and not names and not entrypoint:
             results.extend(_retire(profile, root, bundles, retired, preview, owners))
         return results
@@ -224,8 +237,10 @@ def _retire(profile, root, bundles, retired, preview, owners):
                 try:
                     target.rename(moved)  # same filesystem as the installed directory
                     try:
-                        if local_hash(moved) != _local_digest(old):
+                        prior = local_files(moved)
+                        if hash_tree(prior) != _local_digest(old):
                             raise ClientError(f"Skill changed during retirement: {name}")
+                        skill_history.close_install(profile, target, old, prior.get("SKILL.md"), time.time())
                     except BaseException:
                         if target.exists() or target.is_symlink():
                             raise ClientError(f"Skill recreated during retirement; preserved original at {moved}")
@@ -251,7 +266,7 @@ def _looks_like_entrypoint(target):
     return "name: te-connect" in header
 
 
-def _install(profile, root, bundles, *, names, preview, entrypoint, owners):
+def _install(profile, root, bundles, *, names, preview, entrypoint, owners, continue_on_conflict=False):
     index = read_json(index_path(profile), {})
     selected = set(names or [])
     offered = {}
@@ -265,7 +280,7 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners):
     own = {item.get("name"): target for target, item in _receipts_in_root(index, root)}
     own_targets = {target.name for target in own.values()}
     reserved = set(offered) | set(owners) | own_targets
-    plan = []
+    plan, results = [], []
     for name, bundle in sorted(offered.items()):
         if name == "te-connect" and not entrypoint:
             if name in selected:
@@ -279,12 +294,18 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners):
             if name in owners or name in own_targets:
                 target = _alias_target(root, name, profile, reserved)
                 reserved.add(target.name)
-        if target.name in owners:
-            raise ClientError(f"Refusing to update a Skill owned by another connection: {target.name}")
+        # Validate the published bytes even when local policy will retain a conflicting file.
+        files = unpack(bundle)
         old = index.get(str(target))
         same = False
         allow_unmanaged = False
-        if target.is_symlink():
+        if not entrypoint and (conflict := _installed_conflict(target, old, owners)):
+            if not continue_on_conflict:
+                raise ClientError(f"Refusing to replace {conflict.replace('_', ' ')} Skill: {target.name}")
+            results.append({"name": name, "skill_id": bundle["skill_id"], "version": bundle["version"],
+                            "tree_sha256": bundle["tree_sha256"], "state": conflict})
+            continue
+        if target.is_symlink():  # The entrypoint needs a separate, tighter path check.
             raise ClientError(f"Refusing to replace symlink Skill: {name}")
         if target.exists():
             if entrypoint and name == "te-connect":
@@ -295,28 +316,47 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners):
                     allow_unmanaged = True
                 same = seen == bundle.get("tree_sha256")
             else:
-                if not old:
-                    raise ClientError(f"Refusing to overwrite unmanaged Skill: {name}")
-                if local_hash(target) != _local_digest(old):
-                    raise ClientError(f"Refusing to overwrite locally changed Skill: {name}")
                 same = all(old.get(k) == bundle.get(k) for k in ("skill_id", "version", "tree_sha256"))
-        files = unpack(bundle)
         if target.name != name:
             files = _with_local_name(files, target.name)
         plan.append((target, bundle, files, same, allow_unmanaged))
-    results = []
     for target, bundle, files, same, allow_unmanaged in plan:
         result = {k: bundle[k] for k in ("name", "skill_id", "version", "tree_sha256")}
         if target.name != result["name"]:
             result["local_name"] = target.name
         if not preview and not same:
-            _replace(target, files, expected=index.get(str(target)), allow_unmanaged=allow_unmanaged)
-            index[str(target)] = {**result, "installed_at": time.time()}
+            old = index.get(str(target))
+            installed_at = None
+
+            def remember(prior):
+                nonlocal installed_at
+                installed_at = time.time()
+                skill_history.close_install(profile, target, old, prior, installed_at)
+
+            _replace(target, files, expected=old, allow_unmanaged=allow_unmanaged,
+                     remember=remember)
+            index[str(target)] = {**result, "installed_at": installed_at or time.time(),
+                                  **skill_history.document_hashes(files["SKILL.md"])}
             if "local_name" in result:
                 index[str(target)]["local_tree_sha256"] = hash_tree(files)
             atomic_json(index_path(profile), index)
         results.append({**result, "state": "unchanged" if same else "planned" if preview else "installed"})
     return sorted(results, key=lambda item: item["name"])
+
+
+def _installed_conflict(target, receipt, owners):
+    if target.name in owners:
+        return "owned_by_another_connection"
+    if target.is_symlink():
+        return "symlink"
+    if not target.exists():
+        return ""
+    if not receipt:
+        return "unmanaged"
+    try:
+        return "locally_changed" if local_hash(target) != _local_digest(receipt) else ""
+    except (OSError, ClientError):
+        return "locally_changed"
 
 
 def local_hash(target):
@@ -346,9 +386,10 @@ def local_files(target):
     return files
 
 
-def _replace(target, files, expected, *, allow_unmanaged=False):
+def _replace(target, files, expected, *, allow_unmanaged=False, remember=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".te-skill-", dir=target.parent))
+    prior = None
     try:
         new, backup = stage / "new", stage / "prior"
         new.mkdir()
@@ -357,8 +398,11 @@ def _replace(target, files, expected, *, allow_unmanaged=False):
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(data)
         if target.exists() or target.is_symlink():
-            if expected and not allow_unmanaged and local_hash(target) != _local_digest(expected):
-                raise ClientError(f"Skill changed during sync: {target.name}")
+            if expected and not allow_unmanaged:
+                verified = local_files(target)
+                if hash_tree(verified) != _local_digest(expected):
+                    raise ClientError(f"Skill changed during sync: {target.name}")
+                prior = verified.get("SKILL.md")
             if not expected and not (allow_unmanaged and _looks_like_entrypoint(target)):
                 raise ClientError(f"Skill changed during sync: {target.name}")
             target.rename(backup)
@@ -368,133 +412,40 @@ def _replace(target, files, expected, *, allow_unmanaged=False):
             if backup.exists() and not target.exists():
                 backup.rename(target)
             raise
+        if remember is not None and prior is not None:
+            try:
+                remember(prior)
+            except (ClientError, OSError):
+                # Keep the previous install and receipt in agreement if writing
+                # history fails (e.g. a full disk).
+                target.rename(new)
+                backup.rename(target)
+                raise
     finally:
         shutil.rmtree(stage)
 
 
-def _read_path(name, args):
-    if isinstance(args, str):
-        try:
-            args = json.loads(args)
-        except ValueError:
-            return None
-    if not isinstance(args, dict):
-        return None
-    tool = name.rsplit(".", 1)[-1].casefold()
-    if tool in {"read", "read_file", "file_read", "view_file", "readfile", "open_file"}:
-        return args.get("file_path") or args.get("path") or args.get("filePath")
-    if tool in {"exec_command", "bash", "shell", "run_command", "terminal"}:
-        command = args.get("cmd") or args.get("command") or ""
-        try:
-            parts = shlex.split(command)
-        except ValueError:
-            parts = []
-        if len(parts) == 2 and parts[0] == "cat" and re.fullmatch(r"[\w .@+~/-]+", parts[1]):
-            path = Path(parts[1])
-            if not path.is_absolute() and isinstance(args.get("workdir"), str):
-                path = Path(args["workdir"]) / path
-            return str(path)
-        # Trae Shell calls often read SKILL.md via sed/head/rg or chained commands.
-        for segment in re.split(r"\s*(?:&&|\|\||[;|])\s*", command):
-            try:
-                tokens = shlex.split(segment)
-            except ValueError:
-                continue
-            if not tokens or tokens[0] not in _READER_COMMANDS:
-                continue
-            for token in tokens[1:]:
-                if token == "SKILL.md" or token.endswith("/SKILL.md"):
-                    path = Path(token)
-                    if not path.is_absolute() and isinstance(args.get("workdir"), str):
-                        path = Path(args["workdir"]) / path
-                    return str(path)
-    return None
+def skill_observer(profile, runtime=None):
+    from .skill_evidence import observer
 
+    def observe(turn, name, args, result):
+        refs = lookup(turn, name, args, result)
+        return {k: v for k, v in refs[0].items() if k != "source"} if refs else None
 
-_READER_COMMANDS = {"cat", "sed", "head", "tail", "less", "more", "awk", "grep", "rg", "nl", "bat"}
-
-
-def _skill_tool_evidence(turn, args, index):
-    """Recognize a Skill-loading tool call (Claude/Trae/OpenCode/Pi/Hermes naming)."""
-    if isinstance(args, str):
-        try:
-            args = json.loads(args)
-        except ValueError:
-            return None
-    if not isinstance(args, dict):
-        return None
-    name = str(args.get("name") or args.get("skill") or args.get("skill_name")
-               or args.get("skillName") or "").strip()
-    if not name:
-        return None
-    for path, ref in index.items() if isinstance(index, dict) else ():
-        if not isinstance(ref, dict) or ref.get("name") != name:
-            continue
-        target = Path(path)
-        if not target.is_dir() or target.is_symlink() or not (target / "SKILL.md").is_file():
-            continue
-        if ref.get("installed_at", 0) > turn.start:
-            continue
-        try:
-            if local_hash(target) != _local_digest(ref):
-                continue
-        except (OSError, ClientError):
-            continue
-        return {"name": ref["name"], "skill_id": ref.get("skill_id", ""), "version": ref.get("version")}
-    return None
-
-
-def _is_skill_tool(name):
-    tool = name.rsplit(".", 1)[-1].casefold()
-    return tool == "skill" or "skill" in tool
-
-
-def skill_observer(profile):
-    index = read_json(index_path(profile), {})
-
-    def evidence(turn, name, args, result):
-        if _is_skill_tool(name):
-            ref = _skill_tool_evidence(turn, args, index)
-            if ref is not None:
-                return ref
-        if not isinstance(path := _read_path(name, args), str) or Path(path).name != "SKILL.md":
-            return None
-        path = Path(path).expanduser()
-        if not path.is_absolute():
-            path = Path(turn.cwd) / path
-        path = path.resolve()
-        ref = index.get(str(path.parent))
-        if not ref or ref["installed_at"] > turn.start:
-            return None
-        entry = {k: ref[k] for k in ("name", "skill_id")}
-        try:
-            if local_hash(path.parent) != _local_digest(ref):
-                return None
-            expected = path.read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeError, ClientError):
-            return None
-        observed = text_blocks(result)
-        # Claude Read adds line numbers; Codex exec_command may add an output header.
-        observed = re.sub(r"(?m)^\s*\d+\t", "", observed)
-        if "\nOutput:\n" in observed:
-            observed = observed.split("\nOutput:\n", 1)[1]
-        if name.casefold() == "read" and re.match(r"^Read file [^\n]+, lines 1-\d+\n", observed):
-            _, body = observed.split("\n", 1)
-            if all(re.match(r"^\d+: ", line) for line in body.splitlines()):
-                observed = re.sub(r"(?m)^\d+: ", "", body)
-        if expected and observed.strip() == expected:
-            entry["version"] = ref["version"]
-        return entry
-
-    return evidence
+    lookup = observer(profile, runtime, managed_only=True, legacy=True)
+    return observe
 
 
 def skill_dest(profile, runtime):
     """Resolve the Skills directory a runtime reads (profile override, then default)."""
     try:
         cfg = read_json(profile_key(profile) / "config.json", {})
-        dests = obj(obj(cfg.get("features")).get("team_skills")).get("dests")
-        dest = obj(dests).get(runtime) if isinstance(dests, dict) else None
+        settings = obj(obj(cfg.get("features")).get("team_skills"))
+        dest = obj(settings.get("dests")).get(runtime)
+        if not dest and not settings.get("dests"):
+            runtimes = cfg.get("runtimes") or [cfg.get("runtime") or "codex"]
+            if runtimes[0] == runtime:
+                dest = settings.get("dest")
         if isinstance(dest, str) and dest.strip():
             return Path(dest).expanduser()
     except (OSError, ClientError):
@@ -506,31 +457,11 @@ def skill_dest(profile, runtime):
 
 
 def injected_skills(profile, runtime="trae", *, skill_root=None):
-    """Resolve team Skills exposed in the runtime's prompt catalog for a turn."""
-    index = read_json(index_path(profile), {})
-    root = Path(skill_root) if skill_root else skill_dest(profile, runtime)
-    if root is None:
-        return lambda _turn: []
-    try:
-        root = root.expanduser().resolve()
-    except OSError:
-        pass
-    entries = []
-    for path, ref in index.items() if isinstance(index, dict) else ():
-        if not isinstance(ref, dict) or ref.get("name") == "te-connect":
-            continue
-        try:
-            target = Path(path).resolve()
-        except OSError:
-            continue
-        if target.parent != root:
-            continue
-        entries.append((float(ref.get("installed_at") or 0), str(ref.get("name") or target.name)))
+    """Compatibility projection for older payloads and the Hermes adapter."""
+    from .skill_evidence import catalog
 
-    def lookup(turn):
-        return sorted({name for installed_at, name in entries if installed_at <= turn.start})
-
-    return lookup
+    lookup = catalog(profile, runtime, skill_root=skill_root, verify=False)
+    return lambda turn: [ref["name"] for ref in lookup(turn)]
 
 
 def fetch(api, profile, skill_root=None, *, names=None, preview=False):
@@ -553,7 +484,8 @@ def fetch(api, profile, skill_root=None, *, names=None, preview=False):
         retired = [{**obj(r), "reason": "merged"} for r in legacy]
     if not isinstance(retired, list):
         raise ClientError("Unexpected Skill retirement list")
-    return install(profile, skill_root, bundles, names=names, preview=preview, retired=retired)
+    return install(profile, skill_root, bundles, names=names, preview=preview, retired=retired,
+                   continue_on_conflict=not names)
 
 
 def configured_dests(cfg):

@@ -4,8 +4,8 @@ from collections import Counter
 from itertools import groupby
 from pathlib import Path
 
-from . import bundles, capture, receipts, transcripts
-from .local import ClientError, atomic_json, config, fingerprint, profile_key, read_json
+from . import agent_threads, capture, receipts, transcripts
+from .local import ClientError, atomic_json, config, evolution_retry_allowed, fingerprint, profile_key, read_json
 from .local import automatic_project_rule as project_rule
 
 
@@ -79,19 +79,24 @@ def sweep(profile, api, now, *, force=False):
             try:
                 stat = path.stat()
                 stamp = [stat.st_mtime_ns, stat.st_size]
+                stamp = [*stamp, *_child_stamp(path, runtime, ident)]
                 if now - stat.st_mtime < capture.QUIET_SECONDS or files.get(marker, {}).get("stamp") == stamp:
                     continue
-                parsed = transcripts.project_turns(transcripts.parse(path, runtime, ident), root, 0)
+                parsed = transcripts.project_turns(transcripts.parse(path, runtime, ident, scope_root=root), root, 0)
                 scoped = [t for t in parsed if all(project_rule(profile, p, runtime=runtime) == rule
                                                    for p in {t.cwd, *t.paths})]
+                for turn in scoped:
+                    owned = agent_threads.filter_targets(
+                        turn, lambda p: project_rule(profile, p, runtime=runtime) == rule)
+                    turn.paths.update(owned)
                 eligible = [t for t in scoped if t.start >= since]
                 source = fingerprint(runtime, ident)
                 user = cfg["user_id"]
                 starts = ["te-client-" + fingerprint(user, source, t.key) for t in eligible]
                 sigs = [receipts.signature(transcripts.adapt_turn(t, 1, "omit", lambda *args: None)) for t in eligible]
                 keys = [fingerprint(source, t.key) for t in eligible]
-                states = list(receipts.coverage_states(receipts.remote_batches(api, user, starts, source),
-                                                       source, sigs, keys, starts))
+                batches = list(receipts.remote_batches(api, user, starts, source))
+                states = list(receipts.coverage_states(batches, source, sigs, keys, starts))
                 cursor_path = base / "capture-cursors" / f"{marker}.json"
                 cursor = read_json(cursor_path, {})
                 if cursor and cursor.get("turn") not in {t.key for t in eligible}:
@@ -103,7 +108,29 @@ def sweep(profile, api, now, *, force=False):
                     continue
                 groups = [[t for t, _ in group] for state, group in groupby(zip(eligible, states),
                           key=lambda pair: pair[1]) if state == "missing"]
+                known = _child_receipts(profile, cfg, source)
+                groups.extend([turn] for turn, state, key in zip(eligible, states, keys)
+                              if state in {"accepted", "archived"} and key in known and any(
+                                  agent_threads.child_identity(source, child) not in known[key]
+                                  for child in turn.children))
                 previous = read_json(pending_path, {})
+                if previous.get("payload"):
+                    packet = previous["payload"]
+                    mode = cfg.get("tool_content", "text")
+                    if not authorized() or previous.get("tool_content") != mode or any(
+                            project_rule(profile, p, runtime=runtime) != rule for p in previous.get("paths", [])):
+                        pending_path.unlink(missing_ok=True)
+                        summary["repair_revoked"] += 1
+                        continue
+                    found = next((batch for batch in batches if batch["external_id"] == previous["external_id"]), None)
+                    if not found and not evolution_retry_allowed(cfg, runtime, packet, previous.get("paths", ())):
+                        summary["repair_consent_changed"] += 1
+                        continue
+                    result = found or api.request("POST", "/ingest_session", body=packet)[2]
+                    receipts.journal(profile, cfg, packet, receipt=result, pre_scope=len(scoped) - len(eligible))
+                    pending_path.unlink()
+                    summary["recovered_packets"] += 1
+                    continue
                 if previous:
                     pinned = [t for t in eligible if t.key in previous["keys"]]
                     covered = [s for t, s in zip(eligible, states) if t.key in previous["keys"]]
@@ -118,19 +145,30 @@ def sweep(profile, api, now, *, force=False):
                     else:
                         raise ClientError("Partial receipt for an uncertain repair; verify the original range")
                 for turns in filter(None, groups):
+                    augmenting = len(turns) == 1 and any(
+                        key == fingerprint(source, turns[0].key) and state in {"accepted", "archived"}
+                        for key, state in zip(keys, states))
+                    if not previous:
+                        turns = agent_threads.ready_prefix(turns, now)
+                        if not turns:
+                            continue
+                        agent_threads.mark_unavailable(turns)
                     if not authorized() or path.stat().st_mtime_ns != stamp[0]:
                         raise ClientError("Source or authorization changed during reconciliation")
-                    payload = transcripts.envelope(runtime, ident, user, turns, known=bundles.skill_observer(profile),
-                                                   tool_content=cfg.get("tool_content", "text"))
+                    payload = transcripts.envelope(runtime, ident, user, turns, fit_tool_text=augmenting,
+                                                   **capture.evidence_options(
+                        profile, runtime, cfg.get("tool_content", "text"), compat=bool(previous)))
                     pin = {"keys": [t.key for t in turns], "external_id": payload["session_id"]}
                     if previous and pin != previous:
                         raise ClientError("Repair retry bytes have changed")
+                    pin.update(payload=payload, tool_content=cfg.get("tool_content", "text"),
+                               paths=sorted({p for turn in turns for p in {turn.cwd, *turn.paths}}))
                     atomic_json(pending_path, pin)
                     result = api.request("POST", "/ingest_session", body=payload)[2]
                     receipts.journal(profile, cfg, payload, receipt=result, pre_scope=len(scoped) - len(eligible))
                     pending_path.unlink()
                     previous = {}
-                    summary["recovered_turns"] += len(turns)
+                    summary["enriched_delegations" if augmenting else "recovered_turns"] += len(turns)
                 # Future Stop hooks should start after the latest verified receipt, never leap a disputed turn.
                 if eligible and "needs_review" not in states and authorized():
                     last = eligible[-1]
@@ -143,10 +181,36 @@ def sweep(profile, api, now, *, force=False):
                                                           "ingestion_id": batch["ingestion_id"],
                                                           "accepted_at": now, "runtime": runtime})
                                 break
-                files[marker] = {"stamp": stamp, "source": source, "before_authorization": len(scoped) - len(eligible),
+                # Child files can appear after the parent journal stops changing,
+                # including after a first partial packet has already been sent.
+                needs_followup = (now - stat.st_mtime < capture.MAX_WAIT_SECONDS
+                                  and agent_threads.has_child_gap(eligible))
+                files[marker] = {"stamp": None if needs_followup else stamp, "source": source,
+                                 "before_authorization": len(scoped) - len(eligible),
                                  "needs_review": states.count("needs_review")}
                 summary["checked_sessions"] += 1
             except (ClientError, OSError, ValueError) as exc:
                 summary[getattr(exc, "code", "reconciliation_failed")] += 1
         atomic_json(state_path, {"checked_at": now, "files": files, "migrated": True, "outcome": dict(summary)})
         return dict(summary)
+
+
+def _child_receipts(profile, cfg, source):
+    result = {}
+    for file in receipts.receipt_directory(profile, cfg, source).glob("*.json"):
+        receipt = read_json(file, {})
+        if receipt.get("ingestion_id"):
+            for key, children in receipt.get("children", {}).items():
+                result.setdefault(key, set()).update(children)
+    return result
+
+
+def _child_stamp(path, runtime, ident):
+    if runtime != "claude-code" or not capture.SESSION_ID.fullmatch(ident):
+        return []
+    folder = path.parent / ident / "subagents"
+    if not folder.is_dir() or folder.is_symlink():
+        return []
+    return [fingerprint([(file.name, st.st_mtime_ns, st.st_size)
+                         for file in sorted(folder.glob("agent-*.jsonl"))[:500]
+                         if not file.is_symlink() and (st := file.stat())])]

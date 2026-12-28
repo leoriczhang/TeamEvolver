@@ -35,6 +35,7 @@ from .local import (
     capture_policy,
     config,
     connection_profiles,
+    evolution_eligible,
     normalized_url,
     profile_key,
     project_path,
@@ -262,15 +263,27 @@ def doctor(a, cfg):
             "expires_at": None if tenant_key_configured else cfg.get("expires_at"),
             "context": context, "runtime_adapters": {
                 "codex": "hooks-or-skill-report", "claude-code": "hooks-or-skill-report",
-                "deepseek-harness": "skill-report-or-jsonl-watch", "trae": "skill-report",
-                "workbuddy": "skill-report", configure.DOUBAO_WORK: "skill-report",
-                "qwenwork": "skill-report", "opencode": "v2-plugin", "pi-agent": "extension",
-                "cursor": "desktop-generation-hooks", "qoder": "cli-transcript", "hermes-agent": "cli-plugin",
-                "zcode": "native-turn-hooks", "kimi-code": "cli-wire-journal"}}
+                "deepseek-harness": "jsonl-watch-or-skill-report", "trae": "local-hooks-or-skill-report",
+                "workbuddy": "transcript-watch", configure.DOUBAO_WORK: "workspace-journal-watch",
+                "qwenwork": "flash-journal-or-enterprise-http-hooks-or-partial-skill-report", "opencode": "v2-plugin",
+                "pi-agent": "extension",
+                "cursor": "desktop-generation-hooks", "qoder": "desktop-branch-or-cli-hooks",
+                "hermes-agent": "cli-plugin",
+                "zcode": "native-turn-hooks-or-desktop-journal", "kimi-code": "cli-stop-or-desktop-wire-journal",
+                "antigravity": "native-transcript-hooks"}}
 
 
 def project_capture(a):
     cfg = config(a.profile)
+    if a.action in {"qwenwork-hook-config", "qwenwork-hook-serve"}:
+        from . import qwenwork_hooks
+
+        if a.action == "qwenwork-hook-config":
+            return qwenwork_hooks.configuration(a.profile, a.port)
+        with qwenwork_hooks.server(a.profile) as server:
+            emit({"runtime": "qwenwork", "listener": f"http://127.0.0.1:{server.server_port}/qwenwork/hooks"})
+            sys.stdout.flush()
+            server.serve_forever()
     if a.action == "enable":
         return enable_project_capture(a, cfg)
     if a.action == "projects":
@@ -285,7 +298,8 @@ def project_capture(a):
         entries = [*history.values(), *(r for r in entries if r.get("external_id") not in history)]
         entries.sort(key=lambda item: item.get("accepted_at", 0), reverse=True)
         return {"receipts": [{k: row.get(k) for k in ("external_id", "ingestion_id", "accepted_at", "runtime",
-                                                      "pre_authorization_turns")}
+                                                      "pre_authorization_turns", "partial_turns",
+                                                      "unpaired_tool_calls")}
                              for row in entries[:20]]}
     if a.action in {"allow", "deny"}:
         if a.action == "allow":
@@ -303,8 +317,8 @@ def project_capture(a):
             raise ClientError("Choose a dedicated transcript directory")
         acknowledge(f"Allow {a.runtime} capture to read transcript files from {root}?")
         cfg.setdefault("transcript_roots", {})[a.runtime] = str(root)
-        if a.runtime in {"deepseek-harness", "workbuddy", "doubao-work"}:
-            cfg["harness_watch_since"] = time.time()
+        if a.runtime in {"deepseek-harness", "workbuddy", "doubao-work", "trae", "qoder"} | capture.JOURNAL_RUNTIMES:
+            cfg.setdefault("transcript_roots_since", {})[a.runtime] = time.time()
         atomic_json(profile_key(a.profile) / "config.json", cfg)
         return {"runtime": a.runtime, "source_root": str(root)}
     if a.action == "flush":
@@ -330,14 +344,13 @@ def project_capture(a):
                 updater.scheduled_check()
                 try:
                     api = service_api(a.profile)
-                    outcome = capture.drain(a.profile, api)
-                    if repaired := repair.sweep(a.profile, api, time.time()):
-                        outcome["reconciliation"] = repaired
-                    skills_sync = None
                     try:
                         skills_sync = bundles.sync_configured(a.profile, api)
                     except (ClientError, OSError) as exc:
                         skills_sync = {"error": str(exc)}
+                    outcome = capture.drain(a.profile, api)
+                    if repaired := repair.sweep(a.profile, api, time.time()):
+                        outcome["reconciliation"] = repaired
                     if skills_sync is not None:
                         outcome["team_skills"] = skills_sync
                 except ClientError as exc:
@@ -379,7 +392,23 @@ def enable_project_capture(a, cfg):
     project = project_path(a.project)
     verify_client(a.profile, cfg)
     try:
-        hook = capture.install_hooks(a.runtime, a.profile)
+        if a.runtime == "trae":
+            from .desktop_hooks import TRAE_IDE_REVIEW, TRAE_VERIFY_HOOK, trae_project_path
+
+            hook = capture.install_hooks("trae", a.profile, scope=trae_project_path(project))
+            hook.update(activation="runtime_review_required", next_steps=[TRAE_IDE_REVIEW, TRAE_VERIFY_HOOK])
+        elif a.runtime == "opencode":
+            from .native_hooks import OPENCODE_RELOAD, opencode_project_plugins
+
+            hook = capture.install_hooks("opencode", a.profile, scope=opencode_project_plugins(project))
+            hook.update(activation="server_load_required", next_steps=[OPENCODE_RELOAD])
+        elif a.runtime == "claude-code":
+            from .native_hooks import CLAUDE_PROJECT_REVIEW, claude_project_settings
+
+            hook = capture.install_hooks("claude-code", a.profile, scope=claude_project_settings(project))
+            hook.update(activation="runtime_review_required", next_steps=[CLAUDE_PROJECT_REVIEW])
+        else:
+            hook = capture.install_hooks(a.runtime, a.profile)
         worker = start_capture_worker(a.profile, require_runtime_scope=True)
         with capture.exclusive(profile_key(a.profile) / "capture-policy.lock", wait=True):
             projects = authorize_project(a.profile, project, True, runtime=a.runtime)
@@ -413,7 +442,10 @@ def session(a, cfg):
             return receipts.submit_preview(service_api(a.profile, cfg), a.profile, cfg, body, a.preview)
     mode = cfg.get("tool_content", "text")
     if a.action == "preview-import":
-        payload = transcripts.import_envelope(read_json(a.file), cfg["user_id"], mode)
+        raw = read_json(a.file)
+        runtime = transcripts.obj(transcripts.obj(raw).get("runtime")).get("type")
+        eligible = None if runtime == "hermes-agent" else lambda turn: evolution_eligible(cfg, turn)
+        payload = transcripts.import_envelope(raw, cfg["user_id"], mode, eligible=eligible)
     else:
         turns = transcripts.parse(a.file, a.runtime, a.id)
         if a.from_turn < 1 or (a.to_turn is not None and a.to_turn < a.from_turn):
@@ -423,7 +455,7 @@ def session(a, cfg):
             raise ClientError(f"Only {len(turns)} completed turns; requested range is incomplete")
         turns = turns[a.from_turn - 1:a.to_turn]
         payload = transcripts.envelope(a.runtime, a.id, cfg["user_id"], turns,
-                                       known=bundles.skill_observer(a.profile), tool_content=mode)
+                                       **capture.evidence_options(a.profile, a.runtime, mode))
     if a.out.exists() or a.out.is_symlink():
         raise ClientError("Choose a new preview output file")
     doc = {"binding": [cfg["url"], cfg["tenant"], cfg["user_id"]], "session": payload}
@@ -431,6 +463,7 @@ def session(a, cfg):
         source = payload["runtime_context"]["client_source_id"]
         from .local import fingerprint
         doc["batch_starts"] = ["te-client-" + fingerprint(cfg["user_id"], source, t.key) for t in turns]
+        doc["evidence_paths"] = sorted({p for t in turns for p in {t.cwd, *t.paths}})
     atomic_json(a.out, doc)
     receipts.journal(a.profile, cfg, payload, preview=a.out)
     return {"preview": str(a.out), "session_id": payload["session_id"], "turns": len(payload["turns"]),
@@ -461,7 +494,10 @@ def skills(a, cfg):
         return next(iter(results.values())) if len(results) == 1 else results
     if not a.preview and not a.name and not a.all:
         raise ClientError("Select --name or explicitly select --all to install published bundles")
-    return bundles.fetch(api, a.profile, a.dest or bundles.default_skill_dir(a.runtime),
+    dest = a.dest or bundles.skill_dest(a.profile, a.runtime)
+    if dest is None:
+        raise ClientError("No team Skill directory configured for this Runtime; run configure or pass --dest")
+    return bundles.fetch(api, a.profile, dest,
                          names=a.name, preview=a.preview)
 
 
@@ -484,7 +520,7 @@ def status(a):
         "runtimes": runtimes,
         "skill_reporting": skill_reporting,
         "completion_setup": configure.completion_setup(a.profile, cfg, skill_reporting),
-        "installed_team_skills": bundles.installed_skills(a.profile),
+        "installed_team_skills": bundles.installed_skills(a.profile, getattr(a, "runtime", None)),
         "features": features,
         "authorized_projects": capture_policy(a.profile),
         "runtime_projects": runtime_capture_policy(a.profile),
@@ -585,7 +621,8 @@ def build_parser():
     connections = main.add_parser("connections", help="List local connections or resolve a project's automatic target")
     connections.add_argument("--project", type=Path)
     connections.add_argument("--runtime", choices=configure.RUNTIME_KEYS)
-    main.add_parser("status", help="Show configured coding Agent capabilities without secrets")
+    p = main.add_parser("status", help="Show configured coding Agent capabilities without secrets")
+    p.add_argument("--runtime", choices=configure.RUNTIME_KEYS, help="Show installed team Skills for this runtime only")
     updates = main.add_parser("update", help="Manage signed portable client updates").add_subparsers(
         dest="action", required=True,
     )
@@ -617,6 +654,9 @@ def build_parser():
     actions.add_parser("recent", help="List the most recent background acceptance receipts, not Session content")
     actions.add_parser("gaps", help="List locally observed reporting gaps and original file paths; no upload")
     actions.add_parser("flush")
+    q = actions.add_parser("qwenwork-hook-config", help="Prepare private enterprise HTTP Hook configuration")
+    q.add_argument("--port", type=int, default=17644)
+    actions.add_parser("qwenwork-hook-serve", help="Start the authenticated local QwenWork Hook listener")
     for action in ("allow", "deny"):
         actions.add_parser(action).add_argument("project", type=Path)
     for action in ("install", "uninstall", "hook"):
@@ -697,6 +737,8 @@ def main(argv=None):
     try:
         if a.command == "capture" and a.action == "hook":
             capture.hook_stdin(a.profile, a.runtime)
+            if a.runtime == "cursor":
+                print("{}")  # A neutral native response, including when capture is unauthorized.
             return 0
         if a.command == "capture" and a.action == "adapter":
             if a.check is not None:

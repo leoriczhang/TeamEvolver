@@ -32,6 +32,18 @@ _RENUMBERED_MIGRATIONS = {
     18: ("managed_agents", "ad8aaf3d9abe8f737864cd8d6bada95b8914880a2445cdaecb90625ab18020cb"),
 }
 
+# 3882e1d changed only comments in these three published migrations. Accept
+# each exact old/new file pair without relaxing drift detection for any other
+# file or changing the checksum already recorded in a database.
+_PACKAGE_RENAME_CHECKSUMS = {
+    (1, "init", "8dfc40dc40a92064ab0cef1bbc9b316573ef044fd9ecf00f4968a75bfb5579e2"):
+        "ef0baeaf9b8e99e5aadbbfe9c05d0cc18f99317088dfa51e9d8c6cc4608a0c4c",
+    (2, "session_ingestion", "3d7a13841e31e950ca0b6eb885e3068e2471a2b6658025dbdef5d8cb0da86992"):
+        "71147e263e67c4ebb862d8e832daa6cf80ea825c1febb44831113876796ca92e",
+    (3, "skills", "a4a4c51f6ffd6726b47a038b0dddd7adc9effd6567fdf916fd0f7938b9324a90"):
+        "0e5997bd2fc1ce0fbc9554069980d57e1bc6ab6f47197a40ed499cce2cad4a7f",
+}
+
 # schema_versions is the runner's own ledger. It is bootstrapped before any
 # migration so the very first apply can record itself.
 _SCHEMA_VERSIONS_DDL = """
@@ -96,8 +108,8 @@ class SchemaRunner:
         """Apply all pending migrations on *conn* (a platform/admin connection).
 
         Returns a summary: ``{"applied": [...], "skipped": [...], "pending": [...]}``.
-        Aborts (ValueError) if a recorded version's checksum differs from the
-        on-disk file — committed migrations are immutable.
+        Aborts (ValueError) on checksum drift other than explicitly recognized
+        historical variants — committed migrations are immutable.
         """
         migrations = discover_migrations(self._schema_dir)
         await self._ensure_ledger(conn)
@@ -114,10 +126,12 @@ class SchemaRunner:
         # Validate all recorded entries before executing any pending migration.
         for mig in migrations:
             recorded = applied.get(mig.version)
-            if recorded is not None and recorded[1] != expected[mig.version][1]:
+            current = expected[mig.version][1]
+            legacy = _PACKAGE_RENAME_CHECKSUMS.get((mig.version, mig.name, current))
+            if recorded is not None and recorded[1] != current and recorded != (mig.name, legacy):
                 raise ValueError(
                     f"schema version {mig.version} ({mig.name}) checksum mismatch: "
-                    f"recorded {recorded[1][:12]}…, file {expected[mig.version][1][:12]}…; "
+                    f"recorded {recorded[1][:12]}…, file {current[:12]}…; "
                     "committed migrations must not be edited"
                 )
 

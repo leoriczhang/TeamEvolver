@@ -159,13 +159,17 @@ def _analysis_turns(session):
     output = []
     for idx, turn in enumerate(session.get("turns") or [], 1):
         output.append(turn)
+        child_traces = {t.get("session_thread_id"): t.get("trace_id") for t in turn.get("agent_threads") or []
+                        if isinstance(t, dict) and t.get("trace_id")}
         for thread in turn.get("agent_threads") or []:
-            if not isinstance(thread, dict) or not (thread.get("messages") or thread.get("tool_calls")):
+            if not isinstance(thread, dict) or not (thread.get("messages") or thread.get("tool_calls")
+                                                    or thread.get("response_text")):
                 continue
             parent = _turn_trace_id(turn, idx)
             output.append({
                 **thread, "trace_id": thread.get("trace_id") or parent + ":thread:" + thread["session_thread_id"],
-                "parent_trace_id": parent, "parent_turn_num": idx,
+                "parent_trace_id": child_traces.get(thread.get("parent_session_thread_id")) or parent,
+                "parent_turn_num": idx,
             })
     return output
 
@@ -195,7 +199,8 @@ def build_trace_payload(
             "prompt": _clip(turn.get("prompt_text", "")),
             "response": _clip(turn.get("response_text", "")),
         }
-        evidence = _build_session_payload({"turns": [turn]})["interactions"][0]
+        evidence = _build_session_payload({"turns": [turn], "runtime_context": session.get("runtime_context")})[
+            "interactions"][0]
         if evidence.get("agent_threads"):
             # Each child is analyzed as its own Trace below. Keep its identity,
             # delegation and outcome on the parent, not another copy of every
@@ -203,13 +208,13 @@ def build_trace_payload(
             evidence["agent_threads"] = [
                 {key: child[key] for key in (
                     "trace_id", "session_thread_id", "agent_name", "parent_trace_id",
-                    "prompt", "response", "used_skills",
+                    "parent_tool_call_id", "prompt", "response", "used_skills",
                 ) if key in child}
                 for child in evidence["agent_threads"]
             ]
         for key in ("tool_calls", "tool_results", "tool_observations", "used_skills", "skill_refs",
                     "agent_threads", "delegation_events", "session_thread_id", "agent_name",
-                    "parent_trace_id", "parent_turn_num", "event_ids"):
+                    "parent_trace_id", "parent_turn_num", "parent_tool_call_id", "event_ids", "capture"):
             if evidence.get(key):
                 entry[key] = evidence[key]
         prm = turn.get("prm_score")

@@ -67,6 +67,22 @@ describe("SessionModal archived conversation", () => {
     expect(mocks.api).toHaveBeenCalledExactlyOnceWith("/api/sessions/versioned/content");
   });
 
+  it("opens the delegated transcript without counting it as a user turn", async () => {
+    mocks.api.mockResolvedValueOnce({summary: {num_turns: 1}, turns_available: true, turns: [{turn_num: 1,
+      agent_threads: [{session_thread_id: "sub-1", agent_name: "Verifier", parent_tool_call_id: "delegate-1",
+        prompt_text: "Check the Skill", response_text: "Child read confirmed", used_skills: ["workflow"],
+        tool_calls: [{id: "read-1", function: {name: "read_file"}}],
+        tool_results: [{tool_call_id: "read-1", content: "Native result"}],
+      }],
+    }]});
+    render(<SessionModal sid="child" initialTab="detail" open onClose={vi.fn()} />);
+    const summary = await screen.findByText("子 Agent · Verifier · 1 次工具调用");
+    fireEvent.click(summary);
+    expect(screen.getByText("委派调用：delegate-1")).toBeTruthy();
+    expect(screen.getByText("Child read confirmed")).toBeTruthy();
+    expect(screen.queryByText("第 2 轮")).toBeNull();
+  });
+
   it("shows all recorded models without attributing them to an unknown turn", async () => {
     mocks.api.mockResolvedValueOnce({summary: {models: ["A","B"]}, turns_available: true,
       turns: [{turn_num: 1, models: ["A","B"]}, {turn_num: 2, models: []}]});

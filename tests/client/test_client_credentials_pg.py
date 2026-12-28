@@ -231,7 +231,26 @@ def test_developer_key_isolated_by_identity_method_and_tenant(pg_env, tmp_path, 
     assert archived["status"] == "archived" and archived["session_id"]
     # Only the owning identity can reconcile. Inspect the stored original and final archives, never echo text.
     start = "te-client-" + "a" * 64
-    native = {**payload, "session_id": start, "runtime_context": {"user_id": "alice", "client_source_id": "b" * 64}}
+    used = {"name": "workflow", "skill_id": "workflow-id", "version": 1}
+    available = {"name": "reference", "skill_id": "reference-id", "version": 2}
+    native = {
+        **payload, "session_id": start, "runtime_context": {"user_id": "alice", "client_source_id": "b" * 64},
+        "runtime": {"type": "antigravity", "agent_graph": {"entry_agent_id": "main", "agents": {
+            "main": {"name": "antigravity", "skills": [used, available]},
+            "child": {"name": "Verifier", "skills": [available]},
+        }}},
+        "turns": [{**payload["turns"][0], "used_skills": ["workflow"],
+                   "tool_calls": [{"id": "delegate", "type": "function", "function": {"name": "invoke_subagent"}}],
+                   "agent_threads": [{"agent_id": "child", "session_thread_id": "child-turn", "trace_id": "child-turn",
+                                      "agent_name": "Verifier", "parent_tool_call_id": "delegate",
+                                      "prompt_text": "Check reference", "response_text": "Verified reference",
+                                      "used_skills": ["reference"],
+                                      "skill_refs": [{**available, "used": True, "source": "tool-path",
+                                                      "event_id": "child-read"}], "unknown": "do not persist"}],
+                   "skill_refs": [{**used, "source": "tool-path", "used": True, "event_id": "native-call"},
+                                  {**available, "source": "configured", "used": False}],
+                   "injected_skills": ["workflow", "reference"]}],
+    }
     assert client.post("/ingest_session", headers=headers, json=native).status_code == 202
     assert client.post("/ingest_session", headers=headers, json={**native, "turns": native["turns"] * 2}
                        ).status_code == 409
@@ -241,6 +260,17 @@ def test_developer_key_isolated_by_identity_method_and_tenant(pg_env, tmp_path, 
     pg_env.tx.pool.run(run_worker())
     coverage = client.get("/api/session-intake/push-status", headers=headers, params=query).json()["coverage"]
     assert coverage[0]["received"] == coverage[0]["archived"]
+
+    async def stored_projection(conn):
+        return await conn.fetchval(f"SELECT meta FROM {pg_env.schema}.sessions WHERE source='push' AND external_id=$1",
+                                   start)
+
+    projected = pg_env.tx.run_tenant_tx("alpha", stored_projection)
+    projected = json.loads(projected) if isinstance(projected, str) else projected
+    assert set(projected["available_skills"]) == {"workflow", "reference"}
+    assert projected["used_skills"] == ["workflow", "reference"]
+    attribution = {r["name"]: (r["version"], r["agent_id"]) for r in projected["used_skill_versions"]}
+    assert attribution == {"workflow": ("1", "main"), "reference": ("2", "child")}
     assert "Fix the build" not in json.dumps(coverage)
     assert client.get("/api/session-intake/push-status", headers=headers, params={**query, "user_id": "bob"}
                       ).status_code == 403

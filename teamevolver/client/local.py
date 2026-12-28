@@ -72,6 +72,33 @@ def config(name):
     return value
 
 
+def evolution_covers(cfg, paths):
+    """Check the configured Evidence scope without sharing local paths."""
+    policy = (cfg.get("features") or {}).get("evolution")
+    if not isinstance(policy, dict):
+        return True  # Older/manual client configurations did not declare a preference.
+    if policy.get("contribute") is not True:
+        return False
+    if policy.get("scope") == "global":
+        return True
+    project = cfg.get("setup_project")
+    if policy.get("scope") != "project" or not isinstance(project, str) or not Path(project).is_absolute():
+        return False
+    root = Path(project).resolve()
+    return bool(paths) and all(path and Path(path).is_absolute() and Path(path).resolve().is_relative_to(root)
+                               for path in paths)
+
+
+def evolution_eligible(cfg, turn):
+    return evolution_covers(cfg, {turn.cwd, *turn.paths})
+
+
+def evolution_retry_allowed(cfg, runtime, payload, paths):
+    """Never widen contribution or mutate the bytes of an unconfirmed upload."""
+    return (runtime == "hermes-agent" or all(t.get("evolution_eligible") is False for t in payload["turns"])
+            or evolution_covers(cfg, paths))
+
+
 def connection_profiles():
     """Public view of saved local profiles; never read credentials."""
     profiles = []

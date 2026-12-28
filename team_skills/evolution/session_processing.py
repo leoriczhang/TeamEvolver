@@ -5,6 +5,7 @@ import asyncio
 import copy
 from datetime import datetime, timezone
 
+from session_ingestion.evolution_consent import allows_evolution
 from session_ingestion.schemas import session_payload_hash
 from team_skills.config import evidence_thresholds
 from team_skills.evolution.stages.aggregate import aggregate_sessions_by_skill
@@ -18,6 +19,8 @@ async def load_sessions(descriptors: list[dict], payloads) -> list[dict]:
         raw = await asyncio.to_thread(payloads.get_session, descriptor["content_ref"])
         if session_payload_hash(raw) != descriptor["content_hash"]:
             raise ValueError("Session content hash changed after acceptance")
+        if not allows_evolution(raw):
+            continue
         session = copy.deepcopy(raw)
         if not session_has_merged_outputs(session):
             raise ValueError("Session requires mandatory ingest analysis before Skill Evolution")

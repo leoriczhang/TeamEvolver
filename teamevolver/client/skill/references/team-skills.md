@@ -1,5 +1,9 @@
 # Team Skills and self-evolution
 
+When a full sync encounters an unmanaged or locally modified Skill, TE keeps
+it intact and continues syncing the other bundles. Check the per-Skill state
+in the result; do not describe a skipped bundle as installed or available.
+
 ## Sync published team Skills
 
 The profile stores the team Skill sync mode and install directory chosen in
@@ -17,7 +21,9 @@ Commands:
 - `te skills sync`: sync all published team Skills into the configured
   directory (supports `--dest` and `--preview`).
 - `te skills pull --name NAME --runtime RUNTIME`: preview or install selected
-  Skills with full verification.
+  Skills in that runtime's configured directory with full verification.
+- `te status --runtime RUNTIME`: check verified installed team Skills for the
+  runtime actually executing the task.
 
 Installs are tracked in the profile's managed index. The client refuses to
 overwrite an unmanaged Skill or a locally changed managed Skill, and verifies
@@ -37,12 +43,27 @@ installation from this profile. A missing catalog entry alone does not remove it
 - `global`: Sessions from all authorized projects on this machine may be used as
   evidence.
 
-Sessions become evidence only after they are reported (automatically by the
-configured Hook/worker, by Skill-triggered reporting in Trae and other coding
-Agents, or manually after preview and confirmation) and archived by TE. Actual
-team Skill usage is verified from reads of the real installed
-`SKILL.md` files, so keep installed team Skills intact and let the Agent read
-them when using them.
+With `none`, TE still accepts authorized reports and can analyze them, but the
+conversation is excluded from team Skill Evolution Evidence. This applies to
+new reports; it does not rewrite earlier archives. If a queued upload is still
+unconfirmed when its Evidence scope narrows, the client holds it for review
+instead of retrying it under the old scope or rewriting its bytes.
+
+Sessions become evidence only after they are reported and analyzed by TE. The
+archive distinguishes the **available team Skill catalog** (verified managed
+installs) from **actual use** (successful native Skill activation or a recorded
+read of `SKILL.md`, including a standalone local Skill). A local Skill with the
+same name is not automatically a team version. The client links observed reads
+to the original tool event and only pins a team version when it can verify the
+bundle and execution evidence. Omit mode keeps the evidence/IDs without the
+tool bodies. The available catalog is taken at turn start. If a sync runs
+during the turn, the native tool result and local install history can verify
+the version actually used. If more than one installed version has the same
+observed contents, the client does not guess the version.
+When ZCode Desktop returns a native unchanged-file receipt, the same Session's
+previous complete read can verify the version without replacing the receipt text.
+Keep team Skill bundles intact and actually load the applicable
+Skill; don't list it as used merely because it was synced.
 
 The TE console's tenant-level automatic evolution switch and publication policy
 are separate from this client configuration. If the user asks why no new
