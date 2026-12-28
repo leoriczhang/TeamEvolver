@@ -21,6 +21,7 @@ _LOGOS = {
     "pi-agent": ("pi-agent.svg", "#fff"),
     "zcode": ("zcode.png", "#fff"),
     "kimi-code": ("kimi-code.png", "#fff"),
+    "antigravity": ("antigravity.svg", "#fff"),
 }
 
 

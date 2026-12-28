@@ -36,6 +36,7 @@
 <p>
   <img src="./docs/assets/readme/logos/codex.svg" width="16" height="16" alt=""> Codex &nbsp;
   <img src="./docs/assets/readme/logos/claude-code.svg" width="16" height="16" alt=""> Claude Code &nbsp;
+  <img src="./docs/assets/readme/logos/antigravity.svg" width="16" height="16" alt=""> Antigravity &nbsp;
   <img src="./docs/assets/readme/logos/kimi-code.png" width="16" height="16" alt=""> Kimi Code &nbsp;
   <img src="./docs/assets/readme/logos/trae.svg" width="16" height="16" alt=""> Trae &nbsp;
   <img src="./docs/assets/readme/logos/hermes-agent.png" width="16" height="16" alt=""> Hermes Agent &nbsp;

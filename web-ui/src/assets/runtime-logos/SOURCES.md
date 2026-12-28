@@ -13,3 +13,4 @@ Use the exact product mark from the vendor's brand resources, official product s
 | `zcode.png` | [ZCode 4.2.1 Linux release](https://zcode.z.ai/en/changelog), `usr/share/icons/hicolor/64x64/apps/zcode.png` |
 | `claude-code.svg` | Claude model mark (starburst); official icon at [claude.com/icon.png](https://claude.com/icon.png), vector path from [Simple Icons `claude`](https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/claude.svg) |
 | `kimi-code.png` | Kimi model app icon from [kimi.com/pwa-192.png](https://www.kimi.com/pwa-192.png), resized to 128 px |
+| `antigravity.svg` | [Google Antigravity press assets](https://antigravity.google/press/), icon full color (`antigravity-symbol-full-color.svg`), vector mirrored by `@lobehub/icons-static-svg` |

@@ -1,4 +1,5 @@
 import { Bot } from "lucide-react";
+import antigravityLogo from "@/assets/runtime-logos/antigravity.svg";
 import chatgptLogo from "@/assets/runtime-logos/chatgpt.svg";
 import claudeCodeLogo from "@/assets/runtime-logos/claude-code.svg";
 import cursorLogo from "@/assets/runtime-logos/cursor.svg";
@@ -30,7 +31,7 @@ const teConnectRuntimes: readonly (readonly [string, RuntimeMark])[] = [
   ["pi-agent", { label: "Pi Agent", logo: piLogo, tile: "bg-white ring-border" }],
   ["zcode", { label: "ZCode", logo: zcodeLogo }],
   ["kimi-code", { label: "Kimi Code", logo: kimiCodeLogo, tile: "bg-white ring-border" }],
-  ["antigravity", { label: "Antigravity" }],
+  ["antigravity", { label: "Antigravity", logo: antigravityLogo, tile: "bg-white ring-border" }],
 ];
 
 export const teConnectRuntimeIds = teConnectRuntimes.map(([id]) => id);
