@@ -335,6 +335,7 @@ async def run_skill_agent(
     from team_skills.evolution.source_context import contract_card, current_prompt_card
     methods = (evolution_context or {}).get("corroborated_methodologies") or []
     recurring = (evolution_context or {}).get(CONTEXT_KEY) or []
+    rejections = (evolution_context or {}).get("recent_rejections") or []
     method_sources = {s["session_id"]: s for s in sessions if s.get("session_id")}
     exact_context = {
         **({"confirmed_consolidations": history} if
@@ -348,6 +349,7 @@ async def run_skill_agent(
         **({"current_ma_prompt": card} if (card := current_prompt_card(
             (evolution_context or {}).get("_ma_current_skill_prompt"))) else {}),
         "corroborated_user_methods": methodology_card(evolution_context),
+        **({"recent_rejections": rejections} if rejections else {}),
         **({CONTEXT_KEY: recurring} if recurring else {}),
     }
     registry = ToolRegistry(ctx, max_calls_per_round=max_tool_calls_per_round)

@@ -91,6 +91,9 @@ export const publishMAPromptWorkspace = (id: string, body: MAPromptRelease) =>
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+export const deleteConnection = (id: string) => api<MAJob>(path(id), {
+  method: "DELETE", headers: { "Idempotency-Key": createRequestId() },
+});
 export const saveConnection = (body: Record<string, unknown>, id?: string) =>
   api<MAJob | MAConnection>(id ? path(id) : root, {
     method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestId() },

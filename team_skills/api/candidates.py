@@ -403,7 +403,7 @@ def create_router(services, **kwargs):
     @router.post(
         "/api/skill-candidates/{candidate_id}/reject",
         summary="驳回候选",
-        description="驳回候选并可附原因分类和说明；成功时返回 rejected 和审阅反馈。",
+        description="驳回候选时需填写说明，可选原因分类；成功时返回 rejected 和审阅反馈。",
     )
     async def reject(candidate_id: str, request: Request):
         reviewer = actor(request)
@@ -420,6 +420,8 @@ def create_router(services, **kwargs):
             async with tx.tenant_tx(current_tenant_id()) as conn:
                 item = await repo.require(conn, candidate_id, for_update=True)
                 if item["status"] != "rejected":
+                    if not rejection.get("reason"):
+                        raise HTTPException(400, "驳回候选必须填写驳回说明")
                     item = await repo.transition(
                         conn, tenant_id=current_tenant_id(), candidate_id=candidate_id, to_status="rejected",
                         actor=reviewer, reason="manual review", expected_revision=revision,

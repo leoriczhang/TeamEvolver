@@ -32,9 +32,12 @@ describe("candidate replay state", () => {
     render(<CandidateReviewView active canManage />);
     fireEvent.click(await screen.findByRole("button", { name: "驳回" }));
     const dialog = await screen.findByRole("dialog", { name: "驳回候选" });
+    const submit = within(dialog).getByRole("button", { name: "确认驳回" }) as HTMLButtonElement;
     fireEvent.change(within(dialog).getByLabelText("原因分类（选填）"), { target: { value: "team_policy" } });
-    fireEvent.change(within(dialog).getByLabelText("驳回说明（选填）"), { target: { value: "客户特例不能沉淀为通用步骤" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "确认驳回" }));
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("驳回说明（必填）"), { target: { value: "客户特例不能沉淀为通用步骤" } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("/api/skill-candidates/candidate/reject", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ category: "team_policy", reason: "客户特例不能沉淀为通用步骤", candidate_revision: 3 }),

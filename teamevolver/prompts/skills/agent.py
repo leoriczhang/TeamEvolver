@@ -127,6 +127,12 @@ These are existing proposals, not validated truth. Read relevant candidates with
 """
 )
 
+RECENT_REJECTIONS_CARD = (
+    """## 最近被驳回的候选（同一 Skill）
+这些是本 Skill 近期被人工驳回的候选记录（含驳回原因、原改动摘要），是待核对的历史约束，不是成功经验，也不自动禁止新改动。先对照驳回原因和改动摘要：若本轮方案与其中某个方向实质相同，只有在 rationale 中引用对应 candidate_id 并说明本轮新证据如何满足驳回时写明的重提条件（或该约束已不成立）时才可提案；否则换方向或 skip。不要只改写标题或措辞就当作新方案。
+"""
+)
+
 EDIT_ANCHOR_NOTE = '摘要不是逐字编辑锚点；编辑前可用 read_skill 重新读取正文。'
 
 PLAN_ACCEPTED_NOTICE = '计划已确认。现在按计划调用工具，或直接提交 final；不要再次输出 plan。'

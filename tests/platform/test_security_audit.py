@@ -143,3 +143,92 @@ def test_rule_redaction_catches_unknown_chinese_passphrase_and_json_escaped_secr
     assert "real-secret-9876" not in redacted
     assert counts["chinese_secret"] == 1
     assert counts["secret_assignment"] == 1
+
+
+def test_structural_ids_survive_llm_audit_while_content_is_redacted():
+    class IdFlaggingLLM:
+        model = "fake-security-auditor"
+
+        async def chat(self, messages, **kwargs):
+            payload = json.loads(messages[1]["content"])
+            findings = []
+            for chunk in payload["chunks"]:
+                if "BLUE-MOON-7741" in chunk["text"]:
+                    findings.append({"id": chunk["id"], "text": "BLUE-MOON-7741"})
+                for value in (
+                    "ma_7a258783941d4c95948d3f7e2a7f3658",
+                    "sevt-20261228033517-vz04hws863",
+                    "sthr-20261228033320-yegils2j8j",
+                ):
+                    if value in chunk["text"]:
+                        findings.append({"id": chunk["id"], "text": value})
+            return json.dumps({"findings": findings})
+
+    session = {
+        "session_id": "session_ma_x",
+        "runtime": {
+            "type": "managed-agents",
+            "connection_id": "ma_7a258783941d4c95948d3f7e2a7f3658",
+            "environment": {"config": {"build_script": "echo ma_7a258783941d4c95948d3f7e2a7f3658"}},
+        },
+        "runtime_context": {
+            "connection_id": "ma_7a258783941d4c95948d3f7e2a7f3658",
+            "source_session_id": "sesn-1",
+        },
+        "meta": {
+            "ma_connection_id": "ma_7a258783941d4c95948d3f7e2a7f3658",
+            "ma_parent_session_id": "sesn-1",
+            "ma_range_id": "ma-range:abc",
+            "ma_end_event_id": "sevt-20261228033517-vz04hws863",
+            "title": "读取 BLUE-MOON-7741",
+        },
+        "turns": [{
+            "prompt_text": "暗码是 BLUE-MOON-7741",
+            "event_ids": ["sevt-20261228033517-vz04hws863"],
+            "session_thread_id": "sthr-20261228033320-yegils2j8j",
+            "messages": [{
+                "role": "user", "content": "暗码是 BLUE-MOON-7741",
+                "event_id": "sevt-20261228033517-vz04hws863",
+                "session_thread_id": "sthr-20261228033320-yegils2j8j",
+            }],
+            "agent_threads": [{
+                "event_ids": ["sevt-20261228033517-vz04hws863"],
+                "messages": [{"content": "BLUE-MOON-7741"}],
+            }],
+            "tool_calls": [{
+                "id": "sevt-20261228033517-vz04hws863",
+                "event_id": "sevt-20261228033517-vz04hws863",
+            }],
+        }],
+    }
+    redacted, report = asyncio.run(SecurityAuditor(llm_client=IdFlaggingLLM()).audit_session(session))
+    assert redacted["runtime"] == session["runtime"]
+    assert redacted["runtime_context"] == session["runtime_context"]
+    assert redacted["meta"]["ma_connection_id"] == "ma_7a258783941d4c95948d3f7e2a7f3658"
+    assert redacted["meta"]["ma_parent_session_id"] == "sesn-1"
+    assert redacted["meta"]["ma_range_id"] == "ma-range:abc"
+    assert redacted["meta"]["ma_end_event_id"] == "sevt-20261228033517-vz04hws863"
+    assert redacted["turns"][0]["event_ids"] == ["sevt-20261228033517-vz04hws863"]
+    assert redacted["turns"][0]["messages"][0]["event_id"] == "sevt-20261228033517-vz04hws863"
+    assert redacted["turns"][0]["messages"][0]["session_thread_id"] == "sthr-20261228033320-yegils2j8j"
+    assert redacted["turns"][0]["tool_calls"][0]["id"] == "sevt-20261228033517-vz04hws863"
+    assert redacted["turns"][0]["agent_threads"][0]["event_ids"] == ["sevt-20261228033517-vz04hws863"]
+    assert "BLUE-MOON-7741" not in redacted["turns"][0]["prompt_text"]
+    assert "BLUE-MOON-7741" not in redacted["turns"][0]["messages"][0]["content"]
+    assert "BLUE-MOON-7741" not in redacted["meta"]["title"]
+    assert report.llm_findings >= 1
+
+
+def test_rule_redaction_skips_structural_fields():
+    from teamevolver.security.sensitive_audit import rule_redact_value
+
+    fixed, counts = rule_redact_value({
+        "session_id": "password=secret123",
+        "runtime": {"connection_id": "tevt_abcdef1234567890"},
+        "turns": [{"event_ids": ["tevt_abcdef1234567890"], "prompt_text": "TE_KEY=tevt_secret1234567890"}],
+    })
+    assert fixed["session_id"] == "password=secret123"
+    assert fixed["runtime"]["connection_id"] == "tevt_abcdef1234567890"
+    assert fixed["turns"][0]["event_ids"] == ["tevt_abcdef1234567890"]
+    assert fixed["turns"][0]["prompt_text"] == "TE_KEY=[redacted]"
+    assert sum(counts.values()) >= 1

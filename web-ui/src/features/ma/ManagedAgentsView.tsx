@@ -8,8 +8,8 @@ import EvolutionPolicy from "@/features/settings/EvolutionPolicy";
 import TenantKeyViewer from "@/features/tenants/TenantKeyViewer";
 import { PlugZap, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { followMAJob, maConnection, maConnections, maReleases, maResources, saveConnection, startMAJob,
-  type MAConnection, type MAJob, type MARelease, type MAResource } from "./api/client";
+import { deleteConnection, followMAJob, maConnection, maConnections, maReleases, maResources, saveConnection,
+  startMAJob, type MAConnection, type MAJob, type MARelease, type MAResource } from "./api/client";
 import ConnectionForm from "./ConnectionForm";
 import ReleaseHistory, { maTime } from "./ReleaseHistory";
 import ResourceBindings from "./ResourceBindings";
@@ -126,6 +126,29 @@ export default function ManagedAgentsView({ active, canManage = false, onboardin
     } catch (e) { setError(e instanceof Error ? e.message : "更新失败"); }
     finally { setBusy(false); }
   }
+  async function remove() {
+    if (!detail || busy) return;
+    if (!window.confirm(`确认删除 MA 连接「${detail.config.display_name}」？该连接的会话、候选、经验、数据集和回放记录会一起删除，Skill 定义保留。`)) return;
+    setBusy(true); setError("");
+    try {
+      const job = await deleteConnection(selected);
+      if (!job?.job_id) throw new Error("删除任务受理失败");
+      setJobStatus("已受理 · " + job.job_id);
+      const signal = lifetime.current?.signal || new AbortController().signal;
+      await followMAJob(job, signal, status => setJobStatus(`${job.job_id} · ${status}`));
+      if (signal.aborted) return;
+      setJobStatus("任务完成 · " + job.job_id);
+      const list = await maConnections();
+      setConnections(list.connections);
+      setSelected(list.connections[0]?.connection_id || "");
+      setDetail(null);
+      setResources(null);
+      setReleases(null);
+      setLoadErrors({});
+    } catch (e) {
+      if (!lifetime.current?.signal.aborted) setError(e instanceof Error ? e.message : "删除失败");
+    } finally { setBusy(false); }
+  }
   const guided = !!onboardingUser;
   const allowCreate = canManage && (!guided || firstSetup === false || modelVerified);
   const firstReady = !!detail && detail.enabled && detail.status === "ready" &&
@@ -192,6 +215,7 @@ export default function ManagedAgentsView({ active, canManage = false, onboardin
               {canManage && <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => setForm("edit")}>编辑</Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={toggle}>{detail.enabled ? "暂停" : "恢复"}</Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={remove}>删除</Button>
               </div>}</div>
             <div className="mt-5 grid gap-3 text-xs sm:grid-cols-3">
               <div>最近采集<p className="mt-1 font-semibold">{maTime(detail.last_collected_at)}</p></div>

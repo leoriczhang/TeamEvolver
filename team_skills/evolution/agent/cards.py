@@ -17,6 +17,7 @@ from teamevolver.prompts.skills.agent import (
     DISTILLED_EXPERIENCE_CARD,
     HISTORY_RECALL_GUIDANCE,
     PENDING_CANDIDATE_GUIDANCE,
+    RECENT_REJECTIONS_CARD,
     RECURRING_EXPERIENCE_CARD,
     RECURRING_SCENARIO_CARD,
     SKILL_OUTLINE_READ_GUIDANCE,
@@ -276,6 +277,8 @@ def build_round1_user_msg(
     if pending:
         parts.append(PENDING_CANDIDATE_GUIDANCE
                      + json.dumps(pending, ensure_ascii=False))
+    if rejections := (evolution_context or {}).get("recent_rejections"):
+        parts.append(RECENT_REJECTIONS_CARD + json.dumps(rejections, ensure_ascii=False))
     if stage == "evolve_skill":
         parts.append(build_skill_outline_card(current_skill))
         paths = sorted(path for path in (current_skill or {}).get("_editable_bundle_files", {})

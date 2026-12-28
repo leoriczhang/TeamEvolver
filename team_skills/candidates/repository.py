@@ -83,6 +83,58 @@ def _loads(value: Any) -> Any:
     return json.loads(value)
 
 
+def _clip(value: Any, limit: int) -> str:
+    text = str(value or "").strip()
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _rejection_feedback(value: Any) -> dict[str, str]:
+    raw = _loads(value)
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        key: _clip(raw[key], 600)
+        for key in ("category", "reason") if raw.get(key)
+    }
+
+
+def _changes_summary(value: Any, *, diff_limit: int) -> tuple[list[dict[str, str]], str]:
+    changes = _loads(value)
+    files, diffs = [], []
+    for change in changes if isinstance(changes, list) else []:
+        if not isinstance(change, dict) or not change.get("path"):
+            continue
+        files.append({"path": str(change["path"]), "status": str(change.get("status") or "")})
+        part = str(change.get("diff") or change.get("reason") or "").strip()
+        if part:
+            diffs.append(part)
+    if len(files) > 10:
+        files = [*files[:10], {"path": f"…（另有 {len(files) - 10} 个文件）", "status": ""}]
+    return files, _clip("\n".join(diffs), diff_limit)
+
+
+_CHANGED_FILES_SQL = """CASE
+    WHEN jsonb_typeof(c.detail #> '{bundle_diff,files}') = 'array' THEN
+        COALESCE((
+            SELECT jsonb_agg(jsonb_build_object(
+                'path', f->>'path', 'status', f->>'status',
+                'diff', left(coalesce(f->>'diff', ''), 1500)
+            ) ORDER BY f->>'path')
+            FROM jsonb_array_elements(c.detail #> '{bundle_diff,files}') f
+            WHERE f->>'status' <> 'unchanged'
+        ), '[]'::jsonb)
+    WHEN jsonb_typeof(c.detail->'file_changes') = 'array' THEN
+        COALESCE((
+            SELECT jsonb_agg(jsonb_build_object(
+                'path', f->>'path', 'status', coalesce(f->>'operation', ''),
+                'reason', left(coalesce(f->>'reason', ''), 300)
+            ))
+            FROM jsonb_array_elements(c.detail->'file_changes') f
+        ), '[]'::jsonb)
+    ELSE '[]'::jsonb
+END"""
+
+
 class CandidateRepository:
     """Persistence for candidates and their audited state transitions."""
 
@@ -283,17 +335,67 @@ class CandidateRepository:
             out.append(item)
         return out
 
+    async def recent_rejections(self, conn: Any, skill_name: str, *, limit: int = 5) -> list[dict[str, Any]]:
+        """Recent rejected Candidates for one Skill, for the next planning context."""
+        limit = max(1, min(20, int(limit)))
+        rows = await conn.fetch(
+            "SELECT c.candidate_id, c.revision, c.verdict, c.decided_at, "
+            "c.detail->>'rationale' AS rationale, " + _CHANGED_FILES_SQL + " AS changes, "
+            "rej.rejection AS rejection "
+            f"FROM {self._schema}.skill_candidates c LEFT JOIN LATERAL ("
+            "SELECT e.detail->'rejection' AS rejection "
+            f"FROM {self._schema}.skill_candidate_events e "
+            "WHERE e.tenant_id=c.tenant_id AND e.candidate_id=c.candidate_id "
+            "AND e.kind='transition' AND e.to_status='rejected' "
+            "ORDER BY e.seq DESC LIMIT 1) rej ON TRUE "
+            "WHERE c.skill_name=$1 AND c.status='rejected' "
+            "AND coalesce(rej.rejection->>'category', '') <> 'deferred' "
+            "ORDER BY c.decided_at DESC NULLS LAST, c.candidate_id DESC LIMIT $2",
+            skill_name, limit,
+        )
+        out = []
+        for row in rows:
+            item = dict(row)
+            files, diff = _changes_summary(item.get("changes"), diff_limit=1200)
+            stamp = item.get("decided_at")
+            out.append({
+                "candidate_id": item["candidate_id"],
+                "candidate_revision": int(item["revision"]),
+                "verdict": str(item.get("verdict") or ""),
+                "decided_at": stamp.isoformat() if hasattr(stamp, "isoformat") else str(stamp or ""),
+                "rationale": _clip(item.get("rationale"), 600),
+                "rejection": _rejection_feedback(item.get("rejection")),
+                "changed_files": files,
+                "diff": diff,
+            })
+        return out
+
     async def rejection_sources(self, conn: Any, tenant_id: str) -> list[dict[str, Any]]:
         rows = await conn.fetch(
-            f"SELECT e.candidate_id, e.revision AS candidate_revision, c.skill_name, e.detail->'rejection' AS feedback "
-            f"FROM {self._schema}.skill_candidate_events e "
+            "SELECT e.candidate_id, e.revision AS candidate_revision, c.skill_name, "
+            "e.detail->'rejection' AS feedback, c.detail->>'rationale' AS rationale, "
+            + _CHANGED_FILES_SQL + " AS changes "
+            + f"FROM {self._schema}.skill_candidate_events e "
             f"JOIN {self._schema}.skill_candidates c USING (tenant_id, candidate_id) "
             "WHERE e.tenant_id=$1 AND e.kind='transition' AND e.to_status='rejected' "
             "AND e.detail ? 'rejection' AND e.detail #>> '{rejection,category}' IS DISTINCT FROM 'deferred' "
             "ORDER BY e.created_at DESC, e.candidate_id, e.seq DESC LIMIT 50",
             tenant_id,
         )
-        return [{**dict(row), "feedback": _loads(row["feedback"])} for row in rows]
+        out = []
+        for row in rows:
+            item = dict(row)
+            files, diff = _changes_summary(item.get("changes"), diff_limit=800)
+            out.append({
+                "candidate_id": item["candidate_id"],
+                "candidate_revision": item["candidate_revision"],
+                "skill_name": item["skill_name"],
+                "feedback": _loads(item.get("feedback")),
+                "rationale": _clip(item.get("rationale"), 500),
+                "changed_files": files,
+                "diff": diff,
+            })
+        return out
 
     async def rejected_routing_directions(self, conn: Any, limit: int = 30) -> list[dict[str, Any]]:
         """Team-rejected consolidation directions, newest first, for routing review."""

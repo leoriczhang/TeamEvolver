@@ -56,6 +56,7 @@ def branch(monkeypatch):
     candidates = SimpleNamespace(
         list=AsyncMock(return_value=([], 0)),
         live_for_skill=AsyncMock(return_value=None),
+        recent_rejections=AsyncMock(return_value=[]),
         published_for_head=AsyncMock(return_value=None),
         record_experience_batch=AsyncMock(),
         record_topic_changes=AsyncMock(),
@@ -284,6 +285,36 @@ async def test_explicit_ma_scope_also_filters_historical_planner_evidence(branch
     planner = AsyncMock(return_value={"action": "skip"})
     await branch.run(planner, AsyncMock(return_value=[]), payload={"connection_id": "ma-a"})
     assert {s["session_id"] for s in planner.await_args.kwargs["sessions"]} == {"s1", "s2", "same-ma"}
+
+
+@pytest.mark.asyncio
+async def test_recent_rejections_reach_planner_context_only(branch, monkeypatch):
+    skill = "existing"
+    monkeypatch.setattr(cycle, "groups", lambda sessions: {skill: sessions})
+    branch.library.get_skill.return_value = {"version": 3}
+    branch.library.read_version_bundle = AsyncMock(return_value={
+        "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\nPublished procedure\n",
+    })
+    rejections = [{
+        "candidate_id": "rejected-1", "candidate_revision": 2, "verdict": "reject",
+        "decided_at": "2026-12-01T00:00:00+00:00", "rationale": "Add the customer-only step",
+        "rejection": {"category": "team_policy", "reason": "single customer evidence"},
+        "changed_files": [{"path": "SKILL.md", "status": "modified"}], "diff": "+Add the customer-only step",
+    }]
+    branch.candidates.recent_rejections = AsyncMock(return_value=rejections)
+    seen = {}
+
+    async def planner(**kwargs):
+        seen.update(kwargs["context"])
+        return {"action": "improve_skill", "skill": {"content": "Published procedure\nUpdated."}}
+
+    async def synthesizer(**kwargs):
+        assert "recent_rejections" not in kwargs["evidence_context"]
+        return []
+
+    await branch.run(planner, synthesizer)
+    assert seen["recent_rejections"] == rejections
+    assert branch.candidates.create.await_count == 1
 
 
 @pytest.mark.asyncio

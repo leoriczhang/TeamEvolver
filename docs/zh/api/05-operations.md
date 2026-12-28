@@ -37,6 +37,7 @@
 | --- | --- | --- |
 | 新建连接 | `POST /api/ma/connections` | 填 `display_name`、`entry_agent_id`、`ma_api_key` 和同租户的 `tenant_token`。`provider` 用 `volcengine-managed-agents` 或 `byteplus-managed-agents`；可配 `ma_base_url`、`environment_id`、`replay_enabled`。取 `connection.connection_id`，等自动提交的发现任务完成。 |
 | 读取或更新连接 | `GET /api/ma/connections`；`GET /api/ma/connections/{connection_id}`；`PUT /api/ma/connections/{connection_id}` | 确认连接和回放资源状态。更新时以刚读到的连接 `revision` 作 `expected_revision`；返回 `202` 时等待重新发现。也可用 `POST /api/ma/connections/{connection_id}/discover`（无字段）重做发现。 |
+| 删除连接 | `DELETE /api/ma/connections/{connection_id}` | 先暂停连接；返回删除任务受理回执，按 `status_url` 等完成。删除连接、该连接的 Session 及其证据、经验、候选、数据集与回放产出；Skill 定义保留。 |
 | 核对成员和 Skill | `GET /api/ma/connections/{connection_id}/resources` | 分别传 `kind=agent` 和 `kind=skill`；比较 `record.latest_version` 和 `record.bound_versions`。 |
 | 选择回放入口模型（可选） | `GET /api/ma/connections/{connection_id}/replay-models` | 管理员从 `models` 选 ID，单独 PUT 到连接，提交 `expected_revision` 和 `replay_model_id`；空字符串恢复来源模型。 |
 | 调整已有 Skill 的成员挂载（可选） | `PUT /api/ma/connections/{connection_id}/resources/{skill_name}/bindings` | 用 Skill 资源项的 `revision` 作 `expected_revision`，传完整目标 `agent_ids`。如返回后台任务，完成后回读各成员绑定版本。 |
@@ -56,12 +57,12 @@
 | 查看本轮产出 | `GET /api/skill-evolution/jobs/{job_id}/result`；`GET /api/skill-candidates` | 看 `result.evolutions`；从 `candidate_created` 项取 `candidate_id`，跳过项查 `rationale`。候选列表可按 `scope` 查询。 |
 | 从历史会话提炼经验（可选） | `POST /api/skill-evolution/experience`；`GET /api/skill-evolution/experience` | 提交同一连接的 1–10 个归档 `session_ids` 和 `target_skill`；MA 也可显式传 `connection_id`。用通用进化结果接口查看来源和是否生成候选；GET 可查近期任务。 |
 | 查候选差异 | `GET /api/skill-candidates/{candidate_id}/detail` | 查证据、文件差异、可选改动组 `change_groups` 和当前 `candidate_revision`。 |
-| 从驳回反馈迭代进化黑名单 | `POST /api/skill-evolution/blacklist/draft`；`PUT /api/skill-evolution/prompts/evolution_blacklist` | 用当前配置的 `expected_revision` 请求草稿，再读取任务结果。草稿不改变当前版本。审阅后可保存或切换提示词版本。通过设置中的 `evolve.evolution_blacklist_enabled` 控制是否为新任务注入，默认关闭。任务结果的 `evolution_blacklist` 可核对固定版本。 |
+| 从驳回反馈迭代进化黑名单 | `POST /api/skill-evolution/blacklist/draft`；`PUT /api/skill-evolution/prompts/evolution_blacklist` | 用当前配置的 `expected_revision` 请求草稿，再读取任务结果。草稿输入包含近期驳回记录及其原候选的 `rationale`、`changed_files` 与 diff 摘要；草稿不改变当前版本。审阅后可保存或切换提示词版本。通过设置中的 `evolve.evolution_blacklist_enabled` 控制是否为新任务注入，默认关闭。任务结果的 `evolution_blacklist` 可核对固定版本。 |
 | 预览小批验收 | `GET /api/skill-candidates/release-batch?candidate_id=…&candidate_id=…` | 每批最多五个待审 MA 候选，各取一个真实来源数据集和一个独立历史回归数据集。预览列出固定修订和缺口，不启动回放或发布。 |
 | 执行小批验收 | `POST /api/skill-candidates/release-batch` | 传 `candidate_ids` 数组、预览的 `plan_hash` 和 MA 连接。清单齐全且未变才整批入队，每个候选固定执行所选的两个用例；仅评估。 |
 | 可选：只采纳部分改动 | `POST /api/skill-candidates/{candidate_id}/changes/preview` → `PUT /api/skill-candidates/{candidate_id}/changes` | 从 `change_groups` 取要保留的 ID。预览传 `candidate_revision` 和 `selected_change_ids`；应用时再传预览返回的 `bundle_diff.after_tree_sha256` 作为 `preview_tree_sha256`。返回同一个候选的新修订，不发布。 |
 | 评估当前修订 | `POST /api/skill-candidates/{candidate_id}/evaluate` | 可传 `{"validation_method":"auto"}`，或明确选择 `candidate_execution`、`full_ab`。等任务结束后重新读取详情和回放结论。评估本身不发布。 |
-| 发布或驳回 | `POST /api/skill-candidates/{candidate_id}/validate` 或 `POST /api/skill-candidates/{candidate_id}/reject` | 按验证结论发布时传 `{"mode":"auto","candidate_revision":2}`；人工确认传 `mode: "confirm"`、刚审查的 `candidate_revision`，可加 `confirmation_reason`。`2` 只作示例。人工确认保留实际回放结论。驳回时可传 `candidate_revision`、原因分类 `category` 和说明 `reason`。 |
+| 发布或驳回 | `POST /api/skill-candidates/{candidate_id}/validate` 或 `POST /api/skill-candidates/{candidate_id}/reject` | 按验证结论发布时传 `{"mode":"auto","candidate_revision":2}`；人工确认传 `mode: "confirm"`、刚审查的 `candidate_revision`，可加 `confirmation_reason`。`2` 只作示例。人工确认保留实际回放结论。驳回时 `reason` 必填（最多 2000 字符），可附 `candidate_revision` 和原因分类 `category`；驳回原因与候选改动摘要会作为同一 Skill 下一轮进化的近期驳回记录（`deferred` 暂不推进除外）。 |
 | 确认发布生效 | 重新读取候选详情；MA 再查 `GET /api/ma/connections/{connection_id}/releases` 和资源列表 | 核对内容来源、验证结论、发布人和版本。若业务结果返回独立 `ma.skill` 任务，再查 `GET /api/ma/skill-jobs/{job_id}`。MA 以成员绑定版本为准；通用 Agent 通过 [`GET /sync/skills`](./04-skill-sync.md) 拉取并加载。 |
 | 恢复旧版内容（可选） | `GET /api/skills/{name}/versions` → `POST /api/skills/{name}/rollback?target_version=2` | 用实际目标版本替换 `2`。返回候选后，按同一流程评估、发布并回读；创建回滚候选不会切换线上版本。 |
 

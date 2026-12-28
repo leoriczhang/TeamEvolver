@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from team_skills.evolution.agent import runner
-from team_skills.evolution.agent.cards import build_session_index
+from team_skills.evolution.agent.cards import build_round1_user_msg, build_session_index
 from team_skills.evolution.agent.contract import parse_turn
 from team_skills.evolution.agent.runner import run_skill_agent
 from team_skills.evolution.agent.tools import ToolContext, _tool_read_session
@@ -35,6 +35,19 @@ def test_current_final_envelope_is_accepted() -> None:
     assert parsed["ok"] is True
     assert parsed["type"] == "final"
     assert parsed["decision"]["action"] == "skip"
+
+
+def test_round1_card_renders_recent_rejections() -> None:
+    rejections = [{
+        "candidate_id": "old-1", "candidate_revision": 2, "rationale": "Add rule X",
+        "rejection": {"category": "team_policy", "reason": "single customer evidence"},
+    }]
+    card = build_round1_user_msg(
+        stage="evolve_skill", skill_name="demo", sessions=[], current_skill=None,
+        existing_skill_names=[], evolution_context={"recent_rejections": rejections},
+    )
+    assert "最近被驳回的候选" in card
+    assert "old-1" in card and "single customer evidence" in card
 
 
 def test_slow_planner_reserves_a_final_model_call(monkeypatch):

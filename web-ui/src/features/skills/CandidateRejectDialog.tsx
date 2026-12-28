@@ -27,12 +27,16 @@ export default function CandidateRejectDialog({ name, onClose, onReject }: {
         <DialogHeader>
           <DialogTitle>驳回候选</DialogTitle>
           <DialogDescription className="break-all">
-            {name} 的候选与评估会保留在历史中。理由可用于整理后续进化和经验提炼的提示词。
+            {name} 的候选与评估会保留在历史中。理由会用于本 Skill 下一轮进化的回避依据，并可用于整理进化黑名单。
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={async event => {
           event.preventDefault();
           if (saving) return;
+          if (!reason.trim()) {
+            setError("请填写驳回说明");
+            return;
+          }
           setSaving(true);
           setError("");
           try {
@@ -53,14 +57,14 @@ export default function CandidateRejectDialog({ name, onClose, onReject }: {
             </select>
           </label>
           <label className="grid gap-1.5 text-xs font-medium">
-            驳回说明（选填）
+            驳回说明（必填）
             <Textarea value={reason} disabled={saving} onChange={event => setReason(event.target.value)}
-              maxLength={2000} rows={4} placeholder="例如：只有单一客户的证据，暂不适合写成团队通用步骤。" />
+              maxLength={2000} rows={4} required placeholder="例如：只有单一客户的证据，暂不适合写成团队通用步骤。" />
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>取消</Button>
-            <Button type="submit" variant="destructive" disabled={saving}>
+            <Button type="submit" variant="destructive" disabled={saving || !reason.trim()}>
               {saving ? "驳回中…" : "确认驳回"}
             </Button>
           </DialogFooter>

@@ -64,6 +64,13 @@ async def _handle(task, services):
         connection = await repo.connection(conn, task.subject_id, operation["input"]["revision"])
         if not connection or connection["config_hash"] != operation["input"]["config_hash"]:
             return HandlerResult.fail("ma_config_snapshot_missing")
+        if task.kind == "ma.delete":
+            from .deletion import delete_connection_data
+            await delete_connection_data(
+                conn, schema=repo.schema, tenant_id=task.tenant_id,
+                connection_id=task.subject_id, keep_task_id=task.task_id,
+            )
+            return HandlerResult.succeed(task.task_id)
         if not connection["enabled"]:
             return HandlerResult.cancelled()
         if task.kind != "ma.discover" and connection["status"] not in {"ready", "syncing", "error", "drift"}:

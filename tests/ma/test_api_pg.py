@@ -95,4 +95,82 @@ def test_console_rbac_secret_redaction_cas_and_data_plane_etag(pg_env):
                 "Authorization": "Bearer tevt_test", "If-None-Match": published.headers["etag"],
             })
             assert cached.status_code == 304
+            assert (await client.delete("/api/ma/connections/generic")).status_code == 403
+            assert (await client.delete("/api/ma/connections/generic", headers=headers)).status_code == 409
+            paused = await client.put("/api/ma/connections/generic", headers=headers,
+                                      json={"expected_revision": 3, "enabled": False})
+            assert paused.status_code == 200 and paused.json()["revision"] == 4
+            accepted = await client.delete("/api/ma/connections/generic", headers=headers)
+            assert accepted.status_code == 202
+            delete_job = accepted.json()["job_id"]
+            from team_ma.deletion import delete_connection_data
+
+            async with pg_env.tx.tenant_tx("alpha") as conn:
+                operation = await MARepository(pg_env.tx).operation(conn, delete_job)
+                assert operation["kind"] == "ma.delete"
+                schema = pg_env.schema
+                await conn.execute(
+                    f"INSERT INTO {schema}.sessions(tenant_id,session_id,ingestion_id,meta,content_ref,content_hash) "
+                    "VALUES('alpha','s-1','ing-1','{\"ma_connection_id\":\"generic\"}','ref','hash-1')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.ingestions(tenant_id,ingestion_id,source) VALUES('alpha','ing-1','pull')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.storage_objects(tenant_id,key,content,content_hash) "
+                    "VALUES('alpha','ingest/alpha/ing-1.json',decode('78','hex'),'x')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.skill_evidence(tenant_id,skill_name,session_id,content_hash,projection) "
+                    "VALUES('alpha','note','s-1','hash-1','{}')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.skill_experience_sessions(tenant_id,session_id,content_hash,command_id) "
+                    "VALUES('alpha','s-1','hash-1','cmd-1')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.skill_candidates(tenant_id,candidate_id,skill_name,detail,validate_task_id) "
+                    "VALUES('alpha','cand-1','note','{\"session_ids\":[\"s-1\"]}','evaluate:cand-1:r1')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.datasets(tenant_id,dataset_id,name,document_hash) "
+                    "VALUES('alpha','ds-1','note dataset','dh')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.dataset_revisions(tenant_id,dataset_id,revision,document,document_hash) "
+                    "VALUES('alpha','ds-1',1,'{\"source\":{\"candidate_id\":\"cand-1\"},\"cases\":[]}','dh')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.skill_replay_runs(tenant_id,run_id,subject_id,"
+                    "request_hash,input_hash,input) VALUES('alpha','evaluate:cand-1:r1','note','rh','ih','{}')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.replay_preparations(tenant_id,run_id,input_hash,result,result_hash) "
+                    "VALUES('alpha','evaluate:cand-1:r1','ih','{}','rh')")
+                await conn.execute(
+                    f"INSERT INTO {schema}.workbench_usage_events(tenant_id,connection_id,source_key,"
+                    "source_session_id,event_id,receipt_id,kind,asset_key,skill_name,label,occurred_at) "
+                    "VALUES('alpha','generic','generic:native','native','ev','rc','skill','note','note','note',now())")
+                await conn.execute(
+                    f"INSERT INTO {schema}.workbench_usage_projection(tenant_id,archive_id,content_hash,revision,"
+                    "source_key,available) VALUES('alpha','s-1','hash-1',1,'generic:native',false)")
+                result = await delete_connection_data(
+                    conn, schema=schema, tenant_id="alpha", connection_id="generic", keep_task_id=delete_job)
+                assert result["sessions"] == 1 and result["candidates"] == 1 and result["datasets"] == 1
+            assert (await client.get("/api/ma/connections/generic", headers=headers)).status_code == 404
+            assert (await client.delete("/api/ma/connections/generic", headers=headers)).status_code == 404
+            async with pg_env.tx.tenant_tx("alpha") as conn:
+                for table in ("ma_connections", "ma_connection_revisions", "ma_operations", "ma_releases",
+                              "ma_resource_bindings", "ma_session_cursors", "ma_skill_snapshots",
+                              "ma_external_effects"):
+                    count = await conn.fetchval(
+                        f"SELECT count(*) FROM {pg_env.schema}.{table} WHERE connection_id='generic'")
+                    assert count == 0, table
+                for table, column in (
+                    ("sessions", "session_id"), ("ingestions", "ingestion_id"), ("skill_evidence", "session_id"),
+                    ("skill_experience_sessions", "session_id"), ("skill_candidates", "candidate_id"),
+                    ("datasets", "dataset_id"), ("dataset_revisions", "dataset_id"),
+                    ("skill_replay_runs", "run_id"), ("replay_preparations", "run_id"),
+                    ("workbench_usage_events", "connection_id"), ("workbench_usage_projection", "archive_id"),
+                ):
+                    assert await conn.fetchval(
+                        f"SELECT count(*) FROM {pg_env.schema}.{table} WHERE {column}=$1", "generic"
+                        if table == "workbench_usage_events" else
+                        {"sessions": "s-1", "ingestions": "ing-1", "skill_evidence": "s-1",
+                         "skill_experience_sessions": "s-1", "skill_candidates": "cand-1",
+                         "datasets": "ds-1", "dataset_revisions": "ds-1",
+                         "skill_replay_runs": "evaluate:cand-1:r1",
+                         "replay_preparations": "evaluate:cand-1:r1",
+                         "workbench_usage_projection": "s-1"}[table]) == 0, table
     asyncio.run(run())

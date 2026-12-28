@@ -48,7 +48,7 @@ class TenantCapacity:
         """Each ingestion stage reserves its own capacity."""
         groups = {
             "collection": {"session.pull", "ma.discover", "ma.collect", "ma.reconcile", "ma.skill",
-                           "ma.prompt_publish"},
+                           "ma.prompt_publish", "ma.delete"},
             "normalize": {"session.normalize"},
             "split": {"session.split"},
             "archive": {"session.archive"},

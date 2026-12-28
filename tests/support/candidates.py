@@ -6,7 +6,7 @@ from tests.support.postgres import _run
 from tests.support.skills import _skill_md
 
 
-def seed_candidate(env, name="demo"):
+def seed_candidate(env, name="demo", detail=None):
     async def seed(conn):
         return await CandidateRepository(env.tx).create(
             conn,
@@ -15,6 +15,7 @@ def seed_candidate(env, name="demo"):
             bundle={"SKILL.md": _skill_md(name)},
             limits=BundleLimits(),
             proposed_action="create",
+            detail=detail,
         )
 
     return _run(env, "default", seed)["candidate_id"]

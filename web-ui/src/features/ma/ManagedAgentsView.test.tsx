@@ -132,6 +132,32 @@ describe("MA console", () => {
       finishHistory?.();
     }
   });
+  it("deletes a paused connection after confirmation", async () => {
+    const paused = { ...connection, enabled: false };
+    let deleted = false;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    mocks.api.mockImplementation(async (path: string, request?: RequestInit) => {
+      if (path === "/api/ma/connections/generic" && request?.method === "DELETE") {
+        return { job_id: "delete-job", status_url: "/api/jobs/delete-job" };
+      }
+      if (path === "/api/jobs/delete-job") {
+        deleted = true;
+        return { status: "succeeded" };
+      }
+      if (path.endsWith("/releases")) return { releases: [] };
+      if (path.includes("/resources?")) return { resources: path.includes("kind=agent") ? resources : [] };
+      if (path.endsWith("/generic")) return paused;
+      return { connections: deleted ? [] : [paused] };
+    });
+    render(<ManagedAgentsView active canManage />);
+    await screen.findByRole("heading", { name: "笔记 MA" });
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith(
+      "/api/ma/connections/generic", expect.objectContaining({ method: "DELETE" })));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "笔记 MA" })).toBeNull());
+    expect(confirm).toHaveBeenCalled();
+    confirm.mockRestore();
+  });
   it("keeps member access read only", async () => {
     const view = render(<ManagedAgentsView active />);
     await screen.findByText("版本漂移");

@@ -15,9 +15,36 @@ def _row(row):
     return result
 
 
+async def delete_connection_records(conn, schema, connection_id, *, keep_task_id=""):
+    """Remove MA control-plane rows for one connection; derived Session data is
+    handled by ``team_ma.deletion.delete_connection_data``."""
+    operations = await conn.fetch(
+        f"SELECT ctid FROM {schema}.ma_operations WHERE connection_id=$1", connection_id)
+    for start in range(0, len(operations), 200):
+        batch = [row["ctid"] for row in operations[start:start + 200]]
+        await conn.execute(
+            f"DELETE FROM {schema}.ma_operations WHERE ctid = ANY($1::tid[])", batch)
+    for table in ("ma_external_effects", "ma_releases", "ma_resource_bindings",
+                  "ma_skill_snapshots", "ma_session_cursors", "ma_connection_revisions"):
+        await conn.execute(f"DELETE FROM {schema}.{table} WHERE connection_id=$1", connection_id)
+    await conn.execute(
+        f"DELETE FROM {schema}.worker_tasks WHERE subject_type='ma_connection' "
+        "AND subject_id=$1 AND task_id<>$2", connection_id, keep_task_id,
+    )
+    deleted = await conn.fetchval(
+        f"DELETE FROM {schema}.ma_connections WHERE connection_id=$1 RETURNING connection_id",
+        connection_id,
+    )
+    return deleted is not None
+
+
 class MARepository:
     def __init__(self, tx):
         self.tx, self.schema = tx, tx.pool.schema
+
+    async def delete(self, conn, connection_id, *, keep_task_id=""):
+        return await delete_connection_records(
+            conn, self.schema, connection_id, keep_task_id=keep_task_id)
 
     async def connection(self, conn, connection_id, revision=None):
         row = await conn.fetchrow(

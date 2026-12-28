@@ -233,6 +233,25 @@ def create_router(services=None, **kwargs):
     async def update_connection(connection_id: str, request: Request):
         return await save(request, connection_id)
 
+    @router.delete(
+        "/api/ma/connections/{connection_id}",
+        summary="删除 MA 连接",
+        description="删除已暂停连接并清理其会话、证据、经验、候选、数据集与回放产出；Skill 定义保留。",
+    )
+    async def delete_connection(connection_id: str, request: Request):
+        _admin(request)
+        tenant = current_tenant_id()
+        operation_id = _operation_id(request, connection_id, "delete")
+        async with services.tx.tenant_tx(tenant) as conn:
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+                               f"{tenant}:ma:{connection_id}")
+            row = await require(conn, connection_id)
+            if row["enabled"]:
+                raise HTTPException(409, "请先暂停连接后再删除。")
+            result = await enqueue(conn, services, tenant_id=tenant, connection_id=connection_id,
+                                   kind="ma.delete", body={}, operation_id=operation_id)
+        return JSONResponse(status_code=202, content=result)
+
     async def operation(request, ident, kind):
         _admin(request)
         body = await _body(request)

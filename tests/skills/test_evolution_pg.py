@@ -118,7 +118,8 @@ def test_candidate_routes_are_shared_audited_and_rejection_is_terminal(pg_env, t
         assert marked.status_code == 200, marked.text
         assert b.get(url + "/detail", headers=H).json()["feedback"]["reviewed"]
         assert a.patch(url + "/feedback", headers=H, json={"adopted": True}).status_code == 400
-        assert b.post(url + "/reject", headers=H).json()["feedback"]["rejected"]
+        rejected = b.post(url + "/reject", headers=H, json={"reason": "不适用于当前团队流程"})
+        assert rejected.json()["feedback"]["rejected"]
         assert a.put(url + "/content", headers=H, json={"content": "late"}).status_code == 409
         events = _run(pg_env, "default", lambda c: CandidateRepository(pg_env.tx).events(c, cid))
         assert [e["kind"] for e in events] == ["created", "feedback", "transition"]

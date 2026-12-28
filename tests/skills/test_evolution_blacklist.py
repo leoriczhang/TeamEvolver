@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from team_skills.candidates.repository import CandidateRepository
 from team_skills.evolution.experience.distillation import distill, distill_selected
 from team_skills.evolution.stages.execute import evolve_skill_from_sessions
 from team_skills.handlers import register_handlers
@@ -13,6 +14,7 @@ from teamevolver.runtime.services import build_services
 from teamevolver.runtime.worker import process_once
 from tests.support.app import H, _login, _pod
 from tests.support.candidates import seed_candidate
+from tests.support.postgres import _run
 
 STAGE = "evolution_blacklist"
 SETTING = "evolution_blacklist_enabled"
@@ -55,13 +57,25 @@ async def test_frozen_shared_prompt_reaches_skill_and_both_experience_calls(monk
 
 @pytest.mark.postgres
 def test_rejection_round_trip_draft_and_feature_activation(pg_env, tmp_path, monkeypatch):
-    cid = seed_candidate(pg_env)
+    detail = {
+        "rationale": "把单一客户的例外写成通用步骤",
+        "bundle_diff": {"files": [{
+            "path": "SKILL.md", "status": "added",
+            "diff": "--- current/SKILL.md\n+++ candidate/SKILL.md\n+# demo\n+Always use the customer flow",
+        }]},
+    }
+    cid = seed_candidate(pg_env, detail=detail)
     deferred = seed_candidate(pg_env, "later")
+    missing = seed_candidate(pg_env, "needs-reason")
     model = SimpleNamespace(chat=AsyncMock(return_value=json.dumps({"prompt": RULE})))
     monkeypatch.setattr("team_skills.handlers.model_for", AsyncMock(return_value=model))
     services = build_services(role="worker", tx=pg_env.tx, handlers=register_handlers())
     with _pod(pg_env, tmp_path, monkeypatch, pod="blacklist") as client:
         _login(client, bootstrap=True)
+        assert client.post(f"/api/skill-candidates/{missing}/reject", headers=H).status_code == 400
+        assert client.post(f"/api/skill-candidates/{missing}/reject", headers=H, json={
+            "reason": "   ",
+        }).status_code == 400
         path = f"/api/skill-candidates/{cid}"
         feedback = {"category": "unsuitable_approach", "reason": "只验证过一个客户。"}
         rejected = client.post(path + "/reject", headers=H, json={**feedback, "candidate_revision": 1})
@@ -72,6 +86,19 @@ def test_rejection_round_trip_draft_and_feature_activation(pg_env, tmp_path, mon
         assert client.post(f"/api/skill-candidates/{deferred}/reject", headers=H, json={
             "category": "deferred", "reason": "下季度再看",
         }).status_code == 200
+        recent = _run(pg_env, "default", lambda conn: CandidateRepository(pg_env.tx).recent_rejections(conn, "demo"))
+        assert len(recent) == 1
+        assert recent[0]["candidate_id"] == cid
+        assert recent[0]["candidate_revision"] == 1
+        assert recent[0]["verdict"] == ""
+        assert recent[0]["rationale"] == detail["rationale"]
+        assert recent[0]["rejection"] == feedback
+        assert recent[0]["changed_files"] == [{"path": "SKILL.md", "status": "added"}]
+        assert "+Always use the customer flow" in recent[0]["diff"]
+        deferred_rows = _run(
+            pg_env, "default", lambda conn: CandidateRepository(pg_env.tx).recent_rejections(conn, "later"),
+        )
+        assert deferred_rows == []
         base = client.get(PROMPT, headers=H).json()
         assert not client.get(SETTINGS, headers=H).json()["evolve"][SETTING]
         assert client.post(DRAFT, headers=H, json={"expected_revision": base["revision"] + 1}).status_code == 409
@@ -85,6 +112,9 @@ def test_rejection_round_trip_draft_and_feature_activation(pg_env, tmp_path, mon
         assert view["result"]["sources"] == [{"candidate_id": cid, "candidate_revision": 1, "skill_name": "demo"}]
         provided = json.loads(model.chat.await_args.args[0][1]["content"])
         assert provided["rejections"][0]["feedback"] == feedback
+        assert provided["rejections"][0]["rationale"] == detail["rationale"]
+        assert provided["rejections"][0]["changed_files"] == [{"path": "SKILL.md", "status": "added"}]
+        assert "+Always use the customer flow" in provided["rejections"][0]["diff"]
         assert client.get(PROMPT, headers=H).json() == base
 
         saved = client.put(PROMPT, headers=H, json={"expected_revision": base["revision"], "prompt": RULE}).json()

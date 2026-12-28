@@ -5,7 +5,7 @@ from uuid import uuid4
 from .repository import MARepository
 from .schemas import digest
 
-CONNECTION_TASK_KINDS = ("ma.discover", "ma.collect", "ma.reconcile", "ma.skill", "ma.prompt_publish")
+CONNECTION_TASK_KINDS = ("ma.discover", "ma.collect", "ma.reconcile", "ma.skill", "ma.prompt_publish", "ma.delete")
 
 
 def connection_resource(connection_id):

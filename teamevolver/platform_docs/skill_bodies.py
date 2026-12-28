@@ -246,7 +246,7 @@ BODIES = {
         category=text("可选的驳回分类。", enum=[
             "", "insufficient_evidence", "unsuitable_approach", "team_policy", "deferred", "other",
         ]),
-        reason=text("可选的驳回说明。", maxLength=2000),
+        reason=text("驳回说明；首次驳回必填，重复驳回已驳回候选时可省略。", maxLength=2000),
     ),
     "PUT /api/skill-evolution/settings": obj(
         revision=REV,

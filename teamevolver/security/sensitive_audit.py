@@ -122,15 +122,49 @@ _SKIP_FIELDS = {
     "client_source_id",
     "source_session_id",
     "formal_session_id",
+    "account_id",
+    "connection_id",
+    "root_thread_id",
+    "session_thread_id",
+    "to_session_thread_id",
+    "from_session_thread_id",
+    "event_id",
+    "event_ids",
+    "id",
+    "user_id",
+    "user_alias",
+    "user_attribution",
+    "user_identity",
     "agent_id",
     "skill_id",
+    "entry_agent_id",
+    "environment_id",
+    "vault_id",
+    "vault_ids",
     "version",
+    "submission_revision",
+    "purpose",
+    "raw_events",
+    "source_url_hash",
     "sha256",
     "content_hash",
     "payload_hash",
     "object_ref",
     "trace_id",
+    # Managed Agent execution snapshots and identity metadata are structural:
+    # redacting their IDs corrupts attribution, correction and true replay.
+    "runtime",
+    "runtime_context",
+    "ma_connection_id",
+    "ma_parent_session_id",
+    "ma_range_id",
+    "ma_end_event_id",
 }
+
+
+def _skipped_path(path: tuple[Any, ...]) -> bool:
+    """Structural identity and runtime snapshot leaves are never redacted."""
+    return any(isinstance(part, str) and part in _SKIP_FIELDS for part in path)
 
 
 _PLACEHOLDER_VALUES = {
@@ -265,7 +299,9 @@ def rule_redact_value(value: Any) -> tuple[Any, Counter[str]]:
     counts: Counter[str] = Counter()
     cache: dict[str, tuple[str, Counter[str], bool]] = {}
 
-    def walk(item: Any) -> Any:
+    def walk(item: Any, path: tuple[Any, ...] = ()) -> Any:
+        if _skipped_path(path):
+            return item
         if isinstance(item, str):
             cached = cache.get(item)
             if cached is None:
@@ -279,7 +315,7 @@ def rule_redact_value(value: Any) -> tuple[Any, Counter[str]]:
         if isinstance(item, list):
             updated_list = None
             for index, entry in enumerate(item):
-                updated = walk(entry)
+                updated = walk(entry, (*path, index))
                 if updated is not entry:
                     if updated_list is None:
                         updated_list = list(item)
@@ -290,7 +326,7 @@ def rule_redact_value(value: Any) -> tuple[Any, Counter[str]]:
             for key, entry in item.items():
                 if _is_encoded_field(key):
                     continue
-                updated = walk(entry)
+                updated = walk(entry, (*path, key))
                 if updated is not entry:
                     if updated_dict is None:
                         updated_dict = dict(item)
@@ -399,9 +435,10 @@ class SecurityAuditor:
         leaves: list[tuple[tuple[Any, ...], str]] = []
 
         def walk(item: Any, path: tuple[Any, ...]) -> None:
+            if _skipped_path(path):
+                return
             if isinstance(item, str):
-                key = path[-1] if path else None
-                if key in _SKIP_FIELDS or not item.strip():
+                if not item.strip():
                     return
                 leaves.append((path, item))
             elif isinstance(item, list):

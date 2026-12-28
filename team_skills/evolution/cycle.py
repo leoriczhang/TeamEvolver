@@ -238,7 +238,8 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             relevant.update(ref["session_id"] for lead in context[CONTEXT_KEY] for ref in lead["sources"])
         replay_evidence = sorted(planning, key=lambda s: s["session_id"] not in relevant)
         evidence_context = {k: v for k, v in context.items() if k not in {
-            "pending_candidates", "corroborated_methodologies", "experience_inputs", "_ma_current_skill_prompt",
+            "pending_candidates", "corroborated_methodologies", "experience_inputs",
+            "_ma_current_skill_prompt", "recent_rejections",
         }}
         if method_subset:
             evidence_context["corroborated_methodologies"] = method_subset
@@ -544,6 +545,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
             )
             prior_experience = (await published_experience_batch(conn, cands, head)
                                 if any(map(experience_path, published)) else {})
+            rejections = await cands.recent_rejections(conn, name)
         boundary = head.get("evolution_reset_at") if head else None
 
         def confirmed(s, target):
@@ -625,6 +627,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
             "active_candidate_job_id": live["candidate_id"] if live and not operator_seed else "",
             "active_candidate_feedback": evolution_feedback(live["evaluation"]) if live and not operator_seed else {},
             "execution_provenance": [provenance for s in planning if (provenance := execution_provenance(s))],
+            **({"recent_rejections": rejections} if rejections else {}),
         }
         if read_prompt := getattr(services, "extras", {}).get("ma_current_skill_prompt"):
             if contract := await read_prompt(task.tenant_id, head):
