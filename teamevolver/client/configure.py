@@ -642,6 +642,7 @@ def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, 
             from . import updater
             result["client_update"] = updater.auto_enroll_bundle(update_bundle)
         except (ClientError, OSError, subprocess.SubprocessError) as exc:
+            result["client_update_enrollment_failed"] = True
             result["warnings"].append(f"客户端自动更新未启用：{exc}")
     hook_runtimes = {row.get("runtime") for row in hooks if isinstance(row, dict)}
     if "codex" in hook_runtimes:

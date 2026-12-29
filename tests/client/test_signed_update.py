@@ -7,14 +7,65 @@ import threading
 import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 
-from teamevolver.client import capture
-from teamevolver.client.local import atomic_json, authorize_project, profile_key
+from teamevolver.client import capture, updater
+from teamevolver.client.local import ClientError, atomic_json, authorize_project, profile_key
 from tests.support.client import write_jsonl
 from tests.support.paths import REPO_ROOT
+
+
+def test_ensure_verifier_reuses_saved_interpreter_without_installing(monkeypatch, tmp_path):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path))
+    monkeypatch.delenv("TEAMEVOLVER_UPDATE_VERIFIER_PYTHON", raising=False)
+    saved = tmp_path / "existing" / "python"
+    atomic_json(tmp_path / "client-update/state.json", {"verifier_python": str(saved)})
+    monkeypatch.setattr(updater, "_python", lambda p: str(p) if p == saved else pytest.fail("Wrong interpreter"))
+    monkeypatch.setattr(updater.venv, "EnvBuilder", lambda **kw: pytest.fail("Do not install an existing verifier"))
+    assert updater.ensure_verifier() == str(saved)
+
+
+def test_ensure_verifier_bootstraps_when_interpreter_does_not_exist(monkeypatch, tmp_path):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path))
+    monkeypatch.delenv("TEAMEVOLVER_UPDATE_VERIFIER_PYTHON", raising=False)
+    monkeypatch.setattr(updater, "_python", lambda p: str(p) if p.exists() else p.stat())
+    base = tmp_path / "client-update/verifier"
+    candidate = base / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    created = []
+
+    def create(root):
+        created.append(Path(root))
+        candidate.touch()
+
+    monkeypatch.setattr(updater.venv, "EnvBuilder", lambda **kw: SimpleNamespace(create=create))
+    monkeypatch.setattr(updater.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0))
+    assert updater.ensure_verifier() == str(candidate)
+    assert created == [base]
+
+
+def test_bundle_reenrollment_preserves_successful_check_and_rejects_other_channel(monkeypatch, tmp_path):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path))
+    root = tmp_path / "root.json"
+    root.write_bytes(b"operator root fixture")
+    digest = hashlib.sha256(root.read_bytes()).hexdigest()
+    url = "https://updates.example"
+    saved = tmp_path / "custom-verifier/python"
+    state = {"enabled": True, "repository": url, "root_sha256": digest, "verifier_python": str(saved),
+             "seed_release": 4, "last_check": 42, "result": "CURRENT"}
+    atomic_json(tmp_path / "client-update/state.json", state)
+    monkeypatch.setattr(updater, "_python", lambda p: str(p) if p == saved else pytest.fail("Wrong interpreter"))
+    monkeypatch.setattr(updater, "ensure_verifier", lambda: pytest.fail("Already enrolled"))
+    bundle = {"root_path": str(root), "update": {"repository": url, "root_sha256": digest}}
+    result = updater.auto_enroll_bundle(bundle)
+    assert result["enabled"] and result["last_check"] == 42 and result["result"] == "CURRENT"
+    bundle["update"]["repository"] = "https://other.example"
+    with pytest.raises(ClientError, match="different update channel"):
+        updater.auto_enroll_bundle(bundle)
+    assert updater.local.state() == state
 
 
 @pytest.fixture

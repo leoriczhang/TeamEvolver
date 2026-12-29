@@ -27,7 +27,7 @@ def test_build_state_redacts_key_and_reports_saved_runtimes(monkeypatch, tmp_pat
     })
     atomic_json(base / "credential.json", {"token": "tevt_secret_value"})
     monkeypatch.setattr(ui.configure, "current_project", lambda explicit: None)
-    state = ui.build_state("default")
+    state = ui.build_state("default", infer_project=False)
     assert state["configured"] is True
     assert state["connection"]["has_key"] is True
     assert state["runtimes"] == ["codex", "claude-code"]
@@ -52,18 +52,23 @@ def test_new_wizard_defaults_resolve_against_the_running_users_home(monkeypatch,
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     monkeypatch.delenv("TRAE_SKILLS_DIR", raising=False)
-    state = ui.build_state("default")
+    state = ui.build_state("default", infer_project=False)
     assert state["runtimes"] == ["trae", "codex", "doubao-work"]
     assert state["tool_content"] == "text"
     assert state["features"] == {
-        "capture": {"mode": "auto", "scope": "global"},
+        "capture": {"mode": "off", "scope": None},
         "team_skills": {"mode": "auto", "dests": {}},
-        "evolution": {"contribute": True, "scope": "global"},
+        "evolution": {"contribute": False, "scope": None},
     }
     paths = {row["key"]: row["dest"] for row in state["runtime_options"]}
     assert Path(paths["trae"]).expanduser() == home / ".trae" / "skills"
     assert Path(paths["codex"]).expanduser() == home / ".agents" / "skills"
     assert paths["doubao-work"] == ""
+    project = tmp_path / "PPT 测试"
+    project.mkdir()
+    project_state = ui.build_state("default", project)
+    assert project_state["features"]["capture"] == {"mode": "auto", "scope": "project"}
+    assert project_state["features"]["evolution"] == {"contribute": True, "scope": "project"}
     override = tmp_path / "chosen-trae-skills"
     monkeypatch.setenv("TRAE_SKILLS_DIR", str(override))
     trae = next(row for row in ui.build_state("default")["runtime_options"] if row["key"] == "trae")
@@ -262,6 +267,10 @@ def test_local_settings_server_requires_token_and_returns_result(monkeypatch, tm
         "profile": profile, "configured": False, "connection": {}, "runtime_options": [], "features": {}})
     monkeypatch.setattr(ui, "apply_payload", lambda profile, payload, args, start_worker=None: {
         "configured": True, "profile": profile, "runtimes": ["codex", "claude-code"],
+        "features": {"capture": {"mode": "auto"}}, "hooks": [{"runtime": "codex"}, {"runtime": "trae"}],
+        "client_update_enrollment_failed": True,
+        "warnings": ["客户端自动更新未启用：[Errno 2] /private/profile/verifier/bin/python"],
+        "next_steps": ["Internal developer-only diagnostics"],
         "completion_setup": {"instruction": "agent-only"}})
     monkeypatch.setattr(ui, "start_local_settings", lambda profile: f"http://127.0.0.1:17643/?profile={profile}")
     opened = {}
@@ -297,7 +306,12 @@ def test_local_settings_server_requires_token_and_returns_result(monkeypatch, tm
         with opener.open(request, timeout=5) as response:
             state = json.loads(response.read())
             assert state["ok"] is True and state["state"]["profile"] == "second"
-            assert "completion_setup" not in state["result"]
+            assert state["result"] == {
+                "steps": ["Codex：在 /hooks 中确认启用 TE，然后新开对话。",
+                          "Trae：在「设置 → Hooks → 全局」开启「已配置的 Hooks」。项目里不用再添加。"],
+                "review_settings": False, "update_enrollment_failed": True,
+            }
+            assert "/private/profile/verifier/bin/python" not in json.dumps(state)
             assert state["local_page"] == "http://127.0.0.1:17643/?profile=second"
         request = urllib.request.Request(origin + "/api/close", data=b"{}", method="POST",
                                          headers={"X-TE-Token": token, "Content-Type": "application/json"})

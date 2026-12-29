@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from zipfile import ZipFile
 
 import pytest
@@ -251,8 +253,11 @@ def test_tenant_admin_downloads_prefilled_zip_without_changing_portable_client(
 ):
     from teamevolver import agent_skill_package
     from teamevolver.admin.api.client_credentials import create_router
+    from teamevolver.admin.client_credentials import ClientCredentialRepository
 
     # The lightweight tenant fixture does not mount PostgreSQL-only console routes.
+    issue = AsyncMock()
+    monkeypatch.setattr(ClientCredentialRepository, "issue", issue)
     app.include_router(create_router(SimpleNamespace(tx=_FakeTx())))
     package = tmp_path / "teamevolver"
     package.mkdir()
@@ -293,11 +298,22 @@ def test_tenant_admin_downloads_prefilled_zip_without_changing_portable_client(
             "url": "http://203.0.113.10:52127", "tenant": "fde", "tenant_name": "FDE Team",
             "key": created["agent_token"], "fingerprint": "",
         }
-    generic = member.get("/api/client-credentials/skill-package", headers=headers)
-    assert generic.status_code == 200
-    with ZipFile(io.BytesIO(generic.content)) as archive:
+    update_root = tmp_path / "root.json"
+    update_root.write_bytes(b"public root fixture")
+    root_digest = hashlib.sha256(update_root.read_bytes()).hexdigest()
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_UPDATE_REPOSITORY", "https://updates.example/client-updates")
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_UPDATE_ROOT_SHA256", root_digest)
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_UPDATE_ROOT", str(update_root))
+    personal = member.get("/api/client-credentials/skill-package", headers=headers)
+    assert personal.status_code == 200
+    with ZipFile(io.BytesIO(personal.content)) as archive:
         assert archive.read("te-connect/scripts/te.pyz") == client
-        assert "te-connect/scripts/connection.json" not in archive.namelist()
+        settings = json.loads(archive.read("te-connect/scripts/connection.json"))
+        assert settings["tenant"] == "fde" and settings["user_id"] == "fde-member"
+        assert settings["key"].startswith("tevc_")
+        assert settings["update"]["root_sha256"] == root_digest
+        assert archive.read("te-connect/scripts/update-root.json") == update_root.read_bytes()
+    issue.assert_awaited_once()
 
 
 def test_create_tenant_requires_platform_admin(app, root: TestClient):

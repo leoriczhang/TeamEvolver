@@ -217,6 +217,10 @@ def test_doubao_organizer_and_nested_worker_are_joined_to_native_create_calls(tm
     from session_ingestion.push.protocol import client_session_envelope, normalize_session_envelope
     from teamevolver.client import transcripts
 
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    atomic_json(profile_key("default") / "config.json", {
+        "url": "https://te.example", "tenant": "alpha", "user_id": "alice", "runtime": "doubao-work",
+    })
     workspace, fixture = tmp_path / "workspace", tmp_path / "project"
     fixture.mkdir()
     monkeypatch.setattr(doubao_work, "resolve_cwd", lambda *_, **__: str(fixture))

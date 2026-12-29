@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from . import capture, clipboard, configure, onboarding, package_config, runtime_logos
+from . import capture, clipboard, configure, onboarding, package_config, runtime_logos, updater
 from .http import API, ApiError, require_ready
 from .local import (
     ClientError,
@@ -173,6 +173,33 @@ def _hook_installed(runtime, profile):
     return False
 
 
+def _update_status():
+    try:
+        state = updater.status()
+    except (ClientError, OSError, ValueError):
+        return "needs_attention"
+    if not state["enabled"]:
+        return "off"
+    result = state.get("result") or ""
+    return "retry" if result.startswith(("TUF_", "FAILED_", "CHECK_TIMED_OUT", "LOCAL_UPDATE_ERROR",
+                                        "VERIFIER_UNAVAILABLE", "INVALID_RELEASE")) else "on"
+
+
+def _public_setup_result(result, *, settings_failed=False):
+    """Return only user-facing steps. CLI callers still get diagnostic details."""
+    steps = []
+    if result.get("features", {}).get("capture", {}).get("mode") == "auto":
+        hooks = {h.get("runtime") for h in result.get("hooks") or [] if isinstance(h, dict)}
+        if "codex" in hooks:
+            steps.append("Codex：在 /hooks 中确认启用 TE，然后新开对话。")
+        if "trae" in hooks:
+            steps.append("Trae：在「设置 → Hooks → 全局」开启「已配置的 Hooks」。项目里不用再添加。")
+    warnings = result.get("warnings") or []
+    other_warnings = any(not text.startswith("客户端自动更新未启用：") for text in warnings)
+    return {"steps": steps, "review_settings": other_warnings or settings_failed,
+            "update_enrollment_failed": bool(result.get("client_update_enrollment_failed"))}
+
+
 def build_state(profile, project_hint=None, *, infer_project=True):
     """Return the redacted configuration view used by the local settings page."""
     base = profile_key(profile)
@@ -183,6 +210,7 @@ def build_state(profile, project_hint=None, *, infer_project=True):
     fresh = not cfg
     detected = configure._detect_runtimes(cfg) if cfg else configure._detect_runtimes({})
     project = configure.current_project(project_hint) if project_hint or infer_project else None
+    initial_scope = "project" if project else None
     team = features.get("team_skills") or {}
     dests = (team["dests"] if isinstance(team.get("dests"), dict)
              else {saved[0]: team["dest"]} if team.get("dest") and saved else {})
@@ -212,6 +240,7 @@ def build_state(profile, project_hint=None, *, infer_project=True):
         "routes": {runtime: automatic_connection(str(project), runtime=runtime)
                    for runtime in (saved or detected)} if project else {},
         "configured": bool(cfg.get("user_id")),
+        "client_update_status": _update_status(),
         "connection": {
             "url": cfg.get("url") or "",
             "tenant": cfg.get("tenant") or "",
@@ -225,11 +254,11 @@ def build_state(profile, project_hint=None, *, infer_project=True):
         "project": _local_path_label(project) if project else None,
         "tool_content": cfg.get("tool_content") if cfg.get("tool_content") in {"text", "omit"} else "text",
         "features": {
-            "capture": ({"mode": "auto", "scope": "global"} if fresh else
+            "capture": ({"mode": "auto" if project else "off", "scope": initial_scope} if fresh else
                         features.get("capture") or {"mode": "off", "scope": None}),
             "team_skills": {"mode": "auto" if fresh else team.get("mode") or "off",
                             "dests": {runtime: _local_path_label(path) for runtime, path in dests.items()}},
-            "evolution": ({"contribute": True, "scope": "global"} if fresh else
+            "evolution": ({"contribute": bool(project), "scope": initial_scope} if fresh else
                           features.get("evolution") or {"contribute": False, "scope": None}),
         },
         "authorized_projects": capture_policy(profile),
@@ -535,16 +564,18 @@ def _handler_factory(profile, args, token, done, holder, start_worker, *, persis
                 selected_args = args_for(selected)
                 result = apply_payload(selected, payload, selected_args, start_worker=start_worker)
                 local_page = None
+                settings_failed = False
                 if not persistent:
                     holder["result"] = result
                     try:
                         local_page = start_local_settings(selected)
                     except (OSError, ClientError) as exc:
+                        settings_failed = True
                         result.setdefault("warnings", []).append(str(exc))
                 state_args = SimpleNamespace(project=_project_from_payload(payload, selected_args),
                                              onboarding_bundle=getattr(selected_args, "onboarding_bundle", None),
                                              persistent=persistent)
-                public_result = {key: value for key, value in result.items() if key != "completion_setup"}
+                public_result = _public_setup_result(result, settings_failed=settings_failed)
                 self._send(200, {"ok": True, "result": public_result,
                                  "local_page": local_page,
                                  "state": _settings_state(selected, state_args)})
@@ -552,8 +583,10 @@ def _handler_factory(profile, args, token, done, holder, start_worker, *, persis
                 self._send(200, {"ok": False, "field": "user_id", "error": str(exc)})
             except configure.AgentAccountError as exc:
                 self._send(200, {"ok": False, "field": "account_password", "error": str(exc)})
-            except (ClientError, OSError, ValueError, UnicodeError) as exc:
+            except ClientError as exc:
                 self._send(200, {"ok": False, "error": str(exc)})
+            except (OSError, ValueError, UnicodeError):
+                self._send(200, {"ok": False, "error": "未能保存本机设置，请重新打开页面再试。"})
 
     return Handler
 

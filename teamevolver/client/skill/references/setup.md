@@ -199,11 +199,10 @@ address supplied in the team's package, including HTTP for internal deployments.
 Choose the tools you use,
 then click **确认并连接**. Use **可选设置** for reporting, sync, and evolution options.
 For new browser connections, the preselected tools are Trae, Codex, and
-豆包工作. The default is to report new Sessions across local projects with
-redacted tool arguments and results, automatically sync published team Skills,
-and allow eligible local Sessions to contribute to team Skill evolution
-when the team has enabled it. Review the scope before saving, and adjust it
-under **可选设置** if a project needs narrower sharing.
+豆包工作. Published team Skills sync automatically by default. When a project
+is known, new Session reporting (with redacted tool details) and participation
+in team Skill evolution default to that project only. Without a project, both
+are off by default. Review the scope under **可选设置** before saving.
 
 ## Agent-owned completion setup
 
@@ -278,6 +277,9 @@ means an observed completion marker could not be matched to a reportable turn.
   A resumed session contributes only its new authorized turns.
 - Trae: verify the CLI rollout watcher or the IDE's Hooks. Keep the
   [completion rule](#agent-owned-completion-setup) when native events are unavailable.
+  The connection wizard installs the global Hooks; enable them under
+  **Settings → Hooks → Global**. An empty project Hook file is normal and does
+  not need a copy of the global Hooks. Reporting still follows the authorized scope.
   If **Settings → Hooks → Project** only shows **Create** after TE wrote
   `.trae/hooks.json`, run **Developer: Reload Window** in that workspace and
   reopen the tab. Turn on the existing **Configured Hooks** switch after

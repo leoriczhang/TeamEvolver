@@ -1,5 +1,6 @@
 """TLS-only remote API transport. Credentials never go to redirected origins."""
 
+import ipaddress
 import json
 import ssl
 from http.cookiejar import CookieJar
@@ -40,7 +41,13 @@ class API:
             except (ValueError, ssl.SSLError) as exc:
                 raise ClientError("Invalid TE certificate in the connection profile") from exc
             handlers.append(HTTPSHandler(context=context))
-        if certificate or urlsplit(url).hostname in {"localhost", "127.0.0.1", "::1"}:
+        host = urlsplit(url).hostname or ""
+        try:
+            ip_literal = ipaddress.ip_address(host)
+        except ValueError:
+            ip_literal = None
+        # Literal addresses keep the existing ECS and private-network direct connection behavior.
+        if certificate or ip_literal is not None or host == "localhost":
             handlers.append(ProxyHandler({}))
         self.opener = build_opener(*handlers)
 

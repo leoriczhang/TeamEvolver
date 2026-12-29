@@ -59,6 +59,9 @@ button:disabled{opacity:.55;cursor:wait}
 .primary{border:0;border-radius:9px;background:#262529;color:#fff;box-shadow:0 6px 14px #26252924}.primary:hover{background:#3d3842}
 .msg{display:none;margin-top:9px;padding:9px;border-radius:8px;background:#f1eff3;font-size:12px;line-height:1.55}
 .msg.show{display:block}.msg.error{color:var(--error);background:#fceff0}.msg.success{color:var(--good);background:#edf7f2}
+.msg.notice{color:#685347;background:#fbf5f0}
+.next-steps{margin-top:14px;font-size:12px;color:var(--sub)}.next-steps strong{color:var(--ink)}
+.next-steps ul{margin:5px 0 0;padding-left:18px}.next-steps li+li{margin-top:5px}
 @media(max-width:860px){.layout{grid-template-columns:minmax(0,1fr) 245px}.runtime-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){body{padding:14px 12px 28px}.layout,.grid2{grid-template-columns:1fr}.side-col{position:static}.card{padding:14px}.topbar{padding-bottom:12px}.hero{padding:16px 0 13px}}
 @media(max-width:350px){.runtime-grid{grid-template-columns:1fr}.detail-note{display:block}}
@@ -114,7 +117,6 @@ button:disabled{opacity:.55;cursor:wait}
       <details class="card glass" id="featureDetails">
         <summary>可选设置</summary>
         <div class="option-body">
-      <p class="hint" id="optionalFeedback" hidden></p>
       <section id="manualConnection" hidden>
         <h2>手动接入</h2>
         <div class="grid2">
@@ -205,6 +207,11 @@ button:disabled{opacity:.55;cursor:wait}
         <button class="primary" id="applyBtn">确认并连接</button>
         <button class="ghost" id="closeBtn">暂不连接</button>
         <div class="msg" id="msg" role="status"></div>
+        <div class="msg show notice" id="setupNotice" role="status" hidden></div>
+        <section class="next-steps" id="nextSteps" hidden>
+          <strong>下一步</strong>
+          <ul id="nextStepList"></ul>
+        </section>
       </div>
     </aside>
   </div>
@@ -283,6 +290,7 @@ function hydrate() {
   $("keyHint").textContent = c.has_key ? "接入 Key 已保存，留空会继续使用。更换账号或地址时，需要填写新的 Key。"
     : "使用个人 Key 时，请把控制台登录密码留空。";
   $("savedPanel").hidden = !S.configured;
+  $("applyBtn").textContent = S.configured ? "保存设置" : "确认并连接";
   $("closeBtn").hidden = PERSISTENT;
   $("closeBtn").textContent = LOCAL_PAGE ? "打开本机设置" : S.configured ? "关闭窗口" : "暂不连接";
   userError("");
@@ -357,9 +365,14 @@ function renderControls() {
   renderRuntimes(); renderDests();
 }
 function renderSummary() {
-  $("summary").innerHTML = [
-    ["团队", esc(S.bundled_tenant || S.connection.tenant_name || $("fieldTenant").value || "未选择")],
-  ].map(([k, v]) => `<div class="sum-row"><span>${k}</span><span>${v}</span></div>`).join("");
+  const rows = [["团队", S.bundled_tenant || S.connection.tenant_name || $("fieldTenant").value || "未选择"]];
+  if (S.configured) {
+    const capture = S.features?.capture || {};
+    const reporting = capture.mode === "auto" ? (capture.scope === "global" ? "本机所有项目" : "仅已授权项目") : "不自动上报";
+    const update = {on:"已启用", off:"未启用", retry:"暂未检查成功，稍后重试", needs_attention:"需要检查"};
+    rows.push(["会话上报", reporting], ["自动更新", update[S.client_update_status] || "未检查"]);
+  }
+  $("summary").innerHTML = rows.map(([k, v]) => `<div class="sum-row"><span>${k}</span><span>${esc(v)}</span></div>`).join("");
   if (!PERSISTENT) CONNECTION_STATUS = S.configured ? "connected" : "unconfigured";
   renderConnection();
   const info = [];
@@ -369,10 +382,11 @@ function renderSummary() {
   if (reg.registered) regText = reg.created ? ("已自动注册并加入租户" + (reg.password_set ? "（已设置控制台密码）" : "（未设置控制台密码）")) : (reg.membership_created ? "用户已存在，已加入当前租户" : "用户已存在，已关联当前租户");
   else if (reg.skipped) regText = "当前 TE 未启用自助注册";
   info.push(`<div class="item"><div class="k">TE 用户注册</div>${esc(regText)}${S.connection.user_id ? " · " + esc(S.connection.user_id) : ""}</div>`);
-  const projects = Object.keys(S.authorized_projects || {});
+  const projects = [...new Set([...Object.keys(S.authorized_projects || {}),
+    ...Object.values(S.runtime_projects || {}).flatMap(Object.keys)])];
   info.push(`<div class="item"><div class="k">已授权项目（自动上报）</div>${projects.length ? projects.map(esc).join("<br>") : "无"}</div>`);
   const globalRuntimes = Object.keys(S.global_capture || {});
-  info.push(`<div class="item"><div class="k">全局自动上报 Runtime</div>${globalRuntimes.length ? globalRuntimes.map(esc).join("、") : "无"}</div>`);
+  info.push(`<div class="item"><div class="k">全局自动上报工具</div>${globalRuntimes.length ? globalRuntimes.map(rt => esc(runtimeOption(rt).label)).join("、") : "无"}</div>`);
   const routes = Object.entries(S.routes || {});
   if (routes.length) info.push(`<div class="item"><div class="k">当前项目的自动上报目标</div>${routes.map(([rt, r]) =>
     esc(runtimeOption(rt).label + "： " + (r.conflicts.length ? "范围冲突（" + r.conflicts.join("、") + "）" : r.profile || "未启用"))).join("<br>")}</div>`);
@@ -437,6 +451,12 @@ function collect() {
 function showMsg(text, kind) {
   const el = $("msg"); el.className = "msg show " + (kind || ""); el.textContent = text;
 }
+function showNextSteps(steps = []) {
+  $("nextStepList").replaceChildren(...steps.map(text => {
+    const item = document.createElement("li"); item.textContent = text; return item;
+  }));
+  $("nextSteps").hidden = !steps.length;
+}
 function userError(text) {
   $("userError").textContent = text;
   $("userError").hidden = !text;
@@ -477,6 +497,8 @@ async function apply() {
   if (!S) return;
   const payload = collect();
   $("msg").className = "msg";
+  $("setupNotice").hidden = true;
+  showNextSteps();
   if (!payload.user_id) return userError("请填写 Agent 用户 ID。");
   userError("");
   if (!$("accountMode").hidden) {
@@ -524,19 +546,15 @@ async function apply() {
     $("fieldKey").value = "";
     $("fieldRegisterPassword").value = "";
     const result = res.result || {};
-    const warn = (result.warnings || []).join("；");
-    const reg = result.registration || {};
-    let regMsg = "";
-    if (reg.registered && reg.created && reg.password_set) regMsg = S.bundled_tenant
-      ? "换电脑时，请使用这次设置的账号和密码接入。" : "可以用该用户 ID 和密码登录 TE 控制台。";
-    else if (reg.skipped && reg.warning) regMsg = reg.warning;
-    const full = ["已保存并连接到团队。", regMsg, ...(result.skill_aliases || []), warn && "提示：" + warn,
-      ...(result.next_steps || [])].filter(Boolean).join(" ");
-    $("optionalFeedback").textContent = full;
-    $("optionalFeedback").hidden = !PERSISTENT;
-    showMsg(PERSISTENT ? (warn ? "已保存。部分设置需要查看「可选设置」。": "已保存。") : full, "success");
+    const hints = [];
+    if (result.update_enrollment_failed) hints.push("此接入包未能设置自动更新。请联系管理员；团队连接不受影响。");
+    if (result.review_settings) hints.push("部分工具设置未完成，团队连接不受影响。请在「可选设置」中核对。");
+    $("setupNotice").textContent = hints.join(" ");
+    $("setupNotice").hidden = !hints.length;
+    showMsg(PERSISTENT ? "已保存设置。" : "已连接到团队。", "success");
+    showNextSteps(result.steps || []);
     hydrate();
-  } catch (e) { showMsg(e.message || "配置失败", "error"); }
+  } catch (_) { showMsg("未能提交，请确认本机设置页仍在运行后再试。", "error"); }
   finally { profileBusy(false); renderSummary(); }
 }
 function profileBusy(value) {
@@ -554,7 +572,8 @@ async function switchProfile(name) {
     $("newProfile").hidden = true;
     $("newProfileName").value = "";
     $("msg").className = "msg";
-    $("optionalFeedback").hidden = true;
+    showNextSteps();
+    $("setupNotice").hidden = true;
     hydrate();
   } catch (e) {
     $("profileSelect").value = S.profile;

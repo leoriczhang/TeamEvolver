@@ -55,9 +55,10 @@ running setup.
    On another computer, open the team's package and choose **使用已有账号** with
    the same ID and password. Use the address supplied in the team's package.
    Neither flow opens the TE console or stores account passwords on the client.
-   New browser connections preselect Trae, Codex and 豆包工作, with automatic
-   reporting of new Sessions, redacted tool details, automatic team Skill sync,
-   and all local projects eligible for team Skill evolution. Ask the user to
+   New browser connections preselect Trae, Codex and 豆包工作, with redacted
+   tool details and automatic team Skill sync. When a project is known, new
+   Session reporting and participation in team Skill evolution default to that
+   project only. Without a project, both are off by default. Ask the user to
    review these settings before saving; they can adjust them under **可选设置**.
    Existing connections retain their saved choices.
    With the general package, they paste the TE address, tenant ID, Agent user ID,

@@ -685,12 +685,12 @@ class AsyncLLMClient:
             with client.chat.completions.create(**{**request_body, **request_options}) as response:
                 headers = getattr(getattr(response, "response", None), "headers", {})
                 metadata["request_id"] = headers.get("x-request-id")
-                for event in response:
+                for chunk in response:
                     if deadline is not None and time.monotonic() >= deadline:
                         raise TimeoutError("LLM streaming budget exhausted")
-                    metadata["response_id"] = getattr(event, "id", None) or metadata["response_id"]
-                    metadata["usage"].update(_usage_details(event))
-                    for choice in event.choices:
+                    metadata["response_id"] = getattr(chunk, "id", None) or metadata["response_id"]
+                    metadata["usage"].update(_usage_details(chunk))
+                    for choice in chunk.choices:
                         metadata["finish_reason"] = getattr(choice, "finish_reason", None) or metadata["finish_reason"]
                         text = choice.delta.content
                         if text:

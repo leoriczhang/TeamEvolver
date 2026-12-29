@@ -64,12 +64,19 @@ def _python(path):
 def ensure_verifier():
     """Create the isolated TUF verifier on first enrollment; never used for background pip."""
     configured = os.environ.get("TEAMEVOLVER_UPDATE_VERIFIER_PYTHON", "").strip()
-    candidate = Path(configured).expanduser() if configured else local.directory() / "verifier" / "bin" / "python"
-    try:
-        return _python(candidate)
-    except ClientError:
-        if configured:
-            raise
+    if configured:
+        try:
+            return _python(Path(configured))
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ClientError("The configured update verifier could not be started") from exc
+    executable = Path("Scripts/python.exe") if os.name == "nt" else Path("bin/python")
+    candidate = local.directory() / "verifier" / executable
+    saved = local.state().get("verifier_python")
+    for path in dict.fromkeys([Path(saved), candidate] if isinstance(saved, str) and saved else [candidate]):
+        try:
+            return _python(path)
+        except (ClientError, OSError, subprocess.SubprocessError):
+            continue
     candidate.parent.mkdir(parents=True, exist_ok=True)
     environment = venv.EnvBuilder(with_pip=True, clear=False)
     environment.create(str(candidate.parent.parent))
@@ -89,18 +96,41 @@ def auto_enroll_bundle(bundle):
     settings = (bundle or {}).get("update")
     if not isinstance(settings, dict) or not settings.get("repository"):
         return None
-    root = Path(str((bundle or {}).get("root_path") or settings.get("root_path") or "")).expanduser()
+    root = Path(str(bundle.get("root_path") or settings.get("root_path") or "")).expanduser()
     if not root.is_file():
         raise ClientError("The tenant package is missing its trusted update root")
+    repository = normalized_url(str(settings["repository"]))
+    digest = str(settings.get("root_sha256") or "").lower()
+    state = local.state()
+    if state and (state.get("repository"), state.get("root_sha256")) != (repository, digest):
+        raise ClientError("This client is already enrolled in a different update channel")
+    if state.get("enabled"):
+        _read_anchor(root, digest)
+        saved = state.get("verifier_python")
+        if isinstance(saved, str) and saved:
+            try:
+                _python(Path(saved))
+            except (ClientError, OSError, subprocess.SubprocessError):
+                pass
+            else:
+                return status()  # Do not reset the last successful check when saving the same connection.
     args = type("UpdateEnableArgs", (), {
-        "repository": str(settings["repository"]),
+        "repository": repository,
         "root": root,
-        "root_sha256": str(settings.get("root_sha256") or ""),
+        "root_sha256": digest,
         "verifier_python": Path(ensure_verifier()),
         "allow_http": bool(settings.get("allow_http")),
     })()
     enable(args)
     return status()
+
+
+def _read_anchor(root, expected):
+    with root.expanduser().open("rb") as stream:
+        anchor = stream.read(MAX_ROOT + 1)
+    if len(anchor) > MAX_ROOT or hashlib.sha256(anchor).hexdigest() != expected:
+        raise ClientError("Trusted root SHA-256 does not match the operator's fingerprint")
+    return anchor
 
 
 def enable(a):
@@ -109,12 +139,8 @@ def enable(a):
     if (parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
             and not getattr(a, "allow_http", False)):
         raise ClientError("The update repository requires HTTPS (HTTP is allowed on loopback only)")
-    root = a.root.expanduser()
-    with root.open("rb") as stream:
-        anchor = stream.read(MAX_ROOT + 1)
     expected = a.root_sha256.lower()
-    if len(anchor) > MAX_ROOT or hashlib.sha256(anchor).hexdigest() != expected:
-        raise ClientError("Trusted root SHA-256 does not match the operator's fingerprint")
+    anchor = _read_anchor(a.root, expected)
     python = _python(a.verifier_python)
     validation = subprocess.run(
         [python, "-I", "-c",
