@@ -174,6 +174,59 @@ def test_explicit_local_replacement_backs_up_and_tracks_team_version(tmp_path, m
     assert bundles.install("default", root, [published_workflow(b"Next", version=3)])[0]["state"] == "installed"
 
 
+@pytest.mark.parametrize("replace_local", [False, True])
+def test_reconnect_adopts_identical_tree_without_rewriting_or_backup(tmp_path, monkeypatch, replace_local):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    root = tmp_path / "skills"
+    target = root / "workflow"
+    incoming = published_workflow(b"Team content", version=2)
+    bundles.install("default", root, [incoming])
+    bundles.index_path("default").unlink()  # Local files remain after a connection reset.
+    stat = (target / "SKILL.md").stat()
+    plan, = bundles.install("default", root, [incoming], preview=True, replace_local=replace_local)
+    assert plan["state"] == "would_adopt" and not bundles.index_path("default").exists()
+    since = time.time()
+    adopted, = bundles.install("default", root, [incoming], replace_local=replace_local)
+    assert adopted["state"] == "adopted" and "backup" not in adopted
+    assert not (profile_key("default") / "skill-backups").exists()
+    after = (target / "SKILL.md").stat()
+    assert (after.st_ino, after.st_mtime_ns) == (stat.st_ino, stat.st_mtime_ns)
+    receipt = bundles.read_json(bundles.index_path("default"), {})[str(target)]
+    assert receipt["installed_at"] >= since  # Do not retroactively claim use or availability.
+    assert bundles.installed_skills("default")[0]["version"] == 2
+    assert bundles.install("default", root, [incoming])[0]["state"] == "unchanged"
+    assert bundles.install("default", root, [published_workflow(b"Next", version=3)])[0]["state"] == "installed"
+
+
+def test_adoption_defers_while_waiting_for_session_receipt(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    root = tmp_path / "skills"
+    incoming = published_workflow(b"Team content")
+    bundles.install("default", root, [incoming])
+    bundles.index_path("default").unlink()
+    profile = profile_key("default")
+    pending = profile / "capture-pending" / "session.json"
+    atomic_json(pending, {})
+    atomic_json(profile / "capture-inbox" / "session.stop.json", {})
+    assert bundles.install("default", root, [incoming], continue_on_conflict=True)[0]["state"] == "unmanaged"
+    assert not bundles.index_path("default").exists()
+    pending.unlink()
+    assert bundles.install("default", root, [incoming], continue_on_conflict=True)[0]["state"] == "adopted"
+
+
+def test_identical_skill_document_alone_does_not_restore_management(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    root = tmp_path / "skills"
+    incoming = published_workflow(b"Team content")
+    bundles.install("default", root, [incoming])
+    bundles.index_path("default").unlink()
+    reference = root / "workflow/references/guide.md"
+    reference.write_bytes(b"Local reference")
+    row, = bundles.install("default", root, [incoming], continue_on_conflict=True)
+    assert row["state"] == "unmanaged" and reference.read_bytes() == b"Local reference"
+    assert not bundles.index_path("default").exists()
+
+
 def test_replace_local_never_replaces_symlinks_or_other_profile_skills(tmp_path, monkeypatch):
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
     root = tmp_path / "skills"

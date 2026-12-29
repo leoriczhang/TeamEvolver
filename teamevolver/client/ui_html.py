@@ -397,7 +397,8 @@ function renderSummary() {
   info.push(`<div class="item"><div class="k">最近后台轮询</div>${poll.last_poll ? new Date(poll.last_poll * 1000).toLocaleString() : "尚未运行"}</div>`);
   const sync = S.skills_sync || {};
   info.push(`<div class="item"><div class="k">团队 Skill 最近同步</div>${sync.last_success ? new Date(sync.last_success * 1000).toLocaleString() : "尚未同步"}${sync.error ? " · " + esc(sync.error) : ""}</div>`);
-  const aliases = (sync.result || []).filter(item => item.local_name && ["installed", "unchanged"].includes(item.state));
+  const aliases = (sync.result || []).filter(item => item.local_name &&
+    ["installed", "unchanged", "adopted", "replaced_local"].includes(item.state));
   if (aliases.length) info.push(`<div class="item"><div class="k">同名 Skill 的本地名称</div>${aliases.map(item =>
     esc(`${item.name} → ${item.local_name}（${runtimeOption(item.runtime).label}）`)).join("<br>")}</div>`);
   $("savedInfo").innerHTML = info.join("");
@@ -553,10 +554,13 @@ async function apply() {
     const hints = [];
     if (result.update_enrollment_failed) hints.push("此接入包未能设置自动更新。请联系管理员；团队连接不受影响。");
     if (result.review_settings) hints.push("部分工具设置未完成，团队连接不受影响。请在「可选设置」中核对。");
+    if (result.retained_local_skills) hints.push(`已保留 ${result.retained_local_skills} 份与团队版本不同或暂不能确认的本机 Skill。需要替换时，请在「团队 Skill 同步」中勾选「同名 Skill 使用团队版本」。`);
     $("setupNotice").textContent = hints.join(" ");
     $("setupNotice").hidden = !hints.length;
     const replaced = result.replaced_local_skills || 0;
+    const adopted = result.adopted_skills || 0;
     showMsg((PERSISTENT ? "已保存设置。" : "已连接到团队。") +
+      (adopted ? ` 已恢复 ${adopted} 份团队 Skill 的同步，文件未改动。` : "") +
       (replaced ? ` 已替换 ${replaced} 份同名 Skill，旧版已备份。` : ""), "success");
     showNextSteps(result.steps || []);
     hydrate();

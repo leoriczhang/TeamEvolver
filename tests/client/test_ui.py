@@ -43,6 +43,16 @@ def test_build_state_redacts_key_and_reports_saved_runtimes(monkeypatch, tmp_pat
     }
 
 
+def test_setup_summary_distinguishes_adopted_replaced_and_retained_skills():
+    result = ui._public_setup_result({"team_skills": {
+        "codex": [{"state": "adopted"}, {"state": "unmanaged"}, {"state": "unchanged"}],
+        "trae": [{"state": "replaced_local"}, {"state": "locally_changed"}],
+    }})
+    assert result["adopted_skills"] == 1
+    assert result["replaced_local_skills"] == 1
+    assert result["retained_local_skills"] == 2
+
+
 @pytest.mark.parametrize("home_name", ["member-one", "member-two"])
 def test_new_wizard_defaults_resolve_against_the_running_users_home(monkeypatch, tmp_path, home_name):
     home = tmp_path / home_name
@@ -315,6 +325,7 @@ def test_local_settings_server_requires_token_and_returns_result(monkeypatch, tm
                 "steps": ["Codex：在 /hooks 中确认启用 TE，然后新开对话。",
                           "Trae：在「设置 → Hooks → 全局」开启「已配置的 Hooks」。项目里不用再添加。"],
                 "review_settings": False, "update_enrollment_failed": True, "replaced_local_skills": 0,
+                "adopted_skills": 0, "retained_local_skills": 0,
             }
             assert "/private/profile/verifier/bin/python" not in json.dumps(state)
             assert state["local_page"] == "http://127.0.0.1:17643/?profile=second"

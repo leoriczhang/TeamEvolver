@@ -198,10 +198,12 @@ def _public_setup_result(result, *, settings_failed=False):
     other_warnings = any(not text.startswith("客户端自动更新未启用：") for text in warnings)
     skills = result.get("team_skills")
     rows = skills if isinstance(skills, list) else [row for group in skills.values() for row in group] if skills else []
-    replaced = sum(row.get("state") == "replaced_local" for row in rows)
+    counts = {state: sum(row.get("state") == state for row in rows) for state in ("adopted", "replaced_local")}
+    retained = sum(row.get("state") in {"unmanaged", "locally_changed"} for row in rows)
     return {"steps": steps, "review_settings": other_warnings or settings_failed,
             "update_enrollment_failed": bool(result.get("client_update_enrollment_failed")),
-            "replaced_local_skills": replaced}
+            "adopted_skills": counts["adopted"], "replaced_local_skills": counts["replaced_local"],
+            "retained_local_skills": retained}
 
 
 def build_state(profile, project_hint=None, *, infer_project=True):

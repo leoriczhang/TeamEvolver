@@ -140,17 +140,21 @@ def install(profile, skill_root, bundles, *, names=None, preview=False, entrypoi
 
     base = profile_key(profile)
     with ExitStack() as locks:
-        if replace_local and not preview:
+        adopt_identical = not entrypoint
+        if adopt_identical and not preview:
             locks.enter_context(exclusive(base / "capture.lock", wait=True))
-            if any((base / "capture-pending" / (p.name.split(".", 1)[0] + ".json")).is_file()
-                   for p in (base / "capture-inbox").glob("*.json")):
+            pending = any((base / "capture-pending" / (p.name.split(".", 1)[0] + ".json")).is_file()
+                          for p in (base / "capture-inbox").glob("*.json"))
+            if replace_local and pending:
                 raise ClientError("有会话正在等待上报确认，请稍后再替换本机 Skill。")
+            adopt_identical = not pending
         locks.enter_context(exclusive(home() / "skill-destinations.lock", wait=True))
         locks.enter_context(exclusive(base / "skills.lock"))
         root = skill_root.expanduser().resolve()
         owners = {} if entrypoint else _other_owners(profile, root)
         results = _install(profile, root, bundles, names=names, preview=preview, entrypoint=entrypoint,
-                           owners=owners, continue_on_conflict=continue_on_conflict, replace_local=replace_local)
+                           owners=owners, continue_on_conflict=continue_on_conflict, replace_local=replace_local,
+                           adopt_identical=adopt_identical)
         if retired and not names and not entrypoint:
             results.extend(_retire(profile, root, bundles, retired, preview, owners))
         return results
@@ -184,7 +188,8 @@ def _receipts_in_root(index, root):
 
 def alias_messages(results):
     return [f"同名 Skill「{row['name']}」已独立同步，在 Agent 中使用「{row['local_name']}」。"
-            for row in results if row.get("local_name") and row.get("state") in ("installed", "unchanged")]
+            for row in results if row.get("local_name")
+            and row.get("state") in ("installed", "unchanged", "adopted", "replaced_local")]
 
 
 def _alias_target(root, name, profile, reserved):
@@ -275,7 +280,8 @@ def _looks_like_entrypoint(target):
     return "name: te-connect" in header
 
 
-def _install(profile, root, bundles, *, names, preview, entrypoint, owners, continue_on_conflict, replace_local):
+def _install(profile, root, bundles, *, names, preview, entrypoint, owners, continue_on_conflict, replace_local,
+             adopt_identical):
     index = read_json(index_path(profile), {})
     selected = set(names or [])
     offered = {}
@@ -305,17 +311,24 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
                 reserved.add(target.name)
         # Validate the published bytes even when local policy will retain a conflicting file.
         files = unpack(bundle)
+        if target.name != name:
+            files = _with_local_name(files, target.name)
         old = index.get(str(target))
         same = False
         allow_unmanaged = False
         replace_digest = None
+        adopt_digest = None
         conflict = "" if entrypoint else _installed_conflict(target, old, owners)
-        if replace_local and conflict in {"unmanaged", "locally_changed"}:
+        if (adopt_identical or replace_local) and conflict in {"unmanaged", "locally_changed"}:
             try:
-                replace_digest = local_hash(target)
+                local_tree = local_hash(target)
+                if adopt_identical and local_tree == hash_tree(files):
+                    adopt_digest = local_tree
+                elif replace_local:
+                    replace_digest = local_tree
             except (OSError, ClientError):
-                pass  # Never replace a tree we cannot safely read and back up.
-        if conflict and not replace_digest:
+                pass  # Never adopt or replace a tree we cannot safely read.
+        if conflict and not (adopt_digest or replace_digest):
             if not continue_on_conflict:
                 raise ClientError(f"Refusing to replace {conflict.replace('_', ' ')} Skill: {target.name}")
             results.append({"name": name, "skill_id": bundle["skill_id"], "version": bundle["version"],
@@ -331,12 +344,10 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
                 if not old or seen != _local_digest(old):
                     allow_unmanaged = True
                 same = seen == bundle.get("tree_sha256")
-            elif not replace_digest:
+            elif not (adopt_digest or replace_digest):
                 same = all(old.get(k) == bundle.get(k) for k in ("skill_id", "version", "tree_sha256"))
-        if target.name != name:
-            files = _with_local_name(files, target.name)
-        plan.append((target, bundle, files, same, allow_unmanaged, replace_digest))
-    for target, bundle, files, same, allow_unmanaged, replace_digest in plan:
+        plan.append((target, bundle, files, same, allow_unmanaged, replace_digest, adopt_digest))
+    for target, bundle, files, same, allow_unmanaged, replace_digest, adopt_digest in plan:
         result = {k: bundle[k] for k in ("name", "skill_id", "version", "tree_sha256")}
         if target.name != result["name"]:
             result["local_name"] = target.name
@@ -349,7 +360,10 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
                 installed_at = time.time()
                 skill_history.close_install(profile, target, old, prior, installed_at)
 
-            if replace_digest:
+            if adopt_digest:
+                if local_hash(target) != adopt_digest:
+                    raise ClientError(f"Skill changed during sync: {target.name}")
+            elif replace_digest:
                 backup_root = profile_key(profile) / "skill-backups"
                 backup_root.mkdir(mode=0o700, exist_ok=True)
                 backup = Path(tempfile.mkdtemp(prefix="replace-", dir=backup_root)) / target.name
@@ -365,6 +379,8 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
             atomic_json(index_path(profile), index)
         state = ("would_replace_local" if preview else "replaced_local") if replace_digest else (
             "unchanged" if same else "planned" if preview else "installed")
+        if adopt_digest:
+            state = "would_adopt" if preview else "adopted"
         results.append({**result, "state": state})
     return sorted(results, key=lambda item: item["name"])
 

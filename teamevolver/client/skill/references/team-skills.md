@@ -1,8 +1,9 @@
 # Team Skills and self-evolution
 
-When a full sync encounters an unmanaged or locally modified Skill, TE keeps
-it intact and continues syncing the other bundles. Check the per-Skill state
-in the result; do not describe a skipped bundle as installed or available.
+When a local Skill's entire directory matches the verified team release, sync
+restores its managed record without rewriting or backing up the files. This
+also works after reconnecting. Copies with different contents are kept by
+default. Check the per-Skill state; a skipped copy is not a managed install.
 
 ## Sync published team Skills
 
@@ -32,8 +33,8 @@ Commands:
 - `te status --runtime RUNTIME`: check verified installed team Skills for the
   runtime actually executing the task.
 
-Installs are tracked in the profile's managed index. By default the client
-preserves unmanaged or locally changed copies. Explicit replacements also
+Installs are tracked in the profile's managed index. Registration of matching
+copies takes effect from the sync, not retroactively. Explicit replacements also
 verify the published bundle hash. Never manually edit a managed team Skill to
 silence a conflict.
 On a full sync, an explicit deletion or merge notice removes an older, unchanged
