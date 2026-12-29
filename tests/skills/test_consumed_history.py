@@ -45,3 +45,16 @@ def test_only_methods_shared_with_new_conversation_survive():
         return {"evidence": [{"session_id": sid} for sid in ids]}
     valid = method("first", "second")
     assert corroborated([method("first", "third"), method("second", "second"), valid], "second") == [valid]
+
+
+@pytest.mark.asyncio
+async def test_empty_history_is_queried_once_per_runtime_even_below_user_threshold():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    config = SkillsModuleConfig(1, {"min_group_sessions": 2, "min_group_users": 2, "evolution_max_sessions": 100})
+    anchors = [{"session_id": str(i), "runtime_type": "codex", "user_alias": "one",
+                "content_hash": str(i), "attribution": "{}"} for i in range(100)]
+    conn = SimpleNamespace(fetch=AsyncMock(side_effect=[anchors, []]))
+    assert await recall_batch(conn, SimpleNamespace(schema="test"), config, "default") is None
+    assert conn.fetch.await_count == 2

@@ -460,9 +460,55 @@ async def test_bad_evidence_preserves_other_candidates_and_leaves_inputs_unconsu
     assert branch.repo.consume.call_args.kwargs["sessions"] == []
     retry = enqueue.await_args.kwargs
     assert retry["request"]["session_ids"] == ["s1", "s2"]
-    assert retry["request"]["reprocess"] is True
+    assert retry["request"]["reprocess"] is False
     assert retry["payload"]["retry_round"] == 1
     assert final["retry_job_id"] == retry["command_id"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("manual", [False, True])
+async def test_retries_preserve_explicit_selection_when_connection_is_disabled(branch, monkeypatch, manual):
+    for session in branch.sessions:
+        session.update(runtime={"type": "managed-agents", "connection_id": "studio"},
+                       runtime_context={"source_session_id": session["session_id"]},
+                       execution_fingerprint={"connection_id": "studio"})
+    branch.repo.archive_evidence = AsyncMock()
+    connections = AsyncMock(return_value=({"studio"}, {"studio"}))
+    branch.services.extras = {"ma_connection_ids": connections}
+    enqueue = AsyncMock()
+    monkeypatch.setattr(cycle, "enqueue_command", enqueue)
+    payload = {"actor": "scheduler", "config_revision": 1}
+    if manual:
+        payload.update(actor="operator", session_ids=["s1", "s2"], reprocess=True)
+    await branch.run(AsyncMock(side_effect=TimeoutError), AsyncMock(), payload=payload)
+    retry = enqueue.await_args.kwargs["payload"]
+    assert retry["reprocess"] is manual
+    connections.return_value = ({"studio"}, set())
+    await branch.run(AsyncMock(return_value=proposal()), AsyncMock(return_value=[]), payload=retry)
+    if manual:
+        assert branch.candidates.create.await_args.kwargs["detail"]["manual_reprocess"]["actor"] == "operator"
+    else:
+        branch.candidates.create.assert_not_awaited()
+        assert branch.repo.archive_evidence.await_count == 2
+        legacy = {**retry, "reprocess": True}
+        legacy.pop("manual_retry")
+        await branch.run(AsyncMock(return_value=proposal()), AsyncMock(return_value=[]), payload=legacy)
+        branch.candidates.create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("runtime", [{}, {"type": "codex"}, {"type": "codex", "connection_id": "studio"}])
+async def test_mixed_sources_do_not_skip_cross_session_synthesis(branch, runtime):
+    from team_skills.evolution.source_datasets import source_connection
+    branch.sessions[0].update(runtime={"type": "managed-agents", "connection_id": "studio"},
+                              runtime_context={"source_session_id": "native"})
+    branch.sessions[1]["runtime"] = runtime
+    synth = AsyncMock(return_value=[{"case_id": "mixed"}])
+    await branch.run(AsyncMock(return_value=proposal()), synth)
+    synth.assert_awaited_once()
+    detail = branch.candidates.create.await_args.kwargs["detail"]
+    assert not source_connection({"detail": detail})
+    assert detail["replay_cases"][0]["case_id"] == "mixed"
 
 
 @pytest.mark.asyncio
@@ -827,8 +873,8 @@ async def test_worker_uses_corroborated_method_for_candidate_and_replay_without_
     branch, monkeypatch, provisional_failed,
 ):
     for index, source in enumerate(branch.sessions, 1):
-        source.update(user_alias=f"unknown.{index}", runtime={"type": "managed-agents", "connection_id": "ma"},
-                      runtime_context={"source_session_id": f"native-{index}"})
+        # Non-MA proposals still synthesize held-out cases in parallel with planning.
+        source.update(user_alias=f"unknown.{index}", runtime={"type": "codex"})
     methods = [{
         "methodology_id": "method-1", "identity_scope": "cross_session_identity_unknown",
         "when": "A repeated request", "procedure": "Check handoff before delivery", "acceptance": "Confirm files",
@@ -915,10 +961,8 @@ async def test_worker_replaces_operator_seed_from_published_bundle(branch, monke
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("mode", "case_failure"), [
-    ("repair", False), ("repair", True), ("unrelated", False), ("methodology", False),
-])
-async def test_worker_routes_anonymous_delivery_evidence(branch, monkeypatch, mode, case_failure):
+@pytest.mark.parametrize("mode", ["repair", "unrelated", "methodology"])
+async def test_worker_routes_anonymous_delivery_evidence(branch, monkeypatch, mode):
     skill = "existing"
     monkeypatch.setattr(cycle, "groups", lambda sessions: {skill: sessions})
     branch.library.get_skill.return_value = {"version": 1}
@@ -978,17 +1022,12 @@ async def test_worker_routes_anonymous_delivery_evidence(branch, monkeypatch, mo
     fallback_mock = AsyncMock(side_effect=fallback)
     monkeypatch.setattr(execute, "evolve_skill_from_sessions", fallback_mock)
 
-    async def synthesize(**kwargs):
-        if kwargs["evidence_context"].get("corroborated_methodologies"):
-            return [{"case_id": "held-out", "provenance": {"methodology_id": "method-1"}}]
-        if case_failure:
-            raise cycle.CrossSessionCaseSynthesisError("Incomplete held-out Dataset")
-        return []
-
+    synthesize = AsyncMock(side_effect=AssertionError("MA source Dataset owns Replay synthesis"))
     await branch.run(LLMSkillPlanner(model), synthesize,
                      config_overrides={"auto_evaluate": True, "publish_mode": "automatic"})
     discover.assert_awaited_once()
     model.chat.assert_awaited_once()
+    synthesize.assert_not_awaited()
     assert fallback_mock.await_count == (0 if mode == "repair" else 1)
     if mode == "unrelated":
         branch.candidates.create.assert_not_awaited()
@@ -998,22 +1037,32 @@ async def test_worker_routes_anonymous_delivery_evidence(branch, monkeypatch, mo
     assert created["detail"]["identity_limited"] is True
     if mode == "methodology":
         assert created["detail"]["selected_methodology_ids"] == ["method-1"]
-        assert created["detail"]["replay_cases"][0]["provenance"]["methodology_id"] == "method-1"
         assert created["bundle"]["run.py"] == b"raise ValueError('blocked')\n"
     else:
         assert created["bundle"]["run.py"] == b"print('blocked')\n"
-    if case_failure:
-        assert created["detail"]["replay_preparation"] == {
-            "status": "unavailable", "reason": "Incomplete held-out Dataset",
-        }
-        queued.assert_not_awaited()
-    else:
-        assert queued.call_args.kwargs["mode"] == "evaluate"
+    assert created["detail"]["replay_cases"] == []
+    assert queued.call_args.kwargs["mode"] == "evaluate"
+
+
+@pytest.mark.asyncio
+async def test_ma_with_attachments_queues_source_validation_without_text_gate(branch, monkeypatch):
+    for s in branch.sessions:
+        s.update(runtime={"type": "managed-agents", "connection_id": "studio"},
+                 runtime_context={"source_session_id": s["session_id"]},
+                 turns=[{"prompt_text": "Review the file", "attachments": [{"name": "input.txt"}]}])
+    monkeypatch.setattr(cycle, "submit_validation", submit := AsyncMock())
+    synthesize = AsyncMock(side_effect=cycle.CrossSessionCaseSynthesisError("text only"))
+    await branch.run(AsyncMock(return_value=proposal()), synthesize, config_overrides={"auto_evaluate": True})
+    synthesize.assert_not_awaited()
+    submit.assert_awaited_once()
+    assert "replay_preparation" not in branch.candidates.create.call_args.kwargs["detail"]
 
 
 @pytest.mark.asyncio
 async def test_group_limit_starts_independent_planners_and_retains_their_checkpoints(branch, monkeypatch):
     monkeypatch.setattr(cycle, "groups", lambda sessions: {name: sessions for name in ("first", "second", "third")})
+    connection_ids = AsyncMock(return_value=(set(), set()))
+    branch.services.extras = {"ma_connection_ids": connection_ids}
     started, release = set(), asyncio.Event()
     two_started = asyncio.Event()
 
@@ -1039,6 +1088,8 @@ async def test_group_limit_starts_independent_planners_and_retains_their_checkpo
         await asyncio.wait_for(running, timeout=1)
         assert started == {"first", "second", "third"}
         assert branch.repo.save_branch.await_count == 3
+        connection_ids.assert_awaited_once()
+        assert connection_ids.await_args.kwargs["conn"] is not None
         branch.repo.consume.assert_awaited_once()
     finally:
         running.cancel()
@@ -1329,3 +1380,52 @@ async def test_pending_merge_calls_merge_stage_then_reuses_same_unpublished_targ
     assert items["first"]["revision"] == 3 and set(items) == {"first", "second"}
     assert b"Next refinement" in bundles["first"]["SKILL.md"]
     planner.merge.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_candidate_decoded_once_for_checks_and_persistence(branch, monkeypatch):
+    from unittest.mock import Mock
+
+    from team_skills.library import bundle
+
+    monkeypatch.setattr(bundle, "decode_bundle_payload", decode := Mock(wraps=bundle.decode_bundle_payload))
+    await branch.run(AsyncMock(return_value=proposal()), AsyncMock(return_value=[{"case_id": "held-out"}]))
+    decode.assert_called_once()
+    branch.candidates.create.assert_awaited_once()
+    assert branch.candidates.create.call_args.kwargs["detail"]["static_validation"]["passed"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["changed", "missing", "opted_out"])
+async def test_unverified_original_cannot_support_recurrence(branch, monkeypatch, failure):
+    from team_skills.evolution.experience import recurrence
+
+    old, current = branch.sessions
+    old["_evidence_window"] = "historical"
+    path = "references/experience/test.md"
+    batch = {"sources": [{"path": path, "sources": [{"session_id": s["session_id"]} for s in branch.sessions]}]}
+    leads = recurrence.recurring_experiences(batch, {path: b"text"}, branch.sessions)
+    row = {**old, "content_hash": "changed" if failure == "changed" else old["content_hash"]}
+    monkeypatch.setattr(recurrence.SessionQueries, "evolution_page", AsyncMock(return_value=[row]))
+    load = AsyncMock(return_value=[], side_effect=FileNotFoundError if failure == "missing" else None)
+    monkeypatch.setattr(recurrence, "load_sessions", load)
+    planning = await recurrence.read_originals(SimpleNamespace(tenant_id="default"), branch.services,
+                                               branch.sessions, leads, None)
+    assert planning == [current]
+    assert not recurrence.recurring_experiences(batch, {path: b"text"}, planning)
+    if failure == "changed":
+        load.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_no_enabled_ma_connection_excludes_older_evidence(branch):
+    from team_skills.evolution.experience import recurrence
+
+    old, current = branch.sessions
+    old.update(_evidence_window="historical", execution_fingerprint={"connection_id": "paused"},
+               execution_provenance={"type": "managed-agents", "connection_id": "paused"})
+    branch.repo.evidence.return_value = [old]
+    batch = {"sources": [{"sources": [{"session_id": old["session_id"]}]}]}
+    args = SimpleNamespace(tenant_id="default"), branch.services, branch.repo, "test", [current], batch
+    assert await recurrence.add_historical_sources(*args, set()) == [current]
+    assert await recurrence.add_historical_sources(*args, None) == [current, old]

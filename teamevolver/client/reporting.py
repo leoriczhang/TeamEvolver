@@ -78,8 +78,9 @@ def _turns(raw, since, now):
         started = started or now
         if started < since:
             continue
-        item = {key: row[key] for key in ("prompt_text", "response_text", "models", "tool_calls", "tool_results")
-                if key in row}
+        item = {key: row[key] for key in (
+            "prompt_text", "response_text", "models", "tool_calls", "tool_results", "evolution_eligible",
+        ) if key in row}
         if any(not isinstance(item.get(k, []), list) for k in ("tool_calls", "tool_results")):
             raise ClientError(f"Report turn {index} has an invalid tool list")
         if (key := row.get("turn_id")) is not None:
@@ -134,9 +135,11 @@ def build_report(raw, *, runtime, project, user, since, tool_content, now=None, 
         "runtime": {"type": runtime},
         "turns": rows,
     }
+    catalog = None
     if profile:
-        known = known or skill_evidence.observer(profile, runtime)
-    catalog = skill_evidence.catalog(profile, runtime) if profile else None
+        batch = skill_evidence.EvidenceBatch(profile)
+        known = known or skill_evidence.observer(profile, runtime, batch=batch)
+        catalog = skill_evidence.catalog(profile, runtime, batch=batch)
     settings = config(profile) if profile and runtime != "hermes-agent" else {}
     return transcripts.import_envelope(
         doc, user, tool_content, known=known, project=str(project), catalog=catalog, native_turn_ids=True,
@@ -220,7 +223,7 @@ def report_session(api, profile, cfg, *, runtime, project, source, now=None):
             raw = {**raw, "turns": [row for i, row in enumerate(rows) if i not in covered]}
     payload = build_report(
         raw, runtime=runtime, project=project, user=cfg["user_id"], since=since,
-        known=skill_evidence.observer(profile, runtime), tool_content=cfg.get("tool_content", "text"), now=now,
+        tool_content=cfg.get("tool_content", "text"), now=now,
         profile=profile)
     from .capture import exclusive
 

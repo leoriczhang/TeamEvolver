@@ -129,3 +129,18 @@ def supports_method(method, ids, sources):
         "min_group_users": method.get("min_users", 0),
     })
     return counts["sessions"] >= counts["min_sessions"] and counts["users"] >= counts["min_users"]
+
+
+def linked_methodologies(result, methods, sessions):
+    claims = (result.get("evidence_classification") or {}).get("team_skill") or []
+    sources = {s["session_id"]: s for s in sessions}
+    selected = []
+    for method in methods:
+        for claim in claims:
+            if not isinstance(claim, dict) or claim.get("methodology_id") != method["methodology_id"]:
+                continue
+            ids = claim.get("supporting_session_ids")
+            if supports_method(method, ids, sources):
+                selected.append(method)
+                break
+    return selected

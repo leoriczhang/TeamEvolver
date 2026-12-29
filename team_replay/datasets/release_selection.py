@@ -61,18 +61,44 @@ def plan_release_batch(source_pools, regression_pools):
             frozen.update(case_id=case["case_id"], native_session_id=native)
             choices.append((keys, frozen))
 
-    # Assign scarce cases first. Backtracking is bounded by the ten slots and
-    # prunes branches that cannot improve the best coverage already found.
+    # Keep the existing scarcity order and first-match tie break. A task key
+    # confined to one dataset adds no constraint beyond that dataset's own key.
     order = sorted((slot for slot in slots if options[slot]), key=lambda slot: (len(options[slot]), slot))
+    owners = {}
+    for choices in options.values():
+        for keys, row in choices:
+            for key in keys:
+                if owners.setdefault(key, row["dataset_id"]) != row["dataset_id"]:
+                    owners[key] = None
+    for slot in order:
+        distinct = {}
+        for keys, row in options[slot]:
+            conflicts = frozenset(k for k in keys if k[0] == "dataset" or owners[k] is None)
+            distinct.setdefault(conflicts, row)
+        options[slot] = list(distinct.items())
+
     best = {}
 
     def assign(index, used, selected):
         nonlocal best
-        available = sum(any(keys.isdisjoint(used) for keys, _ in options[slot]) for slot in order[index:])
-        if len(selected) + available <= len(best):
+        if len(selected) + len(order) - index <= len(best):
             return
         if index == len(order):
             best = selected.copy()
+            return
+        # Every remaining slot needs both a distinct dataset and a distinct native Session.
+        datasets, natives = set(), set()
+        available = 0
+        for slot in order[index:]:
+            possible = False
+            for keys, row in options[slot]:
+                if keys.isdisjoint(used):
+                    datasets.add(row["dataset_id"])
+                    natives.add(row["native_session_id"])
+                    possible = True
+            available += possible
+        upper = len(selected) + min(available, len(datasets), len(natives))
+        if upper <= len(best):
             return
         slot = order[index]
         for keys, row in options[slot]:
@@ -80,6 +106,8 @@ def plan_release_batch(source_pools, regression_pools):
                 selected[slot] = row
                 assign(index + 1, used | keys, selected)
                 selected.pop(slot)
+                if len(best) == upper:
+                    return
         assign(index + 1, used, selected)
 
     assign(0, set(), {})

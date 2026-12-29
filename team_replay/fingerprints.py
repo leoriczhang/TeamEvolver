@@ -29,11 +29,12 @@ def source_runtime(item):
 
 def execution_provenance(item):
     """Small public record; exact configs remain in the immutable Session snapshot."""
+    identity = {key: item[key] for key in ("session_id", "content_hash") if item.get(key)}
     if item.get("execution_provenance"):
-        return copy.deepcopy(item["execution_provenance"])
+        return {**copy.deepcopy(item["execution_provenance"]), **identity}
     runtime = source_runtime(item)
     if not runtime:
-        return {}
+        return identity
     agents = []
     for ident, agent in (runtime.get("agent_graph") or {}).get("agents", {}).items():
         model = agent.get("model") or {}
@@ -62,6 +63,8 @@ def execution_provenance(item):
 
 def ineligibility_reason(item, current):
     runtime = source_runtime(item)
+    if not runtime and item.get("_evidence_window") == "historical":
+        runtime = item.get("execution_provenance") or {}
     connection_id = runtime.get("connection_id") or (item.get("runtime_context") or {}).get("connection_id")
     if runtime.get("type") != "managed-agents" and not connection_id:
         return ""

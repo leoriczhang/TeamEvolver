@@ -532,9 +532,10 @@ def evidence_options(profile, runtime, tool_content, *, compat=False):
                 "injected": bundles.injected_skills(profile, runtime=runtime), "legacy_refs": True}
     from . import skill_evidence
     cfg = config(profile)
-    return {"known": skill_evidence.observer(profile, runtime), "tool_content": tool_content,
+    batch = skill_evidence.EvidenceBatch(profile)
+    return {"known": skill_evidence.observer(profile, runtime, batch=batch), "tool_content": tool_content,
             "eligible": lambda turn: evolution_eligible(cfg, turn),
-            "catalog": skill_evidence.catalog(profile, runtime)}
+            "catalog": skill_evidence.catalog(profile, runtime, batch=batch)}
 
 
 def drain(profile, api, *, quiet=QUIET_SECONDS, now=None):

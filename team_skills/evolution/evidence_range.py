@@ -61,6 +61,77 @@ def matches(row, rule):
     return False
 
 
+def manual_reprocess(payload):
+    # Older retries unconditionally set reprocess, even for scheduled work.
+    return (payload.get("reprocess") is True and not payload.get("history_recall")
+            and (not payload.get("retry_round") or payload.get("manual_retry") is True))
+
+
+class _GroupEvidence:
+    """Keep only witnesses to the thresholds, even across many pages of the same user."""
+
+    def __init__(self, sessions, users, limit):
+        self.sessions, self.users, self.limit = sessions, users, limit
+        self.parents, self.people, self.anonymous = {}, {}, {}
+        # With a tight limit some rows must satisfy both distinctness constraints.
+        self.overlap = max(0, sessions + users - limit)
+        self.edges, self.degrees = defaultdict(dict), defaultdict(int)
+
+    def add(self, identity, user, ma, entry):
+        if len(self.parents) < self.sessions:
+            self.parents.setdefault(identity, entry)
+        if not user and ma and self.limit >= 2:
+            self.anonymous.setdefault(identity, entry)
+            if len(self.anonymous) >= max(2, self.sessions):
+                return list(self.anonymous.values())
+        if self.users > self.limit:
+            return None
+        if user and len(self.people) < self.users:
+            self.people.setdefault(user, (identity, entry))
+        if user and self.overlap > 1:
+            # More than k neighbours cannot be needed to find a matching of size k.
+            if (self.degrees.get(identity, 0) < self.overlap and len(self.edges[user]) < self.overlap
+                    and identity not in self.edges[user]):
+                self.edges[user][identity] = entry
+                self.degrees[identity] += 1
+        if len(self.parents) < self.sessions or len(self.people) < self.users:
+            return None
+        picked = {}
+        if self.overlap > 1:
+            def match(person, visited):
+                for parent, row in self.edges[person].items():
+                    if parent in visited:
+                        continue
+                    visited.add(parent)
+                    if parent not in picked or match(picked[parent][0], visited):
+                        picked[parent] = person, row
+                        return True
+                return False
+
+            for person in self.edges:
+                if match(person, set()) and len(picked) == self.overlap:
+                    break
+            if len(picked) < self.overlap:
+                return None
+        people = {person for person, _ in picked.values()}
+        parents = set(picked)
+        rows = [row for _, row in picked.values()]
+        for person, (parent, row) in self.people.items():
+            if len(people) >= self.users:
+                break
+            if person not in people:
+                people.add(person)
+                parents.add(parent)
+                rows.append(row)
+        for parent, row in self.parents.items():
+            if len(parents) >= self.sessions:
+                break
+            if parent not in parents:
+                parents.add(parent)
+                rows.append(row)
+        return rows
+
+
 async def range_inputs(conn, repo, tx, payload, *, scheduling=False, preview=False):
     """Filter before the batch limit. Never admit a different Skill from a recovered Session."""
     rules = payload["config"].get("ma_evidence_ranges") or []
@@ -72,11 +143,15 @@ async def range_inputs(conn, repo, tx, payload, *, scheduling=False, preview=Fal
     limit = min(200, max(1, int(payload["config"]["evolution_max_sessions"])))
     accepted = datetime.fromisoformat(payload["accepted_at"])
     ids = payload.get("session_ids") or None
-    explicit = bool(ids and payload.get("reprocess"))
+    explicit = bool(ids and (manual_reprocess(payload) or payload.get("history_recall")))
     selected, cursor, chosen = [], None, {}
     eligible = batch = 0
-    groups = defaultdict(list)
-    while preview or len(selected) < limit:
+    min_sessions, min_users = evidence_thresholds(payload["config"])
+    groups = defaultdict(lambda: _GroupEvidence(min_sessions, min_users, limit))
+    seek_group = ((scheduling or bool(rules)) and not ids and not preview
+                  and min_sessions <= limit and (limit >= 2 or min_users <= limit))
+    ready = None
+    while preview or len(selected) < limit or (seek_group and not ready):
         page = await SessionQueries(tx).evolution_page(
             conn, session_ids=ids, after=cursor, limit=200, include_skipped=True,
             with_scope_meta=bool(rules or scheduling), connection_id=connection_scope or None,
@@ -132,17 +207,21 @@ async def range_inputs(conn, repo, tx, payload, *, scheduling=False, preview=Fal
                 continue
             if connection and relevant:
                 item["range_connections"] = dict.fromkeys(sorted(relevant), connection)
-            if scheduling:
-                # The Worker checks evidence per Skill, after selecting one
-                # source for each configured name and applying the batch limit.
+            entry = (eligible, item)
+            if len(selected) < limit:
+                selected.append(entry)
+            if seek_group and not ready:
                 parent = connection, meta.get("ma_parent_session_id")
                 identity = parent if all(parent) else (
                     key[0] if key[0].startswith("conversation_") else meta.get("client_source_id") or key[0])
-                user = evidence_user(row["user_id"], {"meta": meta})
-                for name in names or {None}:
-                    groups[(connection, name)].append((identity, user, bool(all(parent))))
-            selected.append(item)
-            if len(selected) == limit:
+                user = evidence_user(row.get("user_id"), {"meta": meta})
+                for name in sorted(names) or [None]:
+                    ready = groups[connection, name].add(identity, user, all(parent), entry)
+                    if ready:
+                        if scheduling:
+                            return True
+                        break
+            if len(selected) == limit and (not seek_group or ready):
                 break
         if len(page) < 200 or page[-1]["ingested_at"] > accepted:
             break
@@ -151,11 +230,13 @@ async def range_inputs(conn, repo, tx, payload, *, scheduling=False, preview=Fal
         return {"eligible": eligible, "limit": limit, "batch": batch, "remaining": eligible - batch,
                 "mode": payload["config"].get("evolution_trigger_mode", "manual")}
     if scheduling:
-        min_sessions, min_users = evidence_thresholds(payload["config"])
-        return any(
-            len({identity for identity, _, _ in group}) >= min_sessions
-            and (len({user for _, user, _ in group if user}) >= min_users
-                 or len({identity for identity, user, ma in group if ma and not user}) >= max(2, min_sessions))
-            for group in groups.values()
-        )
-    return selected
+        return False
+    if ready:
+        # Reserve the qualifying rows, then fill in original ingestion order.
+        reserved = dict(ready)
+        for index, item in selected:
+            if len(reserved) == limit:
+                break
+            reserved[index] = item
+        selected = sorted(reserved.items())
+    return [item for _, item in selected]

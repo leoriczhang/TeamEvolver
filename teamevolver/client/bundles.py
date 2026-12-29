@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import tempfile
 import time
 from contextlib import ExitStack
@@ -400,11 +401,15 @@ def _installed_conflict(target, receipt, owners):
         return "locally_changed"
 
 
-def local_hash(target):
-    return hash_tree(local_files(target))
+def local_hash(target, *, stamps=None):
+    return hash_tree(local_files(target, stamps=stamps))
 
 
-def local_files(target):
+def file_stamp(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def local_files(target, *, stamps=None):
     if not target.is_dir() or target.is_symlink():
         raise ClientError("Managed Skill directory is missing or is a symlink")
 
@@ -412,15 +417,21 @@ def local_files(target):
         raise exc
 
     files, size = {}, 0
+    if stamps is not None:
+        stamps[target] = file_stamp(target.lstat())
     for parent, dirs, children in os.walk(target, onerror=fail_read):
         for name in dirs + children:
-            if (Path(parent) / name).is_symlink():
-                raise ClientError("Managed Skill contains a symlink")
-        for name in children:
             path = Path(parent) / name
-            if not path.is_file():
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                raise ClientError("Managed Skill contains a symlink")
+            if stamps is not None:
+                stamps[path] = file_stamp(info)
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if not stat.S_ISREG(info.st_mode):
                 raise ClientError("Managed Skill contains an unsupported file")
-            size += path.stat().st_size
+            size += info.st_size
             if size > 64 * 1024 * 1024 or len(files) >= 1024:
                 raise ClientError("Managed Skill exceeds local limits")
             files[path.relative_to(target).as_posix()] = path.read_bytes()

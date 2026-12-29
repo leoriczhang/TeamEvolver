@@ -5,7 +5,7 @@ import json
 
 from session_ingestion.evolution_consent import eligible_sql
 from team_skills.evolution.repository import digest
-from team_skills.evolution.session_processing import evidence_counts, evidence_gap
+from team_skills.evolution.session_processing import evidence_gap
 
 
 async def recall_batch(conn, repo, config, tenant):
@@ -28,14 +28,21 @@ async def recall_batch(conn, repo, config, tenant):
         f"(SELECT FROM {schema}.skill_evolution_sessions e WHERE (e.session_id,e.content_hash)="
         "(s.session_id,s.content_hash)) ORDER BY s.ingested_at,s.session_id LIMIT $1", limit,
     )
+    histories = {}
     for anchor in anchors:
-        history = await conn.fetch(
-            f"SELECT {columns} FROM {schema}.sessions s JOIN {schema}.skill_evolution_sessions e "
-            f"USING (tenant_id,session_id,content_hash) WHERE {eligible} AND s.meta->>'runtime_type'=$1 "
-            "ORDER BY s.business_time DESC NULLS LAST,s.session_id LIMIT $2", anchor["runtime_type"], limit - 1,
-        )
-        pool = [{**r, "meta": json.loads(r["attribution"])} for r in (anchor, *history)]
-        if not history or evidence_gap(pool, config, counts=evidence_counts(pool, config)):
+        runtime = anchor["runtime_type"]
+        if runtime not in histories:
+            rows = await conn.fetch(
+                f"SELECT {columns} FROM {schema}.sessions s JOIN {schema}.skill_evolution_sessions e "
+                f"USING (tenant_id,session_id,content_hash) WHERE {eligible} AND s.meta->>'runtime_type'=$1 "
+                "ORDER BY s.business_time DESC NULLS LAST,s.session_id LIMIT $2", runtime, limit - 1,
+            )
+            histories[runtime] = [{**r, "meta": json.loads(r["attribution"])} for r in rows]
+        history = histories[runtime]
+        if not history:
+            continue
+        pool = [{**anchor, "meta": json.loads(anchor["attribution"])}, *history]
+        if evidence_gap(pool, config):
             continue
         hashes = {s["session_id"]: s["content_hash"] for s in pool}
         recall = {"anchor": anchor["session_id"], "hashes": hashes}
@@ -54,7 +61,7 @@ async def recalled_inputs(conn, repo, tx, payload):
     from .evidence_range import range_inputs
     recall = payload["history_recall"]
     hashes = recall["hashes"]
-    rows = await range_inputs(conn, repo, tx, {**payload, "session_ids": list(hashes), "reprocess": True})
+    rows = await range_inputs(conn, repo, tx, {**payload, "session_ids": list(hashes)})
     used = await repo.consumed(conn, rows)
     selected = [r for r in rows if hashes.get(r["session_id"]) == r["content_hash"]
                 and (((r["session_id"], r["content_hash"]) in used) == (r["session_id"] != recall["anchor"]))]

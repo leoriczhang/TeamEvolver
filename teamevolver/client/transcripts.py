@@ -240,6 +240,7 @@ class Turn:
     waiting_for_children: bool = False
     capture_gaps: list[str] = field(default_factory=list)
     skill_read_witnesses: dict[str, str] = field(default_factory=dict)
+    evolution_opt_out: bool = False
 
     def observe_model(self, value):
         if isinstance(value, str) and value.strip() and value.strip() != "<synthetic>":
@@ -753,7 +754,7 @@ def envelope(runtime, ident, user, turns, *, known=lambda *args: None, tool_cont
         for ref in available:
             configured[(ref["skill_id"], ref.get("version"))] = ref
         row = adapt_turn(turn, n, tool_content, lookup, injected=extra, catalog=available, legacy_refs=legacy_refs)
-        if eligible is not None and not eligible(turn):
+        if turn.evolution_opt_out or (eligible is not None and not eligible(turn)):
             row["evolution_eligible"] = False
         if not legacy_refs:
             for ref in pinned_skill_refs(row):
@@ -825,10 +826,13 @@ def import_envelope(raw, user, tool_content, *, known=None, project=None, inject
         prompt, answer = row.get("prompt_text"), row.get("response_text")
         if not isinstance(prompt, str) or not prompt.strip() or not isinstance(answer, str) or not answer.strip():
             raise ClientError(f"Import turn {i} needs observed prompt_text and response_text")
+        if "evolution_eligible" in row and type(row["evolution_eligible"]) is not bool:
+            raise ClientError(f"Import turn {i} needs a boolean evolution_eligible")
         started = timestamp(row.get("timestamp")) or start
         key = row.get("_native_turn_id") if native_turn_ids else None
         turn = Turn(key or fingerprint(started, prompt, answer), started, prompts=[prompt], response=answer,
-                    completed=started, capture_source=capture_source)
+                    completed=started, capture_source=capture_source,
+                    evolution_opt_out=row.get("evolution_eligible") is False)
         models = row.get("models", [])
         if not isinstance(models, list) or any(not isinstance(m, str) or not m.strip() for m in models):
             raise ClientError(f"Import turn {i} needs a list of observed model names")

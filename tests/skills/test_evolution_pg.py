@@ -44,7 +44,8 @@ def enable_auto_evaluate(client):
 
 
 async def accept_replay(job, config):
-    return {"verdict": "accept", "accepted": True, "runtime_gate": {"status": "passed"}}
+    return {"verdict": "accept", "accepted": True, "runtime_gate": {"status": "passed"},
+            "validation_method": "full_ab", "ab_verdict": "accept", "ab_completed": 1}
 
 
 async def synthesize_replay_cases(**kwargs):
@@ -71,6 +72,7 @@ def worker(env, **extras):
         tx=env.tx,
         handlers=register_handlers(),
         extras={
+            "config_repo": ConfigRepository(env.tx),
             "skill_replay": accept_replay,
             "replay_case_synthesizer": synthesize_replay_cases,
             **extras,
@@ -308,11 +310,12 @@ def seed_session(env, payloads, sid, user, skill="", runtime=None):
     async def seed(conn):
         await conn.execute(
             f"INSERT INTO {env.schema}.sessions "
-            "(tenant_id,session_id,user_id,decision,content_ref,content_hash) "
-            "VALUES ('default',$1,$2,'valuable',$1,$3)",
+            "(tenant_id,session_id,user_id,decision,content_ref,content_hash,meta) "
+            "VALUES ('default',$1,$2,'valuable',$1,$3,$4::jsonb)",
             sid,
             user,
             session_payload_hash(session),
+            json.dumps({"ma_connection_id": runtime["connection_id"]} if runtime else {}),
         )
 
     _run(env, "default", seed)
@@ -433,21 +436,31 @@ def test_selected_session_experience_stages_without_an_existing_entry(pg_env, tm
 @pytest.mark.postgres
 @pytest.mark.parametrize("runtime_change", [None, "model", "environment"])
 def test_evolution_worker_creates_candidate_and_consumes_once(pg_env, tmp_path, monkeypatch, runtime_change):
-    from team_replay.fingerprints import execution_fingerprint
-
     runtime = {
         "type": "managed-agents", "connection_id": "ma",
         "agent_graph": {"agents": {"agent": {"id": "agent", "version": 7,
                                            "model": {"id": "source-model"}, "skills": []}}},
         "environment": {"id": "source-env", "name": "source", "config": {"setup_script": "source setup"}},
     } if runtime_change else None
-    current_runtime = copy.deepcopy(runtime)
-    if runtime_change == "model":
-        current_runtime["agent_graph"]["agents"]["agent"]["model"]["id"] = "current-model"
-    elif runtime_change == "environment":
-        current_runtime["environment"]["config"]["setup_script"] = "current setup"
-    async def fingerprints(tenant, *, conn=None):
-        return {"ma": execution_fingerprint(current_runtime)} if current_runtime else {}
+
+    from team_ma import queries
+    from team_ma.repository import MARepository
+
+    async def seed_connection(conn):
+        repo = MARepository(pg_env.tx)
+        await repo.save(conn, tenant_id="default", connection_id="ma", config={"entry_agent_id": "agent",
+                                                                            "ma_base_url": "https://example.org"})
+        await repo.status(conn, "ma", "ready")
+        current = copy.deepcopy(runtime)
+        if runtime_change == "model":
+            current["agent_graph"]["agents"]["agent"]["model"]["id"] = "current-model"
+        else:
+            current["environment"]["config"]["setup_script"] = "current setup"
+        await repo.save_release(conn, tenant_id="default", connection_id="ma", release_id="latest",
+                                manifest_hash="current", record=current, status="applied")
+
+    async def connection_ids(tenant, *, conn=None):
+        return await queries.connection_ids(services, tenant, conn=conn)
 
     payloads = Payloads()
     seed_session(pg_env, payloads, "s1", "alice", runtime=runtime)
@@ -469,10 +482,12 @@ def test_evolution_worker_creates_candidate_and_consumes_once(pg_env, tmp_path, 
     with _pod(pg_env, tmp_path, monkeypatch, pod="a") as client:
         _login(client, bootstrap=True)
         enable_auto_evaluate(client)
+        if runtime:
+            _run(pg_env, "default", seed_connection)
         first = client.post("/api/skill-evolution/trigger", headers=H, json={})
         assert first.status_code == 202, first.text
         services = worker(pg_env, skill_planner=planner, session_payloads=payloads,
-                          ma_automatic_fingerprints=fingerprints)
+                          ma_connection_ids=connection_ids)
         drive(pg_env, services, kinds=["skill.evolve"])
         result = command(pg_env, first.json()["job_id"])["result"]
         assert result["sessions"] == 2 and result["candidates_queued"] == 1
@@ -487,13 +502,17 @@ def test_evolution_worker_creates_candidate_and_consumes_once(pg_env, tmp_path, 
             detail = client.get(f"/api/skill-candidates/{item['candidate_id']}/detail", headers=H).json()
             assert detail["execution_provenance"] == sources
             assert result["evolutions"][0]["execution_provenance"] == sources
-        assert len(item["detail"]["replay_cases"]) == 2
-        assert all(
-            len(case["provenance"]["session_ids"]) >= 2
-            and len(case["checks"]) == 7
-            and case["provenance"]["synthesis_mode"] == "cross_session"
-            for case in item["detail"]["replay_cases"]
-        )
+            assert item["detail"]["replay_cases"] == []
+            validation = command(pg_env, item["validate_task_id"])["payload"]
+            assert validation["source_dataset_id"].startswith("candidate-source-")
+        else:
+            assert len(item["detail"]["replay_cases"]) == 2
+            assert all(
+                len(case["provenance"]["session_ids"]) >= 2
+                and len(case["checks"]) == 7
+                and case["provenance"]["synthesis_mode"] == "cross_session"
+                for case in item["detail"]["replay_cases"]
+            )
         drive(pg_env, services, kinds=["skill.validate"])
         client.post("/api/skill-evolution/trigger", headers=H, json={})
         drive(pg_env, services, kinds=["skill.evolve"])

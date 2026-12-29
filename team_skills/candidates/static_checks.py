@@ -19,6 +19,7 @@ def validate_candidate_bundle(
     *,
     enabled: bool = True,
     timeout_seconds: float = 15.0,
+    verified_files: Mapping[str, bytes] | None = None,
 ) -> dict[str, Any]:
     """Parse changed Python, Shell, JavaScript and JSON without executing them."""
     changes = [
@@ -43,7 +44,7 @@ def validate_candidate_bundle(
     checks: list[dict[str, Any]] = []
     errors: list[str] = []
     try:
-        bundle = candidate_skill_bundle(skill)
+        bundle = candidate_skill_bundle(skill) if verified_files is None else verified_files
         validate_skill_md(
             bundle.get("SKILL.md", b""),
             expected_name=str(skill.get("name") or ""),

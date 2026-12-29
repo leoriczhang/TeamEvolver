@@ -51,3 +51,23 @@ def test_batch_does_not_silently_expand_past_five_targets():
     six = {f"skill-{i}": [] for i in range(6)}
     with pytest.raises(ValueError, match="at most five"):
         plan_release_batch(six, six)
+
+
+def test_batch_with_many_cases_but_only_four_regression_datasets_is_maximal_and_stable():
+    targets = list("abcde")
+    sources = {t: [row("source-" + t, "native-" + t)] for t in targets}
+    pool = [row(f"history-{j}", f"sample-{j}-{k}") for j in range(4) for k in range(16)]
+    plan = plan_release_batch(sources, {t: pool for t in targets})
+    assert not plan["ready"] and len(plan["source"]) == 5
+    assert [pin["native_session_id"] for pin in plan["regression"].values()] == [
+        f"sample-{j}-0" for j in range(4)
+    ]
+    assert plan["missing"] == [{"kind": "regression", "target": "e", "reason": "no_independent_match"}]
+
+
+def test_case_in_same_dataset_with_different_cross_dataset_conflicts_is_kept():
+    sources = {"a": [row("first", "shared"), row("first", "independent")],
+               "b": [row("second", "shared"), row("second", "shared")]}
+    plan = plan_release_batch(sources, {"a": [], "b": []})
+    assert plan["source"]["a"]["native_session_id"] == "independent"
+    assert plan["source"]["b"]["native_session_id"] == "shared"

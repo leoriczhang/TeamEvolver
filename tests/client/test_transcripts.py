@@ -146,3 +146,24 @@ def test_current_codex_user_and_final_assistant_items(tmp_path):
     ])
     turns = transcripts.parse(path, "codex", "current-codex")
     assert [(turn.prompts, turn.response) for turn in turns] == [(["Run tests"], "All pass")]
+
+
+def test_import_never_expands_evolution_consent():
+    import pytest
+
+    from session_ingestion.evolution_consent import allows_evolution
+    from session_ingestion.projections import session_list_meta
+
+    turn = {"prompt_text": "Task", "response_text": "Answer"}
+    raw = {"schema_version": "teamevolver.agent-session.v2", "protocol_version": "2.0",
+           "session_id": "external", "business_time": "2026-12-16T12:05:00Z", "runtime": {"type": "codex"},
+           "turns": [turn, {**turn, "evolution_eligible": False}]}
+    imported = transcripts.import_envelope(raw, "alice", "omit", eligible=lambda _: True)
+    assert "evolution_eligible" not in imported["turns"][0]
+    assert not allows_evolution(imported)
+    assert session_list_meta(imported)["evolution_eligible"] is False
+    raw["turns"][1]["evolution_eligible"] = True
+    assert not allows_evolution(transcripts.import_envelope(raw, "alice", "omit", eligible=lambda _: False))
+    raw["turns"][1]["evolution_eligible"] = "false"
+    with pytest.raises(transcripts.ClientError, match="evolution_eligible"):
+        transcripts.import_envelope(raw, "alice", "omit")

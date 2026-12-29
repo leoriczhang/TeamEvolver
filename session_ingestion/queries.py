@@ -49,6 +49,18 @@ class SessionQueries:
         return {row["session_id"]: (row["connection_id"], row["parent_id"]) for row in rows
                 if row["connection_id"] and row["parent_id"]}
 
+    async def ma_replay_sources(self, conn, session_ids, connection_id):
+        """Resolve only authorized archive pointers for one MA connection in this tenant."""
+        if not session_ids:
+            return {}
+        rows = await conn.fetch(
+            "SELECT session_id,content_ref,content_hash,meta->>'ma_parent_session_id' AS native_session_id "
+            f"FROM {self._schema}.sessions WHERE session_id=ANY($1::text[]) "
+            "AND meta->>'ma_connection_id'=$2 AND content_ref<>'' AND content_hash<>'' "
+            f"AND {eligible_sql()}", list(session_ids), connection_id,
+        )
+        return {row["session_id"]: dict(row) for row in rows}
+
     async def report_sources(self, conn: Any, session_ids: list[str]) -> dict[str, dict]:
         if not session_ids:
             return {}

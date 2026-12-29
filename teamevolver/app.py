@@ -237,13 +237,11 @@ def _wire_ma_contracts(services):
     services.extras.setdefault("ma_import_bundle", import_bundle)
     services.extras.setdefault("ma_import_result", import_result)
     services.extras.setdefault("ma_accept_session", lambda **kwargs: accept_session(services, **kwargs))
-    from team_ma.queries import active_connections, automatic_fingerprints, disabled_replay_connections
+    from team_ma.queries import connection_ids, disabled_replay_connections
     services.extras.setdefault(
         "ma_disabled_replay_connections", lambda conn: disabled_replay_connections(services, conn))
     services.extras.setdefault(
-        "ma_active_connections", lambda tenant, **kw: active_connections(services, tenant, **kw))
-    services.extras.setdefault(
-        "ma_automatic_fingerprints", lambda tenant, **kw: automatic_fingerprints(services, tenant, **kw))
+        "ma_connection_ids", lambda tenant, **kw: connection_ids(services, tenant, **kw))
     services.extras.setdefault(
         "ma_freeze_replay", lambda tenant, cases, name="", **kw: freeze(services, tenant, cases, name, **kw))
     from team_ma.replay_preparation import prepare

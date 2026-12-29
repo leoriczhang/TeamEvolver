@@ -28,7 +28,11 @@ async def test_validation_reads_reuse_the_callers_only_connection(monkeypatch):
             seen.append(conn)
             return []
 
-        async def connections(self, conn):
+        async def enabled_connection_ids(self, conn):
+            seen.append(conn)
+            return set(), set()
+
+        async def all_connections(self, conn):
             seen.append(conn)
             return []
 
@@ -41,7 +45,6 @@ async def test_validation_reads_reuse_the_callers_only_connection(monkeypatch):
     async with tenant_tx("alpha") as conn:
         with pytest.raises(ValueError, match="incomplete"):
             await asyncio.wait_for(queries.freeze(services, "alpha", cases, "demo", conn=conn), 0.2)
-        assert await asyncio.wait_for(queries.active_connections(services, "alpha", conn=conn), 0.2) == set()
-        assert await asyncio.wait_for(queries.automatic_fingerprints(services, "alpha", conn=conn), 0.2) == {}
+        assert await asyncio.wait_for(queries.connection_ids(services, "alpha", conn=conn), 0.2) == (set(), set())
         assert await asyncio.wait_for(queries.required_targets(services, "alpha", "demo", conn=conn), 0.2) == []
     assert seen and all(connection is parent for connection in seen)

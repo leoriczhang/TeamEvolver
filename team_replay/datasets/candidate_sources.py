@@ -21,7 +21,7 @@ from .task_identity import unique_source_cases
 async def generate_source_case(llm, services, tenant_id, candidate, ref):
     snapshot = await asyncio.to_thread(services.extras["session_payloads"].get_session, ref["content_ref"])
     if session_payload_hash(snapshot) != ref["content_hash"]:
-        raise ValueError("Candidate Source archive changed")
+        raise HistoricalSourceExcluded("source_archive_changed")
     runtime, context = snapshot.get("runtime") or {}, snapshot.get("runtime_context") or {}
     if (runtime.get("type") != "managed-agents" or runtime.get("connection_id") != candidate["connection_id"]
             or not ref["native_session_id"] or context.get("source_session_id") != ref["native_session_id"]):
@@ -38,7 +38,9 @@ async def generate_source_case(llm, services, tenant_id, candidate, ref):
         candidate_change={**ref["change"], "proposal": candidate.get("changes", {})},
         case_id="source-" + ref["session_id"],
     )
-    case["provenance"].update(candidate_source=ref["change"], source_content_hash=ref["content_hash"],
+    # The archive may use a different ID from the tenant's Session row.
+    case["provenance"].update(session_snapshot=snapshot, candidate_source=ref["change"],
+                              source_content_hash=ref["content_hash"],
                               delivery_admission=delivery_evidence)
     return case
 
@@ -46,8 +48,21 @@ async def generate_source_case(llm, services, tenant_id, candidate, ref):
 async def synthesize_candidate_source(task, services, history, payload):
     fixed = payload["dataset"]
     candidate = fixed["candidate"]
+    # A partial attempt stores only its completed inputs. Each immutable
+    # checkpoint advances the count, including after an operator requeue.
+    completed = {}
+    async with services.tx.tenant_tx(task.tenant_id) as conn:
+        while True:
+            checkpoint = f"{task.task_id}:partial:{len(completed)}"
+            batch = await history.preparation(conn, task.tenant_id, checkpoint, task.payload_hash)
+            if not batch:
+                break
+            if completed.keys() & batch.keys():
+                raise ValueError("Repeated Candidate Source checkpoint")
+            completed.update(batch)
+    pending = [ref for ref in fixed["sources"] if ref["session_id"] not in completed]
     llm = None
-    if fixed["sources"]:
+    if pending:
         factory = services.extras.get("replay_llm_factory")
         if factory is None:
             from team_skills.evolution.model import model_for
@@ -66,11 +81,21 @@ async def synthesize_candidate_source(task, services, history, payload):
             except (ValueError, FileNotFoundError):
                 reason = "source_or_checklist_unverified"
             except (OSError, TimeoutError, RuntimeError, APIError, MAError, httpx.HTTPError):
-                reason = "source_preparation_unavailable"
+                return None
             return None, {"session_id": ref["session_id"], "native_session_id": ref["native_session_id"],
                           "reason": reason}
 
-    generated = await asyncio.gather(*(generate(ref) for ref in fixed["sources"]))
+    results = await asyncio.gather(*(generate(ref) for ref in pending))
+    if None in results:
+        batch = {ref["session_id"]: list(result) for ref, result in zip(pending, results, strict=True) if result}
+        if batch:
+            async with services.tx.tenant_tx(task.tenant_id) as conn:
+                await services.tasks.require_current(conn, task)
+                await history.save_preparation(conn, tenant_id=task.tenant_id, run_id=checkpoint,
+                                               input_hash=task.payload_hash, result=batch)
+        return HandlerResult.retry("source_preparation_unavailable")
+    completed.update((ref["session_id"], result) for ref, result in zip(pending, results, strict=True))
+    generated = [completed[ref["session_id"]] for ref in fixed["sources"]]
     cases, duplicates = unique_source_cases(case for case, _ in generated if case)
     missing = [*fixed["missing"], *(error for _, error in generated if error)]
     files = {}

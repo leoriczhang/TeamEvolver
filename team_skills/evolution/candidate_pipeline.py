@@ -14,6 +14,7 @@ from team_skills.candidates.static_checks import validate_candidate_bundle
 from team_skills.commands import enqueue_command, load_command
 from team_skills.config import SkillsModuleConfig
 from team_skills.evolution.assessment import METHODS, REPLAY_METHODS, assess, assessment_gate
+from team_skills.evolution.evidence_range import manual_reprocess
 from team_skills.evolution.history import skill_payload
 from team_skills.evolution.publication_records import candidate_publication
 from team_skills.evolution.rebase import current_baseline, rebase_candidate
@@ -207,7 +208,7 @@ async def submit_validation(conn, services, *, tenant_id: str, candidate_id: str
     manual = item["detail"].get("manual_reprocess") or {}
     if manual:
         source = await EvolutionRepository(services.tx).command(conn, manual.get("command_id", ""))
-        if not source or source["kind"] != "skill.evolve" or source["payload"].get("reprocess") is not True:
+        if not source or source["kind"] != "skill.evolve" or not manual_reprocess(source["payload"]):
             raise CandidateStateError("manual reprocess provenance is unavailable")
         allowed = set(source["payload"]["session_ids"]) & set(manual.get("session_ids") or [])
         explicit = [e for e in manual.get("evidence") or [] if e.get("session_id") in allowed]
@@ -222,14 +223,7 @@ async def submit_validation(conn, services, *, tenant_id: str, candidate_id: str
     payload["replay_adapter"] = {
         key: adapter[key] for key in ("adapter_id", "revision", "source_hash")
     } if adapter else None
-    active = services.extras.get("ma_active_connections")
-    active_connections = await active(tenant_id, conn=conn) if active else None
-    if connection_id := plan.get("connection_id"):
-        active_connections = {connection_id} & (active_connections if active_connections is not None else {
-            connection_id,
-        })
-    fingerprints = services.extras.get("ma_automatic_fingerprints")
-    current_execution = await fingerprints(tenant_id, conn=conn) if fingerprints else None
+    connection_id = plan.get("connection_id")
     source_dataset_id = None if release_inputs else await request_source_dataset(conn, services, tenant_id, item)
     if release_inputs:
         if connection_id and release_inputs["replay_sampling"]["connection_id"] != connection_id:
@@ -248,6 +242,12 @@ async def submit_validation(conn, services, *, tenant_id: str, candidate_id: str
             payload["source_dataset_revision"] = source_head["revision"]
         payload["detail"] = {**item["detail"], "replay_cases": []}
     else:
+        active_connections = current_execution = None
+        if item["detail"].get("replay_cases") and (connection_ids := services.extras.get("ma_connection_ids")):
+            active_connections, current_execution = await connection_ids(tenant_id, conn=conn)
+        if connection_id:
+            active_connections = ({connection_id} if active_connections is None
+                                  else {connection_id} & active_connections)
         payload["detail"] = await freeze_candidate_cases(
             conn, services.tx, tenant_id=tenant_id, candidate_id=candidate_id, skill_name=item["skill_name"],
             detail=item["detail"], seed=command_id, active_ma_connections=active_connections,

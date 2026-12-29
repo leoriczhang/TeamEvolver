@@ -247,7 +247,7 @@ class CloudSkillProvider:
 
     async def load(self, tenant, *, versions=None, connection_id=""):
         async with self.services.tx.tenant_tx(tenant) as conn:
-            connections = await self.repo.connections(conn)
+            connections = await self.repo.all_connections(conn)
             if connection_id and not any(c["connection_id"] == connection_id for c in connections):
                 raise SkillNotFound("MA connection is unavailable in this tenant")
             bindings = {}

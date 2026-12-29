@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from .evolution_consent import allows_evolution
-from .skill_versions import _version, session_skill_versions
+from .skill_versions import _version, session_skill_versions, turn_records, used_skill_names
 from .submission import request_title
 
-CLIENT_SKILL_PROJECTION_REVISION = 3
+CLIENT_SKILL_PROJECTION_REVISION = 4
 
 
 def _clean_title(value) -> str:
@@ -18,9 +19,7 @@ def _clean_title(value) -> str:
 def turn_models(turn: Mapping) -> list[str]:
     """Only use names attributed to this turn by the originating runtime."""
     names = []
-    for record in [turn, *(turn.get("agent_threads") or [])]:
-        if not isinstance(record, Mapping):
-            continue
+    for record in turn_records(turn):
         trace = record.get("_langfuse")
         for values in (record.get("models"), trace.get("models") if isinstance(trace, Mapping) else None):
             if isinstance(values, list):
@@ -31,8 +30,10 @@ def turn_models(turn: Mapping) -> list[str]:
     return list(dict.fromkeys(n.strip() for n in names if isinstance(n, str) and n.strip()))
 
 
-def session_models(session: Mapping) -> list[str]:
-    names = [n for t in session.get("turns") or [] if isinstance(t, Mapping) for n in turn_models(t)]
+def session_models(session: Mapping, *, per_turn=None) -> list[str]:
+    if per_turn is None:
+        per_turn = (turn_models(t) for t in session.get("turns") or [] if isinstance(t, Mapping))
+    names = [name for models in per_turn for name in models]
     model = session.get("model")
     if isinstance(model, str) and model.strip():
         names.append(model.strip())
@@ -57,53 +58,53 @@ def _session_title(session: Mapping, meta: Mapping) -> str:
     return ""
 
 
+@dataclass(frozen=True)
+class SessionProjection:
+    meta: dict
+    versions: list[dict]
+    models_by_turn: list[list[str]]
+
+
 def session_list_meta(session: Mapping, meta: Mapping | None = None, *, skill_names=None) -> dict:
+    return project_session(session, meta, skill_names=skill_names).meta
+
+
+def project_session(session: Mapping, meta: Mapping | None = None, *, skill_names=None) -> SessionProjection:
     result = copy.deepcopy(dict(meta or session.get("meta") or {}))
     metadata = session.get("metadata")
     if isinstance(metadata, Mapping) and isinstance(metadata.get("split_from_session"), str):
         result["split_from_session"] = metadata["split_from_session"]
     turns = [turn for turn in session.get("turns") or [] if isinstance(turn, Mapping)]
-    evidence_turns = [
-        item for turn in turns for item in [turn, *(turn.get("agent_threads") or [])]
-        if isinstance(item, Mapping)
-    ]
-    used_skills: list[str] = []
-    for raw in [
-        *(session.get("used_skills") or []),
-        *(name for turn in evidence_turns for key in ("used_skills", "read_skills", "modified_skills")
-          for name in turn.get(key) or []),
-    ]:
-        name = str(raw.get("skill_name") or raw.get("name") or "") if isinstance(raw, Mapping) else str(raw or "")
-        name = name.strip()
-        if name and name not in used_skills:
-            used_skills.append(name)
+    evidence_turns = [item for turn in turns for item in turn_records(turn)]
+    used_skills = used_skill_names(session, resolve_ids=False)
     runtime_context = session.get("runtime_context") if isinstance(session.get("runtime_context"), Mapping) else {}
     runtime = session.get("runtime") if isinstance(session.get("runtime"), Mapping) else {}
     source = runtime_context.get("client_source_id")
     client_source = isinstance(source, str) and len(source) == 64 and all(c in "0123456789abcdef" for c in source)
     local_catalog = client_source and runtime.get("type") != "hermes-agent"
-    available_skills: list[str] = []
+    available_skills = {}
     for turn in evidence_turns:
         # Portable clients predating versioned catalog refs only sent these names.
         # They are visibility metadata, not Skill-use signals or inferred versions.
         if local_catalog:
             for value in turn.get("injected_skills") or []:
-                if isinstance(value, str) and value.strip() and value.strip() not in available_skills:
-                    available_skills.append(value.strip())
+                if isinstance(value, str) and value.strip():
+                    available_skills[value.strip()] = None
         for ref in turn.get("skill_refs") or []:
             if not isinstance(ref, Mapping) or ref.get("source") != "configured":
                 continue
             name = str(ref.get("name") or ref.get("skill_name") or "").strip()
-            if name and name not in available_skills:
-                available_skills.append(name)
+            if name:
+                available_skills[name] = None
     if isinstance(runtime.get("type"), str):
         result["runtime_type"] = runtime["type"]
+    if not allows_evolution(session):
+        result["evolution_eligible"] = False
     if client_source:
         result["client_source_id"] = source
         if local_catalog:
             result["client_skill_projection_revision"] = CLIENT_SKILL_PROJECTION_REVISION
-            if not allows_evolution(session):
-                result["evolution_eligible"] = False
+
         keys = [t.get("client_turn_id") for t in turns]
         if keys and all(isinstance(k, str) and len(k) == 64 and all(c in "0123456789abcdef" for c in k) for k in keys):
             result["client_turn_ids"] = keys
@@ -129,9 +130,8 @@ def session_list_meta(session: Mapping, meta: Mapping | None = None, *, skill_na
                              "partial_turns": sum(c.get("status") == "partial" for c in captures),
                              "unpaired_tool_calls": sum(c.get("unpaired_tool_calls", 0) for c in captures
                                                         if type(c.get("unpaired_tool_calls")) is int)}
-    result["models"] = session_models(session)
-    if available_skills:
-        result["available_skills"] = available_skills
+    per_turn = [turn_models(turn) for turn in turns]
+    result["models"] = session_models(session, per_turn=per_turn)
     title = _session_title(session, result)
     result["title_projection_empty"] = not bool(title)
     if title:
@@ -173,4 +173,4 @@ def session_list_meta(session: Mapping, meta: Mapping | None = None, *, skill_na
         result["available_skills"] = list(dict.fromkeys([
             *available_skills, *(row["name"] for row in configured),
         ]))
-    return result
+    return SessionProjection(result, versions, per_turn)

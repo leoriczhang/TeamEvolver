@@ -15,9 +15,9 @@ from teamevolver.tenants.registry import current_tenant_id
 
 from ..conversation_page import combine, conversation_page
 from ..identifiers import tenant_user_session_id
-from ..projections import CLIENT_SKILL_PROJECTION_REVISION, session_list_meta, session_models, turn_models
+from ..projections import CLIENT_SKILL_PROJECTION_REVISION, project_session, session_list_meta
 from ..repository import SessionIngestionRepository
-from ..skill_versions import session_skill_versions, snapshot_skill_ids
+from ..skill_versions import snapshot_skill_ids
 from ..stage_projection import STAGE_ORDER, stage_result
 from . import _require_tenant_admin
 
@@ -265,11 +265,13 @@ def create_router(services):
         name_reader = services.extras.get("ma_session_skill_names")
         names = (await name_reader(current_tenant_id(), connection_id, snapshot_skill_ids(session))
                  if name_reader else {})
-        projected = session_list_meta(session, meta, skill_names=names)
+        projection = await asyncio.to_thread(project_session, session, meta, skill_names=names)
+        projected = projection.meta
         return {
             **session, "user_id": row["user_id"],
-            "turns": [{**t, "models": turn_models(t)} for t in turns if isinstance(t, dict)],
-            "skill_versions": session_skill_versions(session, names, meta=meta),
+            "turns": [{**t, "models": models} for t, models in zip(
+                (t for t in turns if isinstance(t, dict)), projection.models_by_turn, strict=True)],
+            "skill_versions": projection.versions,
             "available_skills": projected.get("available_skills"), "used_skills": projected["used_skills"],
             "user_alias": meta.get("user_display_name") or row["user_id"],
             "meta": {**meta, **({"capture": projected["capture"]} if projected.get("capture") else {})},
@@ -279,7 +281,7 @@ def create_router(services):
                 "title": meta.get("title") or session.get("title") or session_id,
                 "user_alias": meta.get("user_display_name") or row["user_id"] or session.get("user_alias"),
                 "status": "archived", "num_turns": len(turns),
-                "models": session_models(session),
+                "models": projected["models"],
             },
             "business_time": row["business_time"], "ingested_at": row["ingested_at"],
         }

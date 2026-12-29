@@ -12,7 +12,7 @@ async def tick(services, *, tenant_id):
         await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", f"{tenant_id}:ma-schedule")
         now = await conn.fetchval("SELECT clock_timestamp()")
         skill_config = None
-        for connection in await repo.connections(conn):
+        for connection in await repo.all_connections(conn):
             if not connection["enabled"] or connection["status"] not in {"ready", "error", "drift"}:
                 continue
             errors = await repo.operation_errors(conn, connection)

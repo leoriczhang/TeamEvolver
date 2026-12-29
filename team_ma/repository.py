@@ -66,6 +66,19 @@ class MARepository:
             after, min(max(1, limit), 100),
         )]
 
+    async def all_connections(self, conn):
+        rows, after = [], ""
+        while True:
+            page = await self.connections(conn, after=after)
+            rows.extend(page)
+            if len(page) < 100:
+                return rows
+            after = page[-1]["connection_id"]
+
+    async def enabled_connection_ids(self, conn):
+        rows = await conn.fetch(f"SELECT connection_id,status FROM {self.schema}.ma_connections WHERE enabled")
+        return ({r["connection_id"] for r in rows}, {r["connection_id"] for r in rows if r["status"] != "paused"})
+
     async def save(self, conn, *, tenant_id, connection_id, config, expected_revision=0, actor=""):
         await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
                            f"{tenant_id}:ma:{connection_id}")

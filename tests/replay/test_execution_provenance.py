@@ -56,6 +56,15 @@ def test_public_provenance_is_pinned_and_survives_evidence_projection_without_se
     assert projected["execution_provenance"]["agents"][0]["model"]["id"] == "old-model"
 
 
+def test_session_identity_survives_missing_runtime_and_overrides_stale_provenance():
+    session = {"session_id": "archived", "content_hash": "fixed"}
+    assert execution_provenance(session) == session
+    session["execution_provenance"] = {"session_id": "other", "content_hash": "old", "connection_id": "studio"}
+    assert execution_provenance(session) == {
+        "session_id": "archived", "content_hash": "fixed", "connection_id": "studio",
+    }
+
+
 def test_historical_evidence_keeps_business_time_for_the_skill_baseline_guard():
     boundary = datetime(2026, 11, 19, tzinfo=timezone.utc)
     fresh = evidence_projection({

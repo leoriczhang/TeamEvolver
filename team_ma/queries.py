@@ -126,7 +126,7 @@ async def freeze(services, tenant_id, cases, skill_name="", *, conn=None):
 async def required_targets(services, tenant_id, skill_name, *, conn=None):
     repo, targets = MARepository(services.tx), []
     async with _connection(services, tenant_id, conn) as db:
-        for connection in await repo.connections(db):
+        for connection in await repo.all_connections(db):
             if not connection["enabled"]:
                 continue
             resources = await repo.all_resources(db, connection["connection_id"], kind="skill")
@@ -155,27 +155,7 @@ async def disabled_replay_connections(services, conn):
     return {r["connection_id"]: r["name"] or r["connection_id"] for r in rows}
 
 
-async def active_connections(services, tenant_id, *, conn=None):
-    """Connections eligible for new validation; paused history remains archived."""
+async def connection_ids(services, tenant_id, *, conn=None):
+    """Return enabled IDs and the subset eligible for automatic work in one tenant-scoped read."""
     async with _connection(services, tenant_id, conn) as db:
-        rows = await MARepository(services.tx).connections(db)
-    return {row["connection_id"] for row in rows if row["enabled"]}
-
-
-async def automatic_fingerprints(services, tenant_id, *, conn=None):
-    """Enabled connections and observed identities; drift is recorded, not an eligibility gate."""
-    from team_replay.fingerprints import execution_fingerprint
-    result = {}
-    async with _connection(services, tenant_id, conn) as db:
-        repo = MARepository(services.tx)
-        for row in await repo.connections(db):
-            if not row["enabled"] or row["status"] == "paused":
-                continue
-            applied = await repo.applied(db, row["connection_id"])
-            record = (applied or {}).get("record") or {}
-            fingerprint = execution_fingerprint({
-                "agent_graph": record.get("agent_graph"), "environment": record.get("environment"),
-                "connection_id": row["connection_id"],
-            })
-            result[row["connection_id"]] = fingerprint or {}
-    return result
+        return await MARepository(services.tx).enabled_connection_ids(db)

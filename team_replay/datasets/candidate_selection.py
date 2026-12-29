@@ -4,6 +4,8 @@ from __future__ import annotations
 import copy
 import random
 
+from session_ingestion.schemas import session_payload_hash
+
 from .._util import stable_hash
 from .repository import DatasetRepository
 from .schema import CANDIDATE_SOURCE, make_document
@@ -163,6 +165,25 @@ async def freeze_candidate_cases(conn, tx, *, tenant_id, candidate_id, skill_nam
     }
 
 
+def evidence_hashes(candidate):
+    """Legacy candidates may have no pins. Conflicting pins can never match one archive."""
+    hashes = {}
+    for ref in (candidate.get("detail") or {}).get("execution_provenance") or []:
+        if ref.get("session_id") and ref.get("content_hash"):
+            hashes.setdefault(ref["session_id"], set()).add(ref["content_hash"])
+    return hashes
+
+
+def verify_source_cases(candidate, cases):
+    pins = evidence_hashes(candidate)
+    for case in cases:
+        provenance = case["provenance"]
+        expected = pins.get(provenance.get("session_id"))
+        if expected and (expected != {provenance.get("source_content_hash")}
+                         or expected != {session_payload_hash(provenance.get("session_snapshot") or {})}):
+            raise ValueError("Source Dataset does not match the Candidate evidence")
+
+
 async def freeze_source_evaluation(conn, tx, *, dataset_id, candidate, seed, dataset_revision=1):
     """Pin two separate pools without remaking the source Dataset."""
     repo = DatasetRepository(tx)
@@ -173,6 +194,7 @@ async def freeze_source_evaluation(conn, tx, *, dataset_id, candidate, seed, dat
             for key in ("candidate_id", "revision", "tree_sha256", "skill_name")):
         raise ValueError("Source Dataset does not match the Candidate revision")
     current = frozen["execution_document"]["cases"]
+    verify_source_cases(candidate, current)
     excluded = {
         p.get(key) for p in [*(case["provenance"] for case in current),
                              *source["missing"], *source.get("duplicate_sources", [])]

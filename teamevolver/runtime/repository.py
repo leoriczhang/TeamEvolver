@@ -452,6 +452,16 @@ class WorkerTaskRepository:
         )
         return [dict(row) for row in rows]
 
+    async def existing_ids(self, conn: Any, *, task_ids: Sequence[str]) -> set[str]:
+        if not task_ids:
+            return set()
+        rows = await conn.fetch(
+            f"-- te:op=existing_ids\n"
+            f"SELECT task_id FROM {self._schema}.worker_tasks WHERE task_id=ANY($1::text[])",
+            list(task_ids),
+        )
+        return {row["task_id"] for row in rows}
+
     async def get(self, conn: Any, *, task_id: str) -> dict[str, Any] | None:
         row = await conn.fetchrow(
             f"-- te:op=get\n"

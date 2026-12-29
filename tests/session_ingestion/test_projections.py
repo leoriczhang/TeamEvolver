@@ -89,3 +89,43 @@ def test_paired_versioned_references_outside_catalog_are_not_available():
         ]}]})
     assert [(r["name"], r["version"]) for r in value["used_skill_versions"]] == [("workflow", "1")]
     assert [(r["name"], r["version"]) for r in value["available_skill_versions"]] == [("notes", "2")]
+
+
+def test_usage_and_models_are_consistent_across_projection_analysis_and_grouping(monkeypatch):
+    from unittest.mock import Mock
+
+    from session_ingestion import projections
+    from team_skills.evolution.stages.analyze import build_analysis_payload
+    from team_skills.evolution.stages.summarize import _extract_session_metadata
+
+    session = {"turns": [{"models": ["a"], "skill_refs": [
+        {"name": "catalog", "used": False, "source": "configured"},
+        {"name": "observed", "used": True, "source": "skill-tool", "event_id": "tool"},
+    ], "agent_threads": [{"models": ["b"], "skill_refs": [{"name": "child", "used": True}]}]}]}
+    versions = Mock(wraps=projections.session_skill_versions)
+    monkeypatch.setattr(projections, "session_skill_versions", versions)
+    monkeypatch.setattr(projections, "turn_models", models := Mock(wraps=projections.turn_models))
+    projection = projections.project_session(session)
+    _extract_session_metadata(session)
+    assert projection.meta["used_skills"] == build_analysis_payload(session)["used_skills"] == ["observed", "child"]
+    assert session["_skills_referenced"] == {"observed", "child"}
+    assert projection.meta["models"] == projection.models_by_turn[0] == ["a", "b"]
+    versions.assert_called_once()
+    models.assert_called_once()
+
+
+def test_nested_agent_usage_resolves_id_only_from_the_recorded_graph():
+    from team_skills.evolution.stages.summarize import _extract_session_metadata
+
+    nested = {"agent_id": "worker", "models": ["archived"], "skill_refs": [
+        {"skill_id": "id1", "source": "skill-tool", "used": True},
+        {"skill_id": "id2", "source": "tool-path", "used": False},
+    ]}
+    session = {"runtime": {"agent_graph": {"agents": {"worker": {"skills": [
+        {"skill_id": "id1", "name": "observed", "version": 4},
+        {"skill_id": "id2", "name": "unused", "version": 7},
+    ]}}}}, "turns": [{"agent_threads": [{"agent_threads": [nested]}]}]}
+    meta = session_list_meta(session)
+    assert _extract_session_metadata(session) == meta["used_skills"] == ["observed"]
+    assert meta["models"] == ["archived"]
+    assert [row["version"] for row in meta["used_skill_versions"]] == ["4"]

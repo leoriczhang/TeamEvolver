@@ -1,6 +1,7 @@
 """Queue a separate Dataset synthesis job for a frozen MA Candidate revision."""
 from __future__ import annotations
 
+import asyncio
 import json
 from collections import defaultdict
 
@@ -8,7 +9,12 @@ from session_ingestion.queries import SessionQueries
 from session_ingestion.schemas import session_payload_hash
 from team_replay._util import stable_hash
 from team_replay.commands import enqueue
-from team_replay.datasets.candidate_selection import attach_dataset, freeze_source_evaluation
+from team_replay.datasets.candidate_selection import (
+    attach_dataset,
+    evidence_hashes,
+    freeze_source_evaluation,
+    verify_source_cases,
+)
 from team_replay.datasets.release_selection import MAX_RELEASE_TARGETS, plan_release_batch, verified_original
 from team_replay.datasets.repository import DatasetNotFound, DatasetRepository, lock
 from team_skills.candidates.change_evidence import prompt_changes
@@ -50,8 +56,18 @@ def source_connection(item):
     baseline = detail.get("baseline_identity") or {}
     if baseline.get("backend") == "managed-agents":
         return baseline.get("connection_id", "")
-    connections = {row["connection_id"] for row in detail.get("execution_provenance") or []
-                   if row.get("connection_id")}
+    provenance = detail.get("execution_provenance") or []
+    identified = {row["session_id"] for row in provenance if row.get("session_id")}
+    if identified and not identified.issuperset(detail.get("session_ids") or []):
+        return ""
+    return single_connection(provenance)
+
+
+def single_connection(provenance):
+    # Old records can omit type, but every source must identify the same MA connection.
+    if any(not row.get("connection_id") or row.get("type") not in (None, "managed-agents") for row in provenance):
+        return ""
+    connections = {row["connection_id"] for row in provenance}
     return next(iter(connections)) if len(connections) == 1 else ""
 
 
@@ -64,14 +80,15 @@ async def request_source_dataset(conn, services, tenant_id, item):
     if await services.tasks.get(conn, task_id=run_id):
         return run_id
     refs, missing = [], []
-    queries = SessionQueries(services.tx)
+    pins = evidence_hashes(item)
+    archives = await SessionQueries(services.tx).ma_replay_sources(conn, changes, connection)
     for sid, change in sorted(changes.items()):
-        row = await queries.get_session(conn, session_id=sid)
-        if not row or not row["content_ref"] or row["meta"].get("ma_connection_id") != connection:
+        if (row := archives.get(sid)) and sid in pins and pins[sid] != {row["content_hash"]}:
+            missing.append({"session_id": sid, "reason": "source_archive_changed"})
+        elif row:
+            refs.append({**row, "native_session_id": row["native_session_id"] or "", "change": change})
+        else:
             missing.append({"session_id": sid, "reason": "source_archive_unavailable"})
-            continue
-        refs.append({"session_id": sid, "content_ref": row["content_ref"], "content_hash": row["content_hash"],
-                     "native_session_id": row["meta"].get("ma_parent_session_id") or "", "change": change})
     scope = {key: item[key] for key in ("candidate_id", "revision", "tree_sha256", "skill_name")}
     scope["connection_id"] = connection
     preview = prompt_changes(item["detail"], tree_sha256=item["tree_sha256"]) or {}
@@ -119,23 +136,20 @@ async def release_batch_preview(conn, tx, candidate_ids, *, connection_id=""):
     sources, regressions, targets = {}, {}, {}
 
     async def verified_rows(rows, connection):
-        verified = []
+        pending = []
         for row in rows:
-            case = row["case"]
-            native = verified_original(case)
-            if not native:
-                continue
-            p = case["provenance"]
-            session_id = p.get("session_id")
-            if not session_id:
-                continue
-            if session_id not in journals:
-                journals[session_id] = await sessions.get_session(conn, session_id=session_id)
-            archived = journals[session_id]
-            if (archived and archived["content_ref"] and archived["content_hash"]
-                    and archived["meta"].get("ma_connection_id") == connection
-                    and archived["meta"].get("ma_parent_session_id") == native
-                    and session_payload_hash(p["session_snapshot"]) == archived["content_hash"]):
+            p = row["case"].get("provenance") or {}
+            if p.get("session_id") and p.get("native_session_id") and isinstance(p.get("session_snapshot"), dict):
+                pending.append((p["session_id"], p["native_session_id"], p["session_snapshot"], row))
+        unknown = {sid for sid, *_ in pending if sid not in journals}
+        if unknown:
+            archives = await sessions.ma_replay_sources(conn, unknown, connection)
+            journals.update((sid, archives.get(sid)) for sid in unknown)
+        verified = []
+        for sid, native, snapshot, row in pending:
+            archived = journals[sid]
+            if (archived and archived["native_session_id"] == native
+                    and session_payload_hash(snapshot) == archived["content_hash"]):
                 verified.append(row)
         return verified
 
@@ -160,6 +174,9 @@ async def release_batch_preview(conn, tx, candidate_ids, *, connection_id=""):
                 candidate_id, item["revision"], item["tree_sha256"],
             ):
                 raise ValueError("Source dataset does not belong to the selected candidate revision")
+            verify_source_cases(item, data["cases"])
+            if any(ref.get("reason") == "source_archive_changed" for ref in source.get("missing", [])):
+                raise ValueError("Source archive changed since Candidate creation")
             metadata = {k: data[k] for k in ("dataset_id", "revision", "document_hash")}
             retired = {row["case_id"] for row in await datasets.archives(conn, data["dataset_id"], data["revision"])}
             sources[candidate_id] = await verified_rows(
@@ -172,7 +189,8 @@ async def release_batch_preview(conn, tx, candidate_ids, *, connection_id=""):
             conn, skill_id=item["skill_name"], connection_id=connection, excluded_sources=excluded,
         )
         regressions[candidate_id] = await verified_rows(possible_regressions, connection)
-    plan = {"connection_id": connection_id, "candidates": targets, **plan_release_batch(sources, regressions)}
+    selection = await asyncio.to_thread(plan_release_batch, sources, regressions)
+    plan = {"connection_id": connection_id, "candidates": targets, **selection}
     return {**plan, "plan_hash": stable_hash(plan)}
 
 
@@ -213,17 +231,37 @@ async def candidate_source_tick(services, *, tenant_id):
         ):
             return
         repo = CandidateRepository(services.tx)
-        for offset in range(0, 200, 25):
-            rows = await repo.source_generation_candidates(conn, limit=25, offset=offset)
-            for row in rows:
-                if not source_connection(row) or await services.tasks.get(conn, task_id=source_dataset_id(row)):
+        cursor, page_size = None, 100
+        while True:
+            rows = await repo.source_generation_candidates(conn, limit=page_size, after=cursor)
+            eligible = {source_dataset_id(row): row for row in rows if source_connection(row)}
+            existing = await services.tasks.existing_ids(conn, task_ids=list(eligible))
+            for run_id, row in eligible.items():
+                if run_id in existing:
                     continue
                 item = await repo.get(conn, row["candidate_id"])
-                if item and item["revision"] == row["revision"] and item["status"] in {"open", "validating"}:
+                if item and source_dataset_id(item) == run_id and item["status"] in {"open", "validating"}:
                     if await request_source_dataset(conn, services, tenant_id, item):
                         return
-            if len(rows) < 25:
+            if len(rows) < page_size:
                 return
+            cursor = rows[-1]["updated_at"], rows[-1]["candidate_id"]
+
+
+def missing_methodology_sources(detail, cases):
+    """Only a current source cited by the proposal can cover a selected method."""
+    required = set(detail.get("selected_methodology_ids") or [])
+    if not required:
+        return []
+    current = {p["session_id"] for case in cases if (p := case.get("provenance"))
+               and p.get("replay_selection") == "current" and p.get("session_id")}
+    for claim in (detail.get("evidence_classification") or {}).get("team_skill") or []:
+        if not isinstance(claim, dict) or not isinstance(claim.get("methodology_id"), str):
+            continue
+        ids = claim.get("supporting_session_ids")
+        if isinstance(ids, list) and any(isinstance(sid, str) and sid in current for sid in ids):
+            required.discard(claim["methodology_id"])
+    return [{"methodology_id": mid, "reason": "methodology_source_unavailable"} for mid in sorted(required)]
 
 
 async def source_evaluation_inputs(task, services, payload):
@@ -234,6 +272,8 @@ async def source_evaluation_inputs(task, services, payload):
     async with tx.tenant_tx(tenant_id) as conn:
         cached = await history.branch(conn, task.task_id, "source_dataset")
         if cached is not None:
+            verify_source_cases(payload, [case for case in cached["replay_cases"]
+                                          if case["provenance"].get("replay_selection") == "current"])
             return cached
         try:
             inputs = await freeze_source_evaluation(
@@ -248,6 +288,9 @@ async def source_evaluation_inputs(task, services, payload):
                 "current_dataset_id": ident, "current_case_count": 0, "historical_selected": 0,
                 "source_missing": [{"reason": "candidate_dataset_unavailable"}],
             }}
+        inputs["replay_sampling"]["source_missing"].extend(
+            missing_methodology_sources(payload.get("detail") or {}, inputs["replay_cases"])
+        )
         await services.tasks.require_current(conn, task)
         await history.save_branch(conn, tenant_id=tenant_id, command_id=task.task_id,
                                   key="source_dataset", session_ids=[], result=inputs)

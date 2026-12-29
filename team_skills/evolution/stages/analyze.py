@@ -45,6 +45,7 @@ import math
 import re
 from typing import Any, Optional
 
+from session_ingestion.skill_versions import used_skill_names
 from team_skills.evolution.stages.judge import (
     _apply_judge_scores,
     _extract_json_object,
@@ -148,25 +149,7 @@ def _analyze_call_options() -> dict[str, Any]:
         return {"temperature": 0.1}
 
 
-def _session_used_skill_names(session: dict[str, Any]) -> list[str]:
-    """Union of team Skills actually used across the session (top level + turns)."""
-    names: list[str] = []
-    top = session.get("used_skills")
-    if isinstance(top, list):
-        names.extend(str(s) for s in top if s)
-    for turn in session.get("turns") or []:
-        if not isinstance(turn, dict):
-            continue
-        used = turn.get("used_skills")
-        if isinstance(used, list):
-            names.extend(str(s) for s in used if s)
-        if turn.get("agent_threads"):
-            names.extend(_session_used_skill_names({"turns": turn["agent_threads"]}))
-    seen: set[str] = set()
-    return [s for s in names if s and not (s in seen or seen.add(s))]
-
-
-def build_analysis_payload(session: dict[str, Any]) -> dict[str, Any]:
+def build_analysis_payload(session: dict[str, Any], *, used_skills=None) -> dict[str, Any]:
     """Full-trajectory payload for the merged analysis call.
 
     Combines the summarizer's interaction payload with the judge's source /
@@ -186,8 +169,7 @@ def build_analysis_payload(session: dict[str, Any]) -> dict[str, Any]:
     if contract := source_contract(session):
         payload["source_contract"] = contract
         payload["source_contract_guidance"] = GUIDANCE
-    used_skills = _session_used_skill_names(session)
-    payload["used_skills"] = used_skills
+    payload["used_skills"] = used_skill_names(session) if used_skills is None else used_skills
     payload["skills_referenced"] = sorted(session.get("_skills_referenced") or [])
     payload["has_tool_errors"] = bool(session.get("_has_tool_errors"))
     payload["prior_prm_scores"] = list(session.get("_prm_scores") or [])
@@ -255,11 +237,10 @@ async def analyze_session(
     """
     if llm is None:
         raise SessionAnalysisError("Session Analyze requires a configured LLM client")
-    _extract_session_metadata(session)
+    used_skills = _extract_session_metadata(session)
     session["_trajectory"] = build_session_trajectory(session)
 
-    used_skills = _session_used_skill_names(session)
-    payload = build_analysis_payload(session)
+    payload = build_analysis_payload(session, used_skills=used_skills)
     system_prompt = _compose_system(_effective_analyze_system(), used_skills)
     try:
         evidence = await bounded_evidence(

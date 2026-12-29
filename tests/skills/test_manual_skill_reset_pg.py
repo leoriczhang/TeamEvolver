@@ -369,12 +369,12 @@ def test_explicit_reprocess_uses_consumed_old_sessions_without_reviving_archived
         } for number in range(2)]
         return hydrate_cross_session_cases(cases, kwargs["sessions"], skill_name="demo")
 
-    async def fingerprints(tenant, *, conn=None):
-        return {}  # Automatic inputs cannot use this historical runtime.
+    async def connection_ids(tenant, *, conn=None):
+        return {"active"}, set()  # Automatic inputs cannot use this historical runtime.
 
     services = build_services(role="worker", tx=pg_env.tx, handlers=register_handlers(), extras={
         "skill_planner": planner, "session_payloads": Payloads(), "replay_case_synthesizer": synthesis,
-        "ma_automatic_fingerprints": fingerprints,
+        "ma_connection_ids": connection_ids,
     })
     with _pod(pg_env, tmp_path, monkeypatch, pod="explicit-reprocess") as client:
         _login(client, bootstrap=True)

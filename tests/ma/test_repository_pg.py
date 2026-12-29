@@ -96,3 +96,22 @@ def test_retired_effect_history_cannot_hide_pending_cleanup(pg_env):
         await repo.confirm_effect(conn, "fresh", "fresh-session", {"id": "fresh-session"})
         assert "fresh" in {e["effect_id"] for e in await repo.effects(conn, "one", owner_id="run")}
     pg_env.tx.run_tenant_tx("alpha", run)
+
+
+def test_connection_eligibility_reads_past_first_page_without_releases(pg_env):
+    repo = MARepository(pg_env.tx)
+
+    async def verify(conn):
+        for i in range(102):
+            ident = f"ma-{i:03d}"
+            await repo.save(conn, tenant_id="alpha", connection_id=ident,
+                            config={"entry_agent_id": ident, "ma_base_url": "https://example.org", "enabled": i != 1})
+        await repo.status(conn, "ma-000", "paused")
+        await repo.status(conn, "ma-101", "ready")
+        enabled, automatic = await repo.enabled_connection_ids(conn)
+        assert len(enabled) == 101 and "ma-001" not in enabled
+        assert "ma-101" in automatic and automatic == enabled - {"ma-000"}
+        assert len(await repo.connections(conn)) == 100
+        assert len(await repo.all_connections(conn)) == 102
+
+    pg_env.tx.run_tenant_tx("alpha", verify)

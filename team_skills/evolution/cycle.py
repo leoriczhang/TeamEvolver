@@ -15,6 +15,7 @@ from team_skills.commands import enqueue_command, load_command
 from team_skills.config import SkillsModuleConfig
 from team_skills.evolution.candidate_pipeline import recover_failed_validations, submit_validation
 from team_skills.evolution.change_review import plan_change_groups
+from team_skills.evolution.evidence_range import manual_reprocess, range_inputs
 from team_skills.evolution.experience.recurrence import (
     CONTEXT_KEY,
     add_historical_sources,
@@ -38,8 +39,10 @@ from team_skills.evolution.session_processing import (
     evidence_counts,
     evidence_gap,
     groups,
+    linked_methodologies,
     load_sessions,
 )
+from team_skills.evolution.source_datasets import single_connection
 from team_skills.library.bundle import (
     candidate_skill_bundle,
     diff_skill_bundles,
@@ -90,8 +93,14 @@ def _native_identity(head):
 
 async def _prepare_branch(task, services, *, name, planning, current, names, context,
                           working_bundle, editable, config, planner, case_synthesizer, library_reader,
-                          guard, handle, pending, published=None, stage_timeout=None):
+                          guard, handle, pending, published=None, stage_timeout=None, source_dataset=False):
     """Fork from frozen Evidence and join before any Candidate write."""
+    async def checked(result, material, files, diff):
+        static = await asyncio.to_thread(validate_candidate_bundle, material, verified_files=files)
+        # Private to this branch. Only the explicit Candidate fields below are persisted.
+        material["_verified_files"] = files
+        return result, material, diff, static
+
     async def propose():
         try:
             with private_trace_content(bool(context.get("_ma_current_skill_prompt"))):
@@ -147,6 +156,7 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
                 proposed, current_bundle=bundle, file_changes=proposed.get("file_changes") or [],
                 editable_paths=target_editable, **config.bundle_edit_options,
             )
+            files = candidate_skill_bundle(material)
             material["_pending_inputs"] = inputs
             material["_target_base_version"] = target["base_version"]
             material["_target_candidate"] = (target["candidate_id"], target["revision"])
@@ -156,19 +166,18 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
                 target_published = {}
                 if head and (head.get("backend") == "managed-agents" or any(
                     experience_directory(path)
-                    for path in changed_paths(bundle, candidate_skill_bundle(material))
+                    for path in changed_paths(bundle, files)
                 )):
                     target_published = await library.read_version_bundle(conn, target["skill_name"], head["version"])
                 if head and head.get("backend") == "managed-agents":
                     material["_baseline_bundle"] = encode_bundle_payload(target_published)
                     material["_target_native_identity"] = _native_identity(head)
-            if not _check_formal_bundle(bundle, candidate_skill_bundle(material), target_published):
+            if not _check_formal_bundle(bundle, files, target_published):
                 return _nonformal(result)
             if (head["version"] if head else 0) != target["base_version"]:
                 raise CandidateStateError("selected Candidate published baseline changed")
             material["_target_reset_at"] = head.get("evolution_reset_at") if head else None
-            static = await asyncio.to_thread(validate_candidate_bundle, material)
-            return result, material, diff, static
+            return await checked(result, material, files, diff)
         if result.get("action") == DecisionAction.SKIP or not result.get("skill"):
             return result, None, {}, {}
         proposed = dict(result["skill"])
@@ -212,10 +221,10 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             proposed, current_bundle=target_bundle, file_changes=proposed.get("file_changes") or [],
             editable_paths=target_editable, **config.bundle_edit_options,
         )
-        if (not _check_formal_bundle(target_bundle, candidate_skill_bundle(material), target_published)
-                or experience_only(target_published, candidate_skill_bundle(material))):
+        files = candidate_skill_bundle(material)
+        if not _check_formal_bundle(target_bundle, files, target_published) or experience_only(target_published, files):
             return _nonformal(result)
-        if candidate_skill_bundle(material) == target_bundle:
+        if files == target_bundle:
             return ({"action": DecisionAction.SKIP, "rationale": "Formal proposal did not change the Skill",
                      "agent_audit": result.get("agent_audit")}, None, {}, {})
         if target_version is not None:
@@ -225,8 +234,7 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             if target_head.get("backend") == "managed-agents":
                 material["_baseline_bundle"] = encode_bundle_payload(target_published)
                 material["_target_native_identity"] = _native_identity(target_head)
-        static = await asyncio.to_thread(validate_candidate_bundle, material)
-        return result, material, diff, static
+        return await checked(result, material, files, diff)
 
     # The planner may mutate its working context; synthesis gets the same
     # Evidence snapshot, without this round's proposal or classification.
@@ -255,7 +263,8 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
 
     # Reference review has no Dataset. When there are experience drafts, wait
     # for a formal edit before starting Case synthesis.
-    dataset_work = None if context.get("experience_inputs") or context.get(CONTEXT_KEY) else synthesize(methods)
+    defer_cases = source_dataset or context.get("experience_inputs") or context.get(CONTEXT_KEY)
+    dataset_work = None if defer_cases else synthesize(methods)
     proposal_work = asyncio.create_task(propose())
 
     async def wait(work):
@@ -284,6 +293,7 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
         if material is None:
             return result, material, diff, static, []
         selected = linked_methodologies(result, methods, planning)
+        material["_selected_methods"] = selected
         if anchor := context.get("history_recall_anchor"):
             claims = (result.get("evidence_classification") or {}).get("team_skill") or []
             anchored = linked_methodologies({"evidence_classification": {"team_skill": [
@@ -301,6 +311,9 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
                 and not recurrence and not result.get("_owned_failure_repair")):
             return ({"action": DecisionAction.SKIP, "rationale": "No cited, corroborated methodology in proposal",
                      "agent_audit": result.get("agent_audit")}, None, {}, {}, [])
+        # Validation builds the frozen MA source Dataset with the actual change and attachments.
+        if source_dataset or material.get("_target_native_identity"):
+            return result, material, diff, static, []
         if dataset_work is None:
             dataset_work = synthesize(selected, require_coverage=bool(selected), promotion=recurrence)
         elif result.get("_owned_failure_repair") and not selected and methods:
@@ -341,30 +354,12 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def linked_methodologies(result, methods, sessions):
-    from .session_processing import supports_method
-
-    claims = (result.get("evidence_classification") or {}).get("team_skill") or []
-    sources = {s["session_id"]: s for s in sessions}
-    selected = []
-    for method in methods:
-        for claim in claims:
-            if not isinstance(claim, dict) or claim.get("methodology_id") != method["methodology_id"]:
-                continue
-            ids = claim.get("supporting_session_ids")
-            if supports_method(method, ids, sources):
-                selected.append(method)
-                break
-    return selected
-
-
 async def _inputs(task, services, payload, repo):
     """Freeze the input set once; resume uses exactly the same Session hashes."""
     async with services.tx.tenant_tx(task.tenant_id) as conn:
         saved = await repo.branch(conn, task.task_id, "__inputs__")
     if saved is not None:
         return saved["sessions"]
-    from team_skills.evolution.evidence_range import range_inputs
     async with services.tx.tenant_tx(task.tenant_id) as conn:
         if payload.get("history_recall"):
             from .consumed_history import recalled_inputs
@@ -480,7 +475,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         return [saved[key]["signals"] for key in keys]
 
     signal_cache = TurnSignalCache(signal_checkpoint)
-    manual = p.get("reprocess") is True and not p.get("history_recall")
+    manual = manual_reprocess(p)
     manual_ids = set(p.get("session_ids") or []) if manual else set()
     descriptors = await _inputs(task, services, p, repo)
     sessions = await load_sessions(descriptors, payloads)
@@ -491,9 +486,10 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         session_groups = {k: g for k, g in session_groups.items() if k == "__no_skill__"
                           and any(s["session_id"] == recall["anchor"] for s in g)}
     if isinstance(p.get("retry_groups"), dict):
+        retries = {name: set(ids) for name, ids in p["retry_groups"].items() if name in session_groups}
         session_groups = {
-            name: [s for s in group if s["session_id"] in set(p["retry_groups"][name])]
-            for name, group in session_groups.items() if name in p["retry_groups"]
+            name: [s for s in group if s["session_id"] in retries[name]]
+            for name, group in session_groups.items() if name in retries
         }
     if target_skill and not session_groups.get(target_skill):
         raise ValueError("Target Skill has no explicit use in the selected Sessions")
@@ -502,6 +498,10 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         names = [s["name"] for s in heads]
         routing_catalog = [{k: h.get(k) for k in ("name", "description")} for h in heads]
         routing_history = await library.routing_history(conn)
+        connection_ids = getattr(services, "extras", {}).get("ma_connection_ids")
+        current_execution = None
+        if connection_ids and session_groups:
+            _, current_execution = await connection_ids(task.tenant_id, conn=conn)
 
     async def library_reader(name):
         async with services.tx.tenant_tx(task.tenant_id) as conn:
@@ -580,25 +580,24 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                  any(r["skill_name"] == name for r in s.get("_confirmed_ranges", ())) else
                  s["session_id"] in manual_ids or after_reset(s, boundary))]
         exclusion_reasons = []
-        current_execution = None
-        fingerprints = getattr(services, "extras", {}).get("ma_automatic_fingerprints")
-        if fingerprints:
+        if current_execution is not None:
             from team_replay.fingerprints import ineligibility_reason
-            current_execution = await fingerprints(task.tenant_id)
-            eligible_group, eligible_history = [], []
-            async with services.tx.tenant_tx(task.tenant_id) as conn:
-                for source, output in ((group, eligible_group), (historical, eligible_history)):
-                    for item in source:
-                        if source is group and item["session_id"] in manual_ids and not item.get("_confirmed_ranges"):
-                            output.append(item)
-                            continue
-                        reason = ineligibility_reason(item, current_execution)
-                        if reason:
-                            if source is group:
-                                exclusion_reasons.append(reason)
-                            await repo.archive_evidence(conn, name, item["session_id"], reason)
-                        else:
-                            output.append(item)
+            eligible_group, eligible_history, excluded = [], [], {}
+            for source, output in ((group, eligible_group), (historical, eligible_history)):
+                for item in source:
+                    sid = item["session_id"]
+                    explicit = source is group and sid in manual_ids and not item.get("_confirmed_ranges")
+                    reason = "" if explicit else ineligibility_reason(item, current_execution)
+                    if reason:
+                        if source is group:
+                            exclusion_reasons.append(reason)
+                        excluded[sid] = reason
+                    else:
+                        output.append(item)
+            if excluded:
+                async with services.tx.tenant_tx(task.tenant_id) as conn:
+                    for sid, reason in excluded.items():
+                        await repo.archive_evidence(conn, name, sid, reason)
             group, historical = eligible_group, eligible_history
         if not group:
             return {"skill_name": name, "session_ids": [], "action": "skip",
@@ -626,8 +625,8 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
             "current_session_count": len(group),
             "active_candidate_job_id": live["candidate_id"] if live and not operator_seed else "",
             "active_candidate_feedback": evolution_feedback(live["evaluation"]) if live and not operator_seed else {},
-            "execution_provenance": [provenance for s in planning if (provenance := execution_provenance(s))],
             **({"recent_rejections": rejections} if rejections else {}),
+            "execution_provenance": [execution_provenance(s) for s in planning],
         }
         if read_prompt := getattr(services, "extras", {}).get("ma_current_skill_prompt"):
             if contract := await read_prompt(task.tenant_id, head):
@@ -673,11 +672,13 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                 for s in planning:
                     original = verified[s["session_id"], s["content_hash"]]
                     s["_confirmed_ranges"] = original["_confirmed_ranges"]
-            context[CONTEXT_KEY] = leads
+            leads = recurring_experiences({"sources": leads}, working_bundle, planning)
+            if leads:
+                context[CONTEXT_KEY] = leads
             if queries := recurring_query_context(leads, planning):
                 context["recurring_query_context"] = queries
             context["total_evidence_sessions"] = len(planning)
-            context["execution_provenance"] = [item for s in planning if (item := execution_provenance(s))]
+            context["execution_provenance"] = [execution_provenance(s) for s in planning]
         counts = evidence_counts(planning, config)
         gap = evidence_gap(planning, config, counts=counts)
         identity_only = gap == "insufficient distinct users for team evidence" and counts["users"] == 0
@@ -732,6 +733,8 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                 working_bundle=working_bundle, published=published, editable=editable, config=config, planner=planner,
                 case_synthesizer=case_synthesizer, library_reader=library_reader, guard=guard, handle=handle,
                 pending=pending_catalog, stage_timeout=stage_timeout,
+                source_dataset=bool(group and (_native_identity(head) or
+                                               single_connection(context["execution_provenance"]))),
             )
         record = {
             "skill_name": name, "session_ids": [s["session_id"] for s in group],
@@ -746,7 +749,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
             record["manual_reprocess"] = context["manual_reprocess"]
         if replay_preparation := result.get("replay_preparation"):
             record["validation_acceptance"] = replay_preparation
-        selected_methods = linked_methodologies(result, methods, planning)
+        selected_methods = material["_selected_methods"] if material else []
         identity_limited = anonymous_repair or anonymous_draft or recurrence_draft or any(
             method["identity_scope"] == "cross_session_identity_unknown" for method in selected_methods
         )
@@ -808,10 +811,11 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                         conn, tenant_id=task.tenant_id, skill_name=material["name"], actor="evolution",
                         reason="Superseded by a separately generated Worker proposal from the published baseline",
                     )
-                candidate_bundle = candidate_skill_bundle(material)
+                candidate_bundle = material["_verified_files"]
                 source_detail = {}
                 if material["name"] == name and head:
-                    diff = diff_skill_bundles(published, candidate_bundle)
+                    if published != working_bundle or merge_inputs:
+                        diff = diff_skill_bundles(published, candidate_bundle)
                     if batch.get("sources") or batch.get("incorporated"):
                         final_batch = experience_batch(None, working_bundle, candidate_bundle, [], batch)
                         source_detail = {
@@ -963,7 +967,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
             retry_job_id = "evolve:retry:" + hashlib.sha256(
                 (task.task_id + f":{retry_round + 1}").encode()
             ).hexdigest()[:24]
-            request = {"session_ids": retry_ids, "reprocess": True}
+            request = {"session_ids": retry_ids, "reprocess": failed_sessions <= manual_ids}
             if target_skill:
                 request["target_skill"] = target_skill
             await enqueue_command(
@@ -974,7 +978,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                     "connection_id": p.get("connection_id", ""),
                     "config": p.get("config") or {}, "config_revision": p.get("config_revision"),
                     "accepted_at": p.get("accepted_at") or datetime.now(timezone.utc).isoformat(),
-                    "retry_round": retry_round + 1,
+                    "retry_round": retry_round + 1, "manual_retry": request["reprocess"],
                     "retry_groups": retry_groups,
                     **({"history_recall": recall} if recall else {}),
                     "signal_checkpoint_command": signal_command,

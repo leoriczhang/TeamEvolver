@@ -224,8 +224,9 @@ class DatasetRepository:
         return {row["source"] for row in rows if row["source"]}
 
     async def matching_regression_cases(self, conn, *, skill_id, connection_id, excluded_sources):
-        rows = await conn.fetch(
-            f"SELECT d.tenant_id,d.dataset_id,d.name,d.revision,d.document_hash,c.payload AS case "
+        query = (
+            "SELECT d.updated_at,c.case_id,d.tenant_id,d.dataset_id,d.name,d.revision,d.document_hash,"
+            "c.payload AS case "
             f"FROM {self.schema}.datasets d JOIN {self.schema}.dataset_revisions r "
             "ON r.tenant_id=d.tenant_id AND r.dataset_id=d.dataset_id AND r.revision=d.revision "
             f"JOIN {self.schema}.dataset_cases c ON c.tenant_id=d.tenant_id "
@@ -241,17 +242,29 @@ class DatasetRepository:
             "OR c.payload#>'{provenance,session_snapshot}' ? '$session_snapshot_object') "
             f"AND NOT EXISTS (SELECT 1 FROM {self.schema}.dataset_case_archives a WHERE "
             "a.tenant_id=c.tenant_id AND a.dataset_id=c.dataset_id AND a.revision=c.revision AND a.case_id=c.case_id) "
-            "ORDER BY d.updated_at DESC,d.dataset_id,c.case_id LIMIT 100",
-            HISTORICAL_REGRESSION, connection_id, list(excluded_sources), skill_id,
+            "AND ($5::timestamptz IS NULL OR d.updated_at<$5 OR "
+            "(d.updated_at=$5 AND (d.dataset_id,c.case_id)>($6,$7))) "
+            "ORDER BY d.updated_at DESC,d.dataset_id,c.case_id LIMIT 100"
         )
+        args = HISTORICAL_REGRESSION, connection_id, list(excluded_sources), skill_id
+        cursor = None, "", ""
         result = []
-        for row in await self._hydrate_cases(conn, rows):
-            case = row["case"]
-            snapshot = (case.get("provenance") or {}).get("session_snapshot") or {}
-            if (skill_id in case["skill_ids"] or skill_id in (snapshot.get("used_skills") or [])
-                    or skill_id in ((snapshot.get("meta") or {}).get("used_skills") or [])):
-                result.append(row)
-        return result
+        while True:
+            rows = await conn.fetch(query, *args, *cursor)
+            for row in await self._hydrate_cases(conn, rows):
+                case = row["case"]
+                snapshot = (case.get("provenance") or {}).get("session_snapshot") or {}
+                if (skill_id in case["skill_ids"] or skill_id in (snapshot.get("used_skills") or [])
+                        or skill_id in ((snapshot.get("meta") or {}).get("used_skills") or [])):
+                    row.pop("updated_at")
+                    row.pop("case_id")
+                    result.append(row)
+                    if len(result) == 100:
+                        return result
+            if len(rows) < 100:
+                return result
+            last = rows[-1]
+            cursor = last["updated_at"], last["dataset_id"], last["case_id"]
 
     async def historical_cases(self, conn, *, skill_id, before_dataset_id):
         from team_skills.library.queries import evolution_boundary
@@ -280,7 +293,10 @@ class DatasetRepository:
         stores = {}
         result = []
         for row in rows:
-            store = stores.setdefault(row["tenant_id"], JsonSnapshots(self.tx, row["tenant_id"]))
+            tenant = row["tenant_id"]
+            if tenant not in stores:
+                stores[tenant] = JsonSnapshots(self.tx, tenant)
+            store = stores[tenant]
             item = {key: value for key, value in dict(row).items() if key != "tenant_id"}
             item["case"] = await store.hydrate(conn, unpack(row["case"]))
             result.append(item)

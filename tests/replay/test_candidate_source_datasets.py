@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from session_ingestion.queries import SessionQueries
 from session_ingestion.schemas import session_payload_hash
 from team_ma.repository import MARepository
 from team_replay.datasets.candidate_selection import freeze_source_evaluation
@@ -22,6 +21,7 @@ from team_skills.evolution.source_datasets import (
     change_sources,
     release_batch_preview,
     request_source_dataset,
+    source_connection,
     source_dataset_id,
 )
 from team_skills.handlers import register_handlers as register_skill_handlers
@@ -142,6 +142,16 @@ def candidate():
     }}
 
 
+def test_inferred_connection_requires_all_identified_sources_but_native_baseline_stays_pinned():
+    item = candidate()
+    item["detail"]["execution_provenance"] = [{"session_id": "archived-task", "connection_id": "studio"}]
+    assert source_connection(item) == "studio"
+    item["detail"].pop("baseline_identity")
+    assert not source_connection(item)
+    item["detail"]["execution_provenance"].append({"session_id": "no-archive", "connection_id": "studio"})
+    assert source_connection(item) == "studio"
+
+
 def test_source_manifest_follows_exact_revision_and_excludes_unchanged_notes():
     item = candidate()
     refs = change_sources(item)
@@ -155,23 +165,25 @@ def test_worker_builds_revision_scoped_dataset_and_freezes_only_real_independent
     pg_env, monkeypatch, tmp_path,
 ):
     snapshot = delivered_source()
-    archives = {snapshot["session_id"]: snapshot}
+    async def archive(conn, sid, source, *, eligible=True):
+        meta = {"ma_connection_id": "studio", "ma_parent_session_id": source["runtime_context"]["source_session_id"],
+                "evolution_eligible": eligible}
+        await conn.execute(
+            f"INSERT INTO {pg_env.schema}.sessions "
+            "(tenant_id,session_id,user_id,decision,content_ref,content_hash,meta) "
+            "VALUES ('default',$1,'alice','valuable','source-ref',$2,$3::jsonb) "
+            "ON CONFLICT (tenant_id,session_id) DO UPDATE SET content_hash=excluded.content_hash,meta=excluded.meta",
+            sid, session_payload_hash(source), json.dumps(meta),
+        )
 
-    async def get_session(self, conn, *, session_id):
-        archived = archives.get(session_id)
-        if archived is None:
-            return None
-        return {"content_ref": "source-ref", "content_hash": session_payload_hash(archived),
-                "meta": {"ma_connection_id": "studio",
-                         "ma_parent_session_id": archived["runtime_context"]["source_session_id"]}}
-
-    monkeypatch.setattr(SessionQueries, "get_session", get_session)
     services = build_services(role="worker", tx=pg_env.tx,
                               handlers={**register_handlers(), **register_skill_handlers()}, extras={
         "config_repo": ConfigRepository(pg_env.tx), "replay_llm_factory": lambda *_: DeliveryModel(),
         "session_payloads": SimpleNamespace(get_session=lambda ref: copy.deepcopy(snapshot)),
     })
     async def accept(conn):
+        await archive(conn, snapshot["session_id"], snapshot)
+        await archive(conn, "no-archive", snapshot, eligible=False)
         await MARepository(pg_env.tx).save(
             conn, tenant_id="default", connection_id="studio",
             config={"ma_base_url": "https://example.org/api/v3", "entry_agent_id": "agent-fixture"},
@@ -221,7 +233,8 @@ def test_worker_builds_revision_scoped_dataset_and_freezes_only_real_independent
                 task = sample["provenance"]["session_snapshot"]["turns"][0]
                 task["prompt_text"] = query
                 sample["provenance"]["request_sources"] = [{"turn": 1, "quote": query}]
-                archives[data_id] = copy.deepcopy(sample["provenance"]["session_snapshot"])
+                regression = copy.deepcopy(sample["provenance"]["session_snapshot"])
+                await archive(conn, data_id, regression)
             await repo.save(conn, tenant_id="default", document=make_document(
                 dataset_id=data_id, name=data_id, cases=[sample], skills=sample["skill_ids"], source={"kind": kind},
             ))
@@ -236,10 +249,12 @@ def test_worker_builds_revision_scoped_dataset_and_freezes_only_real_independent
         assert plan["ready"]
         assert plan["source"][item["candidate_id"]]["dataset_id"] == run_id
         assert plan["regression"][item["candidate_id"]]["dataset_id"] == "regression"
-        archived = archives["regression"].pop("large")
+        altered = dict(regression)
+        altered.pop("large")
+        await archive(conn, "regression", altered)
         unverified = await release_batch_preview(conn, pg_env.tx, [item["candidate_id"]], connection_id="studio")
         assert not unverified["ready"] and not unverified["regression"]
-        archives["regression"]["large"] = archived
+        await archive(conn, "regression", regression)
 
         source_document = (await repo.freeze(conn, run_id))["document"]
         await repo.save(conn, tenant_id="default", document=source_document, expected_revision=1)
@@ -291,3 +306,134 @@ def test_worker_builds_revision_scoped_dataset_and_freezes_only_real_independent
         assert command["result"]["evaluation"]["replay"]["dataset_coverage"]["source_missing"] == []
 
     _run(pg_env, "default", verify_execution)
+
+
+def test_only_current_cited_source_covers_selected_methodology():
+    from team_skills.evolution.source_datasets import missing_methodology_sources
+
+    detail = {"selected_methodology_ids": ["method"], "evidence_classification": {"team_skill": [
+        {"methodology_id": "method", "supporting_session_ids": ["source"]},
+    ]}}
+    provenance = {"session_id": "source", "replay_selection": "historical"}
+    assert missing_methodology_sources(detail, [{"provenance": provenance}])
+    provenance["replay_selection"] = "current"
+    assert not missing_methodology_sources(detail, [{"provenance": provenance}])
+
+
+@pytest.mark.postgres
+def test_source_worker_retries_only_transient_inputs_and_rejects_changed_pins(pg_env, monkeypatch):
+    from team_replay.datasets import candidate_sources
+    from team_replay.datasets.repository import DatasetNotFound
+
+    snapshot = delivered_source()
+    item = candidate()
+    item["detail"].update(session_ids=["archived-task", "changed", "timeout"], execution_provenance=[
+        {"session_id": sid, "content_hash": "old" if sid == "changed" else session_payload_hash(snapshot)}
+        for sid in ("archived-task", "changed", "timeout")
+    ])
+    services = build_services(role="worker", tx=pg_env.tx, handlers=register_handlers(), extras={
+        "config_repo": ConfigRepository(pg_env.tx), "replay_llm_factory": lambda *_: DeliveryModel(),
+        "session_payloads": SimpleNamespace(get_session=lambda ref: copy.deepcopy(snapshot)),
+    })
+    calls = []
+
+    async def generate(*args):
+        sid = args[-1]["session_id"]
+        calls.append(sid)
+        if sid == "timeout":
+            if calls.count(sid) == 1:
+                raise TimeoutError
+            raise HistoricalSourceExcluded("unverified")
+        return await generate_source_case(*args)
+
+    monkeypatch.setattr(candidate_sources, "generate_source_case", generate)
+
+    async def accept(conn):
+        for sid in item["detail"]["session_ids"]:
+            await conn.execute(
+                f"INSERT INTO {pg_env.schema}.sessions "
+                "(tenant_id,session_id,user_id,decision,content_ref,content_hash,meta) "
+                "VALUES ('default',$1,'alice','valuable','archive',$2,$3::jsonb)",
+                sid, session_payload_hash(snapshot), json.dumps(
+                    {"ma_connection_id": "studio", "ma_parent_session_id": "sesn-origin"}),
+            )
+        return await request_source_dataset(conn, services, "default", item)
+
+    run_id = _run(pg_env, "default", accept)
+    repo = DatasetRepository(pg_env.tx)
+
+    async def resume(conn):
+        assert (await services.tasks.get(conn, task_id=run_id))["status"] == "retry_wait"
+        with pytest.raises(DatasetNotFound):
+            await repo.get(conn, run_id)
+        await conn.execute(f"UPDATE {pg_env.schema}.worker_tasks SET available_at=now() WHERE task_id=$1", run_id)
+
+    async def verify(conn):
+        saved = await repo.get(conn, run_id)
+        assert saved["case_count"] == 1
+        assert {row["reason"] for row in saved["source"]["missing"]} == {"source_archive_changed", "unverified"}
+        frozen = await freeze_source_evaluation(conn, pg_env.tx, dataset_id=run_id, candidate=item, seed="eval")
+        assert frozen["replay_sampling"]["current_case_count"] == 1
+        item["detail"]["execution_provenance"][0]["content_hash"] = "other"
+        with pytest.raises(ValueError, match="Candidate evidence"):
+            await freeze_source_evaluation(conn, pg_env.tx, dataset_id=run_id, candidate=item, seed="eval")
+
+    for check in (resume, verify):
+        assert pg_env.tx.pool.run(process_once(services, owner_id="source-worker", kinds=["dataset.run"]))
+        _run(pg_env, "default", check)
+    assert sorted(calls) == ["archived-task", "timeout", "timeout"]
+
+
+@pytest.mark.postgres
+def test_matching_regressions_applies_limit_after_hydrating_snapshots(pg_env):
+    from tests.support.replay import document
+
+    async def verify(conn):
+        repo = DatasetRepository(pg_env.tx)
+        cases = []
+        for index in range(101):
+            case = document()["cases"][0]
+            case.update(case_id=f"case-{index:03}", skill_ids=["other"])
+            case["provenance"].update(
+                baseline_mode="original_session", source_runtime={"connection_id": "ma", "type": "managed-agents"},
+                session_id=str(index), native_session_id=f"native-{index}",
+                session_snapshot={"large": "x" * 270000, "used_skills": ["demo" if index == 100 else "other"]},
+            )
+            cases.append(case)
+        await repo.save(conn, tenant_id="default", document=make_document(
+            dataset_id="paged", name="paged", cases=cases, skills=["demo", "other"],
+            source={"kind": "manual_regression"},
+        ))
+        rows = await repo.matching_regression_cases(conn, skill_id="demo", connection_id="ma", excluded_sources=[])
+        assert [row["case"]["case_id"] for row in rows] == ["case-100"]
+
+    _run(pg_env, "default", verify)
+
+
+@pytest.mark.postgres
+def test_backfill_reaches_candidate_beyond_200_completed_tasks_with_tied_timestamps(pg_env, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    services = build_services(role="worker", tx=pg_env.tx, handlers=register_handlers(),
+                              extras={"config_repo": ConfigRepository(pg_env.tx)})
+    ids = [f"proposal-{index:03}" for index in range(201)]
+    tasks = [source_dataset_id({"candidate_id": cid, "revision": 1, "tree_sha256": "tree"}) for cid in ids]
+
+    async def populate(conn):
+        await conn.execute(
+            f"INSERT INTO {pg_env.schema}.skill_candidates (tenant_id,candidate_id,skill_name,tree_sha256,detail) "
+            "SELECT 'default',id,id,'tree',$2::jsonb FROM unnest($1::text[]) id",
+            ids, json.dumps(candidate()["detail"]),
+        )
+        await conn.execute(
+            f"INSERT INTO {pg_env.schema}.worker_tasks (tenant_id,task_id,kind,status) "
+            "SELECT 'default',id,'dataset.run','succeeded' FROM unnest($1::text[]) id", tasks[:-1],
+        )
+
+    _run(pg_env, "default", populate)
+    get = AsyncMock(wraps=services.tasks.get)
+    monkeypatch.setattr(services.tasks, "get", get)
+    pg_env.tx.pool.run(candidate_source_tick(services, tenant_id="default"))
+    get.assert_awaited_once()
+    assert get.await_args.kwargs["task_id"] == tasks[-1]
+    assert _run(pg_env, "default", lambda conn: get(conn, task_id=tasks[-1]))["status"] == "queued"

@@ -438,3 +438,30 @@ def test_deepseek_native_zstd_capture_and_skill_report_use_same_source(tmp_path,
     assert turn["models"] == ["DeepSeek-Test"] and turn["used_skills"] == ["runtime-skill"]
     assert turn["tool_results"][0]["content"] == "ok"
     assert "HIDDEN_CONTEXT" not in json.dumps(packet)
+
+
+def test_capture_shares_tree_verification_and_invalidates_nested_changes(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    skills = tmp_path / "skills"
+    atomic_json(profile_key("default") / "config.json", {
+        "url": "https://te.example", "tenant": "alpha", "user_id": "alice", "runtime": "codex",
+        "features": {"team_skills": {"dests": {"codex": str(skills)}}},
+    })
+    files = {"SKILL.md": b"Instructions", "refs/file.txt": b"original"}
+    bundles.install("default", skills, [_bundle(files)])
+    turn = Turn("t1", time.time() + 1, str(tmp_path), ["task"], "done")
+    read = {"path": str(skills / "workflow/SKILL.md")}
+    monkeypatch.setattr(bundles, "local_hash", counted := Mock(wraps=bundles.local_hash))
+    options = capture.evidence_options("default", "codex", "omit")
+    for _ in range(40):
+        assert options["catalog"](turn)[0]["version"] == 1
+        assert options["known"](turn, "Read", read, "Instructions")[0]["version"] == 1
+    assert counted.call_count == 1
+    (skills / "workflow/refs/file.txt").write_bytes(b"modified")
+    assert options["catalog"](turn) == []
+    assert not any(r.get("version") for r in options["known"](turn, "Read", read, "Instructions"))
+    assert counted.call_count == 2
+    (skills / "workflow/refs/file.txt").write_bytes(b"original")
+    assert options["catalog"](turn)
+    (skills / "workflow/refs/added").write_text("new")
+    assert options["catalog"](turn) == []

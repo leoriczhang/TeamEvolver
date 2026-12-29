@@ -37,7 +37,8 @@ async def add_historical_sources(task, services, repo, name, planning, batch, cu
         return planning
     async with services.tx.tenant_tx(task.tenant_id) as conn:
         history = await repo.evidence(conn, name, limit=len(ids), session_ids=ids)
-    return planning + [s for s in history if not current_execution or not ineligibility_reason(s, current_execution)]
+    return planning + [s for s in history
+                       if current_execution is None or not ineligibility_reason(s, current_execution)]
 
 
 def recurring_experiences(batch, bundle, sessions):
@@ -76,7 +77,7 @@ async def read_originals(task, services, planning, leads, payloads):
         except (FileNotFoundError, ValueError):
             continue  # A projection without the original trace cannot support promotion.
     by_id = {s["session_id"]: {**s, "_evidence_window": "historical"} for s in originals}
-    return [by_id.get(s["session_id"], s) for s in planning]
+    return [by_id.get(sid, s) for s in planning if (sid := s["session_id"]) not in historical or sid in by_id]
 
 
 def cites_recurrence(result, leads, sessions):

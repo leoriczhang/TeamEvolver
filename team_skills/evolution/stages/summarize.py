@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from session_ingestion.skill_versions import turn_records, used_skill_names
 from team_skills.evolution.kernel.helpers import compact_tool_calls, compact_tool_observations
 
 logger = logging.getLogger(__name__)
@@ -398,7 +399,7 @@ def _build_session_payload(session: dict) -> dict[str, Any]:
 # ------------------------------------------------------------------ #
 
 
-def _extract_session_metadata(session: dict) -> None:
+def _extract_session_metadata(session: dict) -> list[str]:
     """Extract skill references and compute aggregate metrics for a session.
 
     Attaches the following keys directly to the session dict:
@@ -410,65 +411,33 @@ def _extract_session_metadata(session: dict) -> None:
     - ``_avg_prm``: mean PRM (or None if no scores)
     - ``_has_tool_errors``: True if any interaction had tool errors
     """
-    skills: set[str] = set()
+    skills = used_skill_names(session)
     injected_skills: set[str] = set()
     prm_scores: list[float] = []
     has_tool_errors = False
     verified_feedback: list[dict[str, Any]] = []
 
     for turn in session.get("turns", []):
-        if turn.get("agent_threads"):
-            child_session = {"turns": turn["agent_threads"]}
-            _extract_session_metadata(child_session)
-            skills.update(child_session["_skills_referenced"])
-            injected_skills.update(child_session["_skills_injected"])
-            has_tool_errors = has_tool_errors or child_session["_has_tool_errors"]
-        for item in turn.get("read_skills") or []:
-            name = item.get("skill_name", "").strip() if isinstance(item, dict) else str(item or "").strip()
-            if name:
-                skills.add(name)
-        for item in turn.get("modified_skills") or []:
-            name = item.get("skill_name", "").strip() if isinstance(item, dict) else str(item or "").strip()
-            if name:
-                skills.add(name)
-        # Langfuse mapper output: skill names whose files the agent actually
-        # used via tool calls (e.g. exec touching skills/<name>/). This is an
-        # explicit use, equivalent to read/modify for aggregation purposes.
-        for item in turn.get("used_skills") or []:
-            name = item.get("skill_name", "").strip() if isinstance(item, dict) else str(item or "").strip()
-            if name:
-                skills.add(name)
-        for item in turn.get("injected_skills") or []:
-            name = item.get("skill_name", "").strip() if isinstance(item, dict) else str(item or "").strip()
-            if name:
-                injected_skills.add(name)
+        for record in turn_records(turn):
+            for item in record.get("injected_skills") or []:
+                name = item.get("skill_name", "") if isinstance(item, dict) else str(item or "")
+                if name.strip():
+                    injected_skills.add(name.strip())
+            has_tool_errors |= bool(record.get("tool_errors"))
         usage = (
             turn.get("context_usage")
             if isinstance(turn.get("context_usage"), dict)
             and turn.get("context_usage", {}).get("verified") is True
             else {}
         )
-        for item in usage.get("skill_refs") or []:
-            if not isinstance(item, dict) or item.get("scope") != "team_skills":
-                continue
-            qualified = str(
-                item.get("qualified_skill_id")
-                or item.get("skill_name")
-                or ""
-            ).strip()
-            name = qualified.removeprefix("team:")
-            if name:
-                skills.add(name)
         if usage.get("skill_refs") and isinstance(usage.get("feedback"), dict):
             verified_feedback.append(dict(usage["feedback"]))
         prm = turn.get("prm_score")
         if prm is not None:
             prm_scores.append(prm)
-        if turn.get("tool_errors"):
-            has_tool_errors = True
 
     if skills:
-        session["_skills_referenced"] = skills
+        session["_skills_referenced"] = set(skills)
         session["_skills_reference_source"] = "explicit"
     else:
         session["_skills_referenced"] = set()
@@ -478,3 +447,4 @@ def _extract_session_metadata(session: dict) -> None:
     session["_avg_prm"] = round(sum(prm_scores) / len(prm_scores), 3) if prm_scores else None
     session["_has_tool_errors"] = has_tool_errors
     session["_verified_skill_feedback"] = verified_feedback
+    return skills

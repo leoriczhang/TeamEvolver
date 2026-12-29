@@ -1,4 +1,5 @@
 """Historical Skill references and call evidence, without consulting live versions."""
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 
 # Portable clients encode unknown versions explicitly; keep the older
@@ -29,6 +30,57 @@ def _version(value):
     return raw if raw.isascii() and raw.isdigit() and raw.strip("0") else None
 
 
+def turn_records(turn):
+    """Visit the main interaction and each nested Agent thread in source order."""
+    stack = [turn]
+    while stack:
+        record = stack.pop()
+        if isinstance(record, Mapping):
+            yield record
+            stack.extend(reversed(_items(record.get("agent_threads"))))
+
+
+def observed_skill_refs(turn):
+    """Configured catalogs never establish use. Older tool events omitted the used flag."""
+    for raw in _items(turn.get("skill_refs")):
+        ref = _object(raw)
+        if ref.get("source") == "configured" or ref.get("used") is False:
+            continue
+        if ref.get("used") is True or ref.get("source") in {"skill-tool", "tool-path"}:
+            yield ref
+
+
+def used_skill_names(session, *, resolve_ids=True):
+    """Ordered, explicit use shared by Session lists, analysis and evolution."""
+    names = dict.fromkeys(filter(None, map(_name, _items(session.get("used_skills")))))
+    id_only = set()
+    for turn in _items(session.get("turns")):
+        for item in turn_records(turn):
+            for field in ("used_skills", "read_skills", "modified_skills"):
+                for value in _items(item.get(field)):
+                    if name := _name(value):
+                        names[name] = None
+            for ref in observed_skill_refs(item):
+                if name := _name(ref):
+                    names[name] = None
+                elif sid := _text(ref.get("skill_id")):
+                    id_only.add(sid)
+            usage = _object(item.get("context_usage"))
+            if usage.get("verified") is True:
+                for raw in _items(usage.get("skill_refs")):
+                    ref = _object(raw)
+                    if ref.get("scope") == "team_skills":
+                        name = _text(ref.get("qualified_skill_id") or ref.get("skill_name")).removeprefix("team:")
+                        if name:
+                            names[name] = None
+    # Console projection already resolves these IDs as part of its version lookup.
+    if resolve_ids and id_only:
+        for row in session_skill_versions(session):
+            if row["usage"] == "used" and row["skill_id"] in id_only and row["name"] != row["skill_id"]:
+                names[row["name"]] = None
+    return list(names)
+
+
 def snapshot_skill_ids(session):
     graph = _object(_object(session.get("runtime")).get("agent_graph"))
     return sorted({
@@ -45,9 +97,13 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
     graph = _object(_object(session.get("runtime")).get("agent_graph"))
     agents = _object(graph.get("agents"))
     root = _text(graph.get("entry_agent_id"))
-    rows, keys = [], {}
+    rows, keys = [], set()
+    by_id, by_name = defaultdict(list), defaultdict(list)
+    agent_names = Counter()
     for ident, raw_agent in agents.items():
         agent = _object(raw_agent)
+        agent_name = _text(agent.get("name")) or str(ident)
+        agent_names[agent_name] += 1
         for ref in _items(agent.get("skills")):
             ref = _object(ref)
             sid = _text(ref.get("skill_id"))
@@ -60,15 +116,18 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
             row = {
                 "name": _name(ref) or _text(names.get(sid)) or sid,
                 "skill_id": sid, "version": version,
-                "agent_id": str(ident), "agent_name": _text(agent.get("name")) or str(ident),
+                "agent_id": str(ident), "agent_name": agent_name,
                 "agent_role": "main" if str(ident) == root else "member" if root else "unknown",
                 "agent_version": _version(agent.get("version")),
                 "usage": "configured",
                 "unknown_reason": "" if version else "会话引用未记录固定版本",
                 "event_ids": [],
             }
-            keys[key] = row
+            keys.add(key)
             rows.append(row)
+            for caller in {"", str(ident)}:
+                by_id[sid, caller].append(row)
+                by_name[row["name"], caller].append(row)
 
     contexts = []
     for raw_turn in _items(session.get("turns")):
@@ -76,19 +135,13 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
         # Local threads name their caller by ID. Without a distinct main
         # identity, an identically installed team Skill would match two agents.
         context = {"agent_id": root} if root and _object(session.get("runtime_context")).get("client_source_id") else {}
-        contexts.append((turn, context))
-        contexts.extend((_object(thread), _object(thread)) for thread in _items(turn.get("agent_threads")))
+        contexts.extend((record, context if record is turn else record) for record in turn_records(turn))
     evidence, aggregates = {}, []
     direct_names = set()
     local_client = bool(_object(session.get("runtime_context")).get("client_source_id"))
     portable = local_client and _object(session.get("runtime")).get("type") != "hermes-agent"
     for position, (turn, context) in enumerate(contexts):
-        for raw_ref in _items(turn.get("skill_refs")):
-            ref = _object(raw_ref)
-            if ref.get("source") == "configured":
-                continue
-            if ref.get("used") is not True and ref.get("source") not in {"skill-tool", "tool-path"}:
-                continue
+        for ref in observed_skill_refs(turn):
             name, sid = _name(ref), _text(ref.get("skill_id"))
             if not name and not sid:
                 continue
@@ -127,19 +180,18 @@ def session_skill_versions(session, skill_names=None, *, meta=None):
         ambiguous_agent = False
         # Direct observations without a team ID are local Skills, not proof of
         # use of a same-named team bundle in the configured catalog.
-        candidates = [row for row in rows if row["skill_id"] == call["skill_id"]] if call["skill_id"] else [
-            row for row in rows if row["name"] == call["name"] and not (local_client and call["event_id"])]
+        caller = call["agent_id"]
+        if call["skill_id"]:
+            candidates = by_id.get((call["skill_id"], caller), ())
+        elif local_client and call["event_id"]:
+            candidates = ()
+        else:
+            candidates = by_name.get((call["name"], caller), ())
         if "version" in call:
             candidates = [row for row in candidates if row["version"] == call["version"]]
-        if call["agent_id"]:
-            candidates = [row for row in candidates if row["agent_id"] == call["agent_id"]]
-        elif call["agent_name"]:
-            matches = [ident for ident, agent in agents.items()
-                       if (_text(_object(agent).get("name")) or str(ident)) == call["agent_name"]]
-            ambiguous_agent = len(matches) > 1
-            candidates = [row for row in candidates if row["agent_name"] == call["agent_name"]]
-            if ambiguous_agent:
-                candidates = []
+        if not caller and call["agent_name"]:
+            ambiguous_agent = agent_names[call["agent_name"]] > 1
+            candidates = [] if ambiguous_agent else [r for r in candidates if r["agent_name"] == call["agent_name"]]
         if len(candidates) == 1:
             row = candidates[0]
             row["usage"] = "used"

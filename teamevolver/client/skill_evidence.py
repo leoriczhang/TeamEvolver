@@ -153,12 +153,31 @@ def _entries(profile):
             if isinstance(ref, dict) and ref.get("name") and ref.get("name") != ENTRY and ref.get("skill_id")}
 
 
-def _valid(target, ref):
-    try:
-        return (not target.is_symlink() and (target / "SKILL.md").is_file()
-                and bundles.local_hash(target) == bundles._local_digest(ref))
-    except (OSError, ClientError, TypeError):
-        return False
+class EvidenceBatch:
+    """Share tree digests within a report only while every directory and file is unchanged."""
+
+    def __init__(self, profile, *, history=True):
+        self.entries = _candidates(profile, history=history)
+        self.verified = {}
+
+    def valid(self, target, ref):
+        if "removed_at" in ref:
+            return True
+        try:
+            cached = self.verified.get(target)
+            if cached:
+                digest, stamps = cached
+                if all(bundles.file_stamp(path.lstat()) == stamp for path, stamp in stamps.items()):
+                    return digest == bundles._local_digest(ref)
+                del self.verified[target]
+            if target.is_symlink() or not (target / "SKILL.md").is_file():
+                return False
+            stamps = {}
+            digest = bundles.local_hash(target, stamps=stamps)
+            self.verified[target] = digest, stamps
+            return digest == bundles._local_digest(ref)
+        except (OSError, ClientError, TypeError):
+            return False
 
 
 def _in_window(ref, turn, *, actual=False):
@@ -173,10 +192,6 @@ def _candidates(profile, *, history=True):
         *(skill_history.closed_installs(profile) if history else ()),
         *_entries(profile).items(),
     )
-
-
-def _verified(target, ref, turn, *, actual=False):
-    return _in_window(ref, turn, actual=actual) and ("removed_at" in ref or _valid(target, ref))
 
 
 def _matches_document(target, ref, text, *, body=False):
@@ -210,21 +225,19 @@ def _observed_ref(matches, text, *, body=False, allow_unknown=True):
     return None
 
 
-def catalog(profile, runtime, *, skill_root=None, verify=True):
+def catalog(profile, runtime, *, skill_root=None, verify=True, batch=None):
     """Verified managed bundles in the configured runtime directory, not used-Skill evidence."""
     root = Path(skill_root) if skill_root else bundles.skill_dest(profile, runtime)
     root = root.expanduser().resolve() if root else None
-    entries = [(path, ref) for path, ref in _candidates(profile, history=verify) if path.parent == root]
-    verified = {}
+    batch = batch or EvidenceBatch(profile, history=verify)
+    entries = [(path, ref) for path, ref in batch.entries if path.parent == root]
 
     def lookup(turn):
         refs = []
         for path, ref in entries:
             if not _in_window(ref, turn):
                 continue
-            if verify and "removed_at" not in ref and path not in verified:
-                verified[path] = _valid(path, ref)
-            if not verify or "removed_at" in ref or verified[path]:
+            if not verify or batch.valid(path, ref):
                 refs.append(_ref(ref))
         uniq = {(r["skill_id"], r.get("version")): r for r in refs}
         return sorted(uniq.values(), key=lambda r: (r["name"], r["skill_id"], r.get("version") or 0))
@@ -232,27 +245,31 @@ def catalog(profile, runtime, *, skill_root=None, verify=True):
     return lookup
 
 
-def observer(profile, runtime=None, *, managed_only=False, legacy=False):
+def observer(profile, runtime=None, *, managed_only=False, legacy=False, batch=None):
     """Resolve file reads and named activations before redaction/omission of the tool body."""
-    index = _candidates(profile, history=not legacy)
-    by_path = {}
-    for target, ref in index:
+    batch = batch or EvidenceBatch(profile, history=not legacy)
+    by_path, by_name = {}, {}
+    for target, ref in batch.entries:
         by_path.setdefault(target, []).append(ref)
+        key = ref["name"] if legacy else ref.get("local_name") or target.name
+        if isinstance(key, str):
+            by_name.setdefault(key, []).append((target, ref))
     dest = bundles.skill_dest(profile, runtime) if runtime else None
     root = dest.expanduser().resolve() if dest else None
 
     def observe(turn, name, args, result):
         tool, args = _tool(name), _args(args)
-        text = _read_text(result, runtime=runtime)
         named = tool in SKILL_TOOLS or legacy and "skill" in tool
+        if not named and tool not in READ_TOOLS and tool not in SHELL_TOOLS:
+            return []
+        text = _read_text(result, runtime=runtime)
         if named and (skill := _named(args)):
             if not (legacy or text or result is NATIVE_SKILL_ACTIVATION):
                 return []
             exact = _activation_path(_value(args, ("path", "Path", "file_path", "skill_path")))
-            matches = [(target, ref) for target, ref in index
-                       if (ref["name"] if legacy else ref.get("local_name") or target.name) == skill
-                       and (target == exact.parent if exact else root is None or target.parent == root)
-                       and _verified(target, ref, turn, actual=not legacy)]
+            matches = [(target, ref) for target, ref in by_name.get(skill, ())
+                       if (target == exact.parent if exact else root is None or target.parent == root)
+                       and _in_window(ref, turn, actual=not legacy) and batch.valid(target, ref)]
             if legacy and matches:
                 return [{**_ref(matches[0][1]), "source": "skill-tool"}]
             if entry := _observed_ref(matches, text, body=True, allow_unknown=bool(exact)):
@@ -270,7 +287,7 @@ def observer(profile, runtime=None, *, managed_only=False, legacy=False):
                     continue
                 resolved = (path if path.is_absolute() else Path(cwd) / path).resolve()
                 matches = [(resolved.parent, ref) for ref in by_path.get(resolved.parent, [])
-                           if _verified(resolved.parent, ref, turn, actual=not legacy)]
+                           if _in_window(ref, turn, actual=not legacy) and batch.valid(resolved.parent, ref)]
                 entry = _observed_ref(matches, text)
                 if entry is None:
                     if managed_only or "skills" not in resolved.parts[:-2] or not (skill := _identity(resolved)):

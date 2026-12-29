@@ -169,3 +169,38 @@ def test_preview_and_automatic_batches_respect_ma_connection(pg_env):
     assert cmd["payload"]["connection_id"] == "ma-other"
     selected = _run(pg_env, "alpha", lambda conn: range_inputs(conn, repo, pg_env.tx, cmd["payload"]))
     assert [row["session_id"] for row in selected] == ["b1", "b2"]
+
+
+@pytest.mark.postgres
+def test_ready_group_across_pages_reserves_distinct_users_and_parents(pg_env):
+    repo = EvolutionRepository(pg_env.tx)
+    payload = {"config": {"ma_evidence_ranges": [RULE], "evolution_max_sessions": 100,
+                          "min_group_sessions": 2, "min_group_users": 2},
+               "accepted_at": "2027-01-01T00:00:00+00:00"}
+
+    async def check(conn):
+        await conn.executemany(
+            f"INSERT INTO {repo.schema}.sessions "
+            "(tenant_id,session_id,user_id,decision,business_time,ingested_at,content_hash,meta) "
+            "VALUES ('alpha',$1,$2,'valuable','2026-12-01','2026-12-02','hash',$3::jsonb)",
+            [(f"s{i:03}", "bob" if i == 201 else "alice", json.dumps({
+                "ma_connection_id": "ma-test", "ma_parent_session_id": str(i if i < 201 else 0),
+                "used_skills": ["film"], "used_skill_versions": [{"skill_id": "native-film", "version": 55}],
+            })) for i in range(202)],
+        )
+        for limit in (100, 2, 1):
+            payload["config"]["evolution_max_sessions"] = limit
+            for scope in ({}, {"connection_id": "ma-test"}):
+                args = conn, repo, pg_env.tx, {**payload, **scope}
+                assert await range_inputs(*args, scheduling=True) == (limit >= 2)
+                rows = await range_inputs(*args)
+                assert len(rows) == (await range_inputs(*args, preview=True))["batch"] == limit
+                if limit >= 2:
+                    assert rows[-1]["session_id"] == "s201"
+                    assert len({r["ma_parent_session_id"] for r in rows}) >= 2
+                    assert {r["user_id"] for r in rows} == {"alice", "bob"}
+        payload["config"]["evolution_max_sessions"] = 2
+        explicit = {**payload, "session_ids": ["s000", "s001"], "reprocess": True}
+        assert [r["session_id"] for r in await range_inputs(conn, repo, pg_env.tx, explicit)] == ["s000", "s001"]
+
+    _run(pg_env, "alpha", check)

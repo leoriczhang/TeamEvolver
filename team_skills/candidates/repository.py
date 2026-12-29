@@ -256,15 +256,17 @@ class CandidateRepository:
         if reserved:
             raise CandidateStateError("该 Skill 的候选正在参与方舟归并验证或发布")
 
-    async def source_generation_candidates(self, conn, *, limit, offset):
+    async def source_generation_candidates(self, conn, *, limit, after=None):
         rows = await conn.fetch(
-            "SELECT candidate_id,revision,tree_sha256,"
-            "jsonb_build_object('baseline_identity',detail->'baseline_identity',"
+            "SELECT candidate_id,revision,tree_sha256,updated_at,"
+            "jsonb_build_object('baseline_identity',detail->'baseline_identity','session_ids',detail->'session_ids',"
             "'execution_provenance',detail->'execution_provenance') AS detail "
             f"FROM {self._schema}.skill_candidates WHERE status IN ('open','validating') "
-            "AND (detail#>>'{baseline_identity,backend}'='managed-agents' OR detail ? 'execution_provenance') "
-            "ORDER BY updated_at DESC,candidate_id LIMIT $1 OFFSET $2",
-            limit, offset,
+            "AND (detail#>>'{baseline_identity,backend}'='managed-agents' OR "
+            "jsonb_path_exists(detail,'$.execution_provenance[*] ? (@.connection_id != null)')) "
+            "AND ($2::timestamptz IS NULL OR updated_at<$2 OR (updated_at=$2 AND candidate_id>$3)) "
+            "ORDER BY updated_at DESC,candidate_id LIMIT $1",
+            limit, *(after or (None, "")),
         )
         return [self._row(row) for row in rows]
 
