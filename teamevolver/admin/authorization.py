@@ -55,7 +55,7 @@ def control_path(path):
 
 def public_path(path):
     return (path in {"/", "/console", "/health", "/healthz", "/readyz", "/favicon.ico", "/api/agent-connect"}
-            or path.startswith(("/assets/", "/docs-assets/", "/api/auth/")))
+            or path.startswith(("/assets/", "/docs-assets/", "/client-updates/", "/api/auth/")))
 
 
 

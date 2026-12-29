@@ -248,6 +248,8 @@ def _settings_state(profile, args):
     bundle = package_config.member_package(args, state["connection"])
     if bundle:
         state["connection"].update(url=bundle["url"], tenant=bundle["tenant"])
+        if bundle.get("user_id") and not state["connection"].get("user_id"):
+            state["connection"]["user_id"] = bundle["user_id"]
         state["bundled_tenant"] = bundle.get("tenant_name") or bundle["tenant"]
     return state
 
@@ -288,7 +290,7 @@ def apply_payload(profile, payload, args=None, *, start_worker=None):
 
     url_text = member_package["url"] if member_package else str(payload.get("url") or "").strip()
     tenant = member_package["tenant"] if member_package else str(payload.get("tenant") or "").strip()
-    user_text = str(payload.get("user_id") or "").strip()
+    user_text = str(payload.get("user_id") or (member_package or {}).get("user_id") or "").strip()
     if not url_text or not tenant:
         raise ClientError("TE 地址和租户 ID 必填")
     user_id = configure.explicit_user_id(user_text, previous)
@@ -397,7 +399,8 @@ def apply_payload(profile, payload, args=None, *, start_worker=None):
         profile, previous, url=url, tenant=tenant, user_id=user_id, certificate=certificate,
         key=key, runtimes=runtimes, features=features, project=project, api=api,
         start_worker=start_worker, tool_content=tool_content, pull_team_skills=pull, warnings=warnings,
-        registration=registration, tenant_name=(member_package or {}).get("tenant_name"))
+            registration=registration, tenant_name=(member_package or {}).get("tenant_name"),
+            update_bundle=member_package)
 
 
 def _handler_factory(profile, args, token, done, holder, start_worker, *, persistent=False):

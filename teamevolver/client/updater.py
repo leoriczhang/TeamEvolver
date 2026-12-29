@@ -1,6 +1,7 @@
 """Opt-in python-tuf updates for the portable TE client."""
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import venv
 from contextlib import ExitStack
 from pathlib import Path
 from urllib.error import HTTPError
@@ -26,6 +28,7 @@ MAX_TARGET = 16 * 1024 * 1024
 MAX_ROOT = 512_000
 MAX_RELEASE = 2**53 - 1
 TARGET = "te.pyz"
+VERIFIER_REQUIREMENTS = ("tuf==6.0.0", "securesystemslib[crypto]==1.4.0")
 
 
 def _save(state):
@@ -58,10 +61,53 @@ def _python(path):
     return str(path)
 
 
+def ensure_verifier():
+    """Create the isolated TUF verifier on first enrollment; never used for background pip."""
+    configured = os.environ.get("TEAMEVOLVER_UPDATE_VERIFIER_PYTHON", "").strip()
+    candidate = Path(configured).expanduser() if configured else local.directory() / "verifier" / "bin" / "python"
+    try:
+        return _python(candidate)
+    except ClientError:
+        if configured:
+            raise
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    environment = venv.EnvBuilder(with_pip=True, clear=False)
+    environment.create(str(candidate.parent.parent))
+    python = str(candidate)
+    result = subprocess.run(
+        [python, "-m", "pip", "install", "--disable-pip-version-check", *VERIFIER_REQUIREMENTS],
+        capture_output=True, text=True, timeout=300,
+    )
+    if result.returncode:
+        detail = (result.stderr or result.stdout)[-500:]
+        raise ClientError(f"Unable to install the update verifier: {detail}")
+    return _python(candidate)
+
+
+def auto_enroll_bundle(bundle):
+    """Enroll a tenant package's signed update channel during first configuration."""
+    settings = (bundle or {}).get("update")
+    if not isinstance(settings, dict) or not settings.get("repository"):
+        return None
+    root = Path(str((bundle or {}).get("root_path") or settings.get("root_path") or "")).expanduser()
+    if not root.is_file():
+        raise ClientError("The tenant package is missing its trusted update root")
+    args = type("UpdateEnableArgs", (), {
+        "repository": str(settings["repository"]),
+        "root": root,
+        "root_sha256": str(settings.get("root_sha256") or ""),
+        "verifier_python": Path(ensure_verifier()),
+        "allow_http": bool(settings.get("allow_http")),
+    })()
+    enable(args)
+    return status()
+
+
 def enable(a):
     url = normalized_url(a.repository)
     parsed = urlsplit(url)
-    if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+    if (parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+            and not getattr(a, "allow_http", False)):
         raise ClientError("The update repository requires HTTPS (HTTP is allowed on loopback only)")
     root = a.root.expanduser()
     with root.open("rb") as stream:
@@ -209,7 +255,11 @@ def _verified_target(state, temp):
     url = state["repository"]
     parsed = urlsplit(url)
     handlers = [NoRedirect()]
-    if parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+    try:
+        ip_literal = ipaddress.ip_address(parsed.hostname or "")
+    except ValueError:
+        ip_literal = None
+    if ip_literal is not None or parsed.hostname == "localhost":
         handlers.append(ProxyHandler({}))
     opener = build_opener(*handlers)
     deadline = time.monotonic() + 60

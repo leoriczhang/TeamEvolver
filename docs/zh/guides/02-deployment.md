@@ -53,6 +53,10 @@ docker compose ps
 
 控制台以明文展示可复制的接入信息（TE 地址、租户 ID、当前租户 Key）。若使用自签证书，部署方可把叶证书 SHA-256 指纹写入 `TEAMEVOLVER_AGENT_CERTIFICATE_SHA256`（冒号分隔或 64 位十六进制均可），证书更新时同步修改；用户信任的 HTTPS 控制台展示接入信息时会自动带上此指纹。HTTP 公开提示中的指纹不用于建立信任。
 
+若管理员通过 `localhost` 或内网地址打开控制台，但下载的租户接入包需要固定为其他电脑可访问的地址，可设置 `TEAMEVOLVER_AGENT_PUBLIC_URL=http(s)://<Agent 可访问地址>`。它只覆盖租户接入包的预填 URL，不改变监听地址；`TEAMEVOLVER_AGENT_HTTPS_URL` 已配置时优先使用后者。修改后重启 API。
+
+租户接入包的自动更新由 `TEAMEVOLVER_CLIENT_UPDATE_REPOSITORY`、`TEAMEVOLVER_CLIENT_UPDATE_ROOT_SHA256`、`TEAMEVOLVER_CLIENT_UPDATE_ROOT` 和 `TEAMEVOLVER_CLIENT_UPDATE_ALLOW_HTTP` 配置。客户端首次保存接入配置时会创建独立的 TUF 校验环境并注册渠道；更新包仍须通过签名和哈希校验。
+
 ## 升级与备份
 
 升级前备份 PostgreSQL，保留配套加密密钥。若启用 OpenViking，另行备份其中的知识数据。先在预发核对 Schema 变更，应用后滚动替换 API 和 Worker。应用回退只能选择与当前 Schema 兼容的版本。

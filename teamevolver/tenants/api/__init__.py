@@ -11,13 +11,18 @@ import asyncio
 import dataclasses
 import json
 import logging
+import os
 from typing import Any
 
 from fastapi import APIRouter, Request
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse, Response
 
-from ...admin.api.agent_connect import configured_certificate_pin, configured_https_url
+from ...admin.api.agent_connect import (
+    configured_certificate_pin,
+    configured_https_url,
+    configured_public_url,
+)
 from ...admin.authorization import (
     authorize_target,
     available_tenants_for,
@@ -305,12 +310,21 @@ def _register_tenant_routes(router: APIRouter, config, registry_provider, servic
             raise HTTPException(503, "无法读取当前租户 Key。") from exc
         if not key or not key.startswith("tevt_"):
             raise HTTPException(409, "当前租户没有可用的 Key，请先在接入凭证中保存原 Key。")
-        advertised = configured_https_url()
+        https_url = configured_https_url()
+        advertised = https_url or configured_public_url()
         connection = {
             "url": advertised or str(request.base_url).rstrip("/"),
             "tenant": tenant_id, "tenant_name": tenant.display_name or tenant_id,
-            "key": key, "fingerprint": configured_certificate_pin() if advertised else "",
+            "key": key,
+            "fingerprint": configured_certificate_pin() if https_url else "",
         }
+        update_repository = os.environ.get("TEAMEVOLVER_CLIENT_UPDATE_REPOSITORY", "").strip()
+        if update_repository:
+            connection["update"] = {
+                "repository": update_repository,
+                "root_sha256": os.environ.get("TEAMEVOLVER_CLIENT_UPDATE_ROOT_SHA256", "").strip(),
+                "allow_http": os.environ.get("TEAMEVOLVER_CLIENT_UPDATE_ALLOW_HTTP", "") == "1",
+            }
         data = await asyncio.to_thread(tenant_skill_package, connection)
         return Response(data, media_type="application/zip", headers={
             "Cache-Control": "private, no-store",

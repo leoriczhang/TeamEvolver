@@ -284,6 +284,15 @@ def test_tenant_admin_downloads_prefilled_zip_without_changing_portable_client(
             "url": "https://te.example:8443", "tenant": "fde", "tenant_name": "FDE Team",
             "key": created["agent_token"], "fingerprint": "a" * 64,
         }
+    monkeypatch.delenv("TEAMEVOLVER_AGENT_HTTPS_URL")
+    monkeypatch.setenv("TEAMEVOLVER_AGENT_PUBLIC_URL", "http://203.0.113.10:52127/")
+    response = root.get(url, headers=headers)
+    assert response.status_code == 200
+    with ZipFile(io.BytesIO(response.content)) as archive:
+        assert json.loads(archive.read("te-connect/scripts/connection.json")) == {
+            "url": "http://203.0.113.10:52127", "tenant": "fde", "tenant_name": "FDE Team",
+            "key": created["agent_token"], "fingerprint": "",
+        }
     generic = member.get("/api/client-credentials/skill-package", headers=headers)
     assert generic.status_code == 200
     with ZipFile(io.BytesIO(generic.content)) as archive:

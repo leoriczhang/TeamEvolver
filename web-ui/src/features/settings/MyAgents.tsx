@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
-import { api } from "@/api/client";
+import { api, tenantHeaders } from "@/api/client";
 import { Panel } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { fmtTime } from "@/lib/format";
@@ -13,13 +13,14 @@ const endpoint = "/api/client-credentials";
 
 export default function MyAgents({ tenantId, userId }: { tenantId: string; userId: string }) {
   const [label, setLabel] = useState("");
-  const [validity, setValidity] = useState<"90" | "permanent">("90");
+  const [validity, setValidity] = useState<"90" | "permanent">("permanent");
   const [keys, setKeys] = useState<Credential[]>([]);
   const [issued, setIssued] = useState<{ id: string; token: string }>();
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [secureUrl, setSecureUrl] = useState("");
+  const [downloading, setDownloading] = useState(false);
   useEffect(() => {
     let active = true;
     api<{ items: Credential[] }>(endpoint).then(data => { if (active) setKeys(data.items); })
@@ -60,9 +61,35 @@ export default function MyAgents({ tenantId, userId }: { tenantId: string; userI
     finally { setBusy(false); }
   }
 
+  async function downloadSkill() {
+    if (downloading) return;
+    setDownloading(true); setError("");
+    try {
+      const path = `${endpoint}/skill-package`;
+      const response = await fetch(path, {
+        headers: tenantHeaders(path), cache: "no-store",
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.detail || "下载 TE Connect Skill 失败");
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `te-connect-${tenantId}.zip`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "下载 TE Connect Skill 失败");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return <div className="mx-auto grid max-w-5xl gap-5 p-5 text-sm">
     <Panel title="连接本机 Agent"><div className="space-y-4 p-4">
-      <p>1. <a className="text-accent underline" href={`${endpoint}/skill-package`}>下载 te-connect Skill</a>，安装后对 Agent 说「安装并配置 TE Skill」。已安装旧版的设备请先更新。</p>
+      <p>1. <button type="button" className="text-accent underline disabled:opacity-50" onClick={() => void downloadSkill()} disabled={downloading}>{downloading ? "正在生成接入包…" : "下载 te-connect Skill（已预填接入信息）"}</button>，安装后对 Agent 说「安装并配置 TE Skill」。已安装旧版的设备请先更新。</p>
       <p>2. 生成个人 Key 后，在本机配置窗口填写下列信息和 Key，选择 Runtime 后保存。个人 Key 仅用于当前租户的本人账号。</p>
       <AgentProfileHelp />
       <dl className="grid gap-2 rounded-lg border p-3">{[["TE 地址", location.origin], ["租户 ID", tenantId], ["Agent 用户 ID", userId]].map(([name, value]) =>

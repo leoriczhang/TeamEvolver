@@ -622,3 +622,6 @@ def _mount_static(app, os) -> None:
     docs_assets = os.path.abspath(os.path.join(here, "..", "docs", "assets"))
     if os.path.isdir(docs_assets):
         app.mount("/docs-assets", StaticFiles(directory=docs_assets), name="docs-assets")
+    update_repo = os.environ.get("TEAMEVOLVER_CLIENT_UPDATE_REPO", "").strip()
+    if update_repo and os.path.isdir(update_repo):
+        app.mount("/client-updates", StaticFiles(directory=update_repo), name="client-updates")

@@ -53,6 +53,10 @@ For trials with self-signed TLS on a trusted private network only, an operator m
 
 The console shows plaintext connection information (TE address, tenant ID, and current tenant Key) with copy controls. For self-signed HTTPS, set the leaf certificate SHA-256 fingerprint in `TEAMEVOLVER_AGENT_CERTIFICATE_SHA256` (colon-separated or 64 hexadecimal characters) and update it when rotating the certificate. Connection information shown in the trusted HTTPS console includes this fingerprint. An HTTP discovery hint does not establish trust in a fingerprint.
 
+If administrators open the console through `localhost` or a private address but downloaded tenant packages must contain an address reachable from other computers, set `TEAMEVOLVER_AGENT_PUBLIC_URL=http(s)://<agent-reachable-address>`. This only overrides the prefilled URL in tenant packages and does not change the listener. `TEAMEVOLVER_AGENT_HTTPS_URL` takes precedence when configured. Restart the API after changing it.
+
+Tenant-package auto-update uses `TEAMEVOLVER_CLIENT_UPDATE_REPOSITORY`, `TEAMEVOLVER_CLIENT_UPDATE_ROOT_SHA256`, `TEAMEVOLVER_CLIENT_UPDATE_ROOT`, and `TEAMEVOLVER_CLIENT_UPDATE_ALLOW_HTTP`. On the first connection save, the client creates an isolated TUF verifier and enrolls in the channel. Updates still require valid signatures and hashes.
+
 ## Upgrades and backups
 
 Back up PostgreSQL before upgrading and preserve its encryption key. If you use OpenViking, back up its knowledge data separately. Verify schema changes in staging, apply them, then replace the API and Worker instances in a rolling update. Roll back only to a release compatible with the current schema.

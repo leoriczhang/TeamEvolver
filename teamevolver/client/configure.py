@@ -498,7 +498,7 @@ def register_agent_user(api, user_id, *, password="", runtimes=None, project="",
 
 def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, runtimes, features,
                   project, api, start_worker, tool_content=None, pull_team_skills=False, warnings=None,
-                  registration=None, tenant_name=None):
+                  registration=None, tenant_name=None, update_bundle=None):
     """Persist a validated profile, apply runtime hooks/scopes, and optionally start sync."""
     if not runtimes or any(runtime not in RUNTIME_KEYS for runtime in runtimes) or len(set(runtimes)) != len(runtimes):
         raise ClientError("Select at least one valid coding Agent runtime")
@@ -637,6 +637,12 @@ def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, 
             except (ClientError, OSError) as exc:
                 result["warnings"].append(f"团队 Skill 自动同步后台进程未启动：{exc}")
     result["worker"] = worker
+    if update_bundle:
+        try:
+            from . import updater
+            result["client_update"] = updater.auto_enroll_bundle(update_bundle)
+        except (ClientError, OSError, subprocess.SubprocessError) as exc:
+            result["warnings"].append(f"客户端自动更新未启用：{exc}")
     hook_runtimes = {row.get("runtime") for row in hooks if isinstance(row, dict)}
     if "codex" in hook_runtimes:
         result["next_steps"] = ["在 Codex 的 /hooks 中审阅并信任 TE 的 Stop Hook，然后开新会话生效。"]
@@ -884,7 +890,8 @@ def _run(args, prompts, *, start_worker):
         args.profile, previous, url=url, tenant=tenant, user_id=user_id, certificate=certificate,
         key=key, runtimes=runtimes, features=features, project=project, api=api,
         start_worker=start_worker, tool_content=tool_content, pull_team_skills=False, warnings=warnings,
-        registration=registration, tenant_name=(package_config.member_package(args, previous) or {}).get("tenant_name"))
+        registration=registration, tenant_name=(package_config.member_package(args, previous) or {}).get("tenant_name"),
+        update_bundle=package_config.member_package(args, previous))
 
     if skill_dests:
         pulled = None

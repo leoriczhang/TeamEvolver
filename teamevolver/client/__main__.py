@@ -631,6 +631,7 @@ def build_parser():
     enroll.add_argument("--root", type=Path, required=True, help="Trusted TUF root metadata obtained from the operator")
     enroll.add_argument("--root-sha256", required=True, help="Trusted SHA-256 from the operator")
     enroll.add_argument("--verifier-python", type=Path, required=True, help="Python with TUF and its crypto extra")
+    enroll.add_argument("--allow-http", action="store_true", help="Allow HTTP for a signed update repository")
     updates.add_parser("status", help="Show local version and the last update result")
     updates.add_parser("check", help="Check and apply a verified release now")
     updates.add_parser("rollback", help="Return to the previous release; the rejected release will not reinstall")

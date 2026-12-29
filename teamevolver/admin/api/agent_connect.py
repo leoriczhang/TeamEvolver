@@ -20,6 +20,19 @@ def configured_https_url():
     return raw
 
 
+def configured_public_url():
+    """Optional externally reachable base URL for prefilled tenant packages."""
+    raw = os.environ.get("TEAMEVOLVER_AGENT_PUBLIC_URL", "").strip().rstrip("/")
+    if not raw:
+        return None
+    parsed = urlsplit(raw)
+    _ = parsed.port
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in "\\?#" for c in raw)):
+        raise ValueError("TEAMEVOLVER_AGENT_PUBLIC_URL must be an HTTP(S) base URL without credentials")
+    return raw
+
+
 def configured_certificate_pin():
     pin = os.environ.get("TEAMEVOLVER_AGENT_CERTIFICATE_SHA256", "").strip().replace(":", "").lower()
     if pin and not re.fullmatch(r"[0-9a-f]{64}", pin):

@@ -1,10 +1,14 @@
 """Issue client credentials under the caller's interactive console identity."""
 
+import asyncio
+import hashlib
+import os
+import secrets
+
 from fastapi import APIRouter, Path, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from starlette.exceptions import HTTPException
 
-from teamevolver.agent_skill_package import find_skill_package
 from teamevolver.security.agent_principal import normalize_user_id
 
 from ..client_credentials import TOKEN_HASH, ClientCredentialRepository
@@ -28,18 +32,39 @@ def create_router(services):
         return user["tenant_id"], ident
 
     @router.get(
-        "/api/client-credentials/skill-package", summary="下载通用 te-connect Skill",
-        description="下载随当前版本发布的通用包，不包含租户、凭证、证书或部署地址。",
+        "/api/client-credentials/skill-package", summary="下载当前用户的 te-connect Skill",
+        description="生成当前用户的长期个人 Key，并返回预填租户、用户、部署地址和自动更新配置的接入包。",
     )
     async def skill_package(request: Request):
-        user = getattr(request.state, "console_user", None) or {}
-        if getattr(request.state, "tenant_source", "") != "console" or not user.get("id"):
-            raise HTTPException(403, "CONSOLE_LOGIN_REQUIRED")
-        package = find_skill_package()
-        if package is None:
-            raise HTTPException(404, "TE_SKILL_PACKAGE_NOT_INSTALLED")
-        return FileResponse(package, filename="te-connect.zip", media_type="application/zip",
-                            headers={"Cache-Control": "private, no-store"})
+        tenant_id, user_id = identity(request)
+        raw_key = "tevc_" + secrets.token_urlsafe(32)
+        digest = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+        await repo.issue(tenant_id, user_id, "前端下载接入包自动创建", digest, None)
+
+        from .agent_connect import configured_certificate_pin, configured_https_url, configured_public_url
+        https_url = configured_https_url()
+        advertised = https_url or configured_public_url()
+        connection = {
+            "url": advertised or str(request.base_url).rstrip("/"),
+            "tenant": tenant_id,
+            "tenant_name": getattr(getattr(request.state, "tenant", None), "display_name", "") or tenant_id,
+            "user_id": user_id,
+            "key": raw_key,
+            "fingerprint": configured_certificate_pin() if https_url else "",
+        }
+        update_repository = os.environ.get("TEAMEVOLVER_CLIENT_UPDATE_REPOSITORY", "").strip()
+        if update_repository:
+            connection["update"] = {
+                "repository": update_repository,
+                "root_sha256": os.environ.get("TEAMEVOLVER_CLIENT_UPDATE_ROOT_SHA256", "").strip(),
+                "allow_http": os.environ.get("TEAMEVOLVER_CLIENT_UPDATE_ALLOW_HTTP", "") == "1",
+            }
+        from ...tenants.api.agent_package import tenant_skill_package
+        data = await asyncio.to_thread(tenant_skill_package, connection)
+        return Response(data, media_type="application/zip", headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="te-connect-{tenant_id}.zip"',
+        })
 
     @router.get(
         "/api/client-credentials", summary="列出自己的 TE 客户端凭证",

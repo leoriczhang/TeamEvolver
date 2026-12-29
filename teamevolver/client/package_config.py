@@ -16,10 +16,12 @@ def bundled_connection(entry):
     url, tenant, key, pin = (value.get(k, "") for k in ("url", "tenant", "key", "fingerprint"))
     if (not all(isinstance(v, str) for v in (url, tenant, key, pin))
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", tenant)
-            or not re.fullmatch(r"tevt_[A-Za-z0-9_-]+", key)
+            or not re.fullmatch(r"te(?:vt|vc)_[A-Za-z0-9_-]+", key)
             or (pin and not re.fullmatch(r"[0-9a-f]{64}", pin))):
         raise ClientError("租户接入包的配置不完整。")
-    return {**value, "url": normalized_url(url)}
+    root_path = Path(entry).resolve().with_name("update-root.json")
+    return {**value, "url": normalized_url(url),
+            **({"root_path": str(root_path)} if root_path.is_file() else {})}
 
 
 def configure_connection(args):
