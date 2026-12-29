@@ -1,26 +1,17 @@
-# ruff: noqa: F401
 """Exercise unchanged public Compile transport and durable TE phase control in private tmp directories."""
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 
 import httpx
-import pytest
 from starlette.exceptions import HTTPException
 
 from team_miner.skill_miner import bounded_compile_plan as planning
 from team_miner.skill_miner.ov_compile_mining import RUNS_ROOT, SKILL_BODY, OvSkillMiningRepository
 from team_miner.skill_miner.ov_staged_orchestration import (
     OvStagedOrchestrationMixin,
-    _assignment_revision,
-    _bind_unit,
-    _canonical_extract_references,
-    _canonical_planning_header,
-    _project,
-    _staged_execution_budget,
 )
 from tests.miner.skill_miner.fixtures import MemoryMetadataBackend, build_document
 
@@ -36,6 +27,7 @@ def _fake_merge_output(controls):
                     for (task, boundary), origins in grouped.items()],
         "facts": [], "deferred": [], "resolved": [],
     }
+
 
 class FakeCompile:
     def __init__(self):
@@ -212,6 +204,7 @@ class FakeCompile:
             raise httpx.ReadTimeout("acknowledgement lost after acceptance")
         return {"task_id": task_id}
 
+
 class Owner(OvStagedOrchestrationMixin):
     def _staged_cases_batched(self):
         # This fixture exercises legacy frozen single-Case transport and six-stage snapshots.
@@ -308,11 +301,13 @@ class Owner(OvStagedOrchestrationMixin):
             )
         return job, entries
 
+
 async def start(owner, count=1, revision=""):
     job, entries = owner.new(count)
     return await owner._prepare_staged_round(
         job, SKILL_BODY, entries, {"version": 1, "basis": "frozen_original_source", "language": "zh-CN"}, revision
     )
+
 
 async def drive(owner, job, maximum=5000):
     for _ in range(maximum):
@@ -320,26 +315,3 @@ async def drive(owner, job, maximum=5000):
             return job
         job = await owner._advance_staged_round(job, owner.ov.tasks[job["ov_task_id"]])
     raise AssertionError("staged flow failed to converge")
-
-def reference_index(refs):
-    return {
-        "schema_version": planning.INDEX_SCHEMA,
-        "input_ids": ["src-a", "src-b"],
-        "methods": [
-            {"task": "金额复核", "boundary": "9000元低于12000元，保留原始例外。", "source_refs": [refs[0]]},
-            {"task": "期限复核", "boundary": "按原文期限，不推测缺失日期。", "source_refs": [refs[1]]},
-        ],
-        "facts": [],
-        "deferred": [],
-    }
-
-def checked_reference_index(value, reference_map=None, evidence=None):
-    input_ids, source_refs = ["src-a", "src-b"], ["unit-a", "unit-b"]
-    canonical = _canonical_extract_references(
-        value,
-        input_ids=input_ids,
-        source_refs=source_refs,
-        reference_map=reference_map if reference_map is not None else dict(zip(source_refs, input_ids)),
-        evidence=evidence,
-    )
-    return planning.validate_index(canonical, input_ids=input_ids, source_refs=source_refs)

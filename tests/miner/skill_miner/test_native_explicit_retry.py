@@ -1,9 +1,7 @@
 """An explicit administrator action authorizes one independent budget, never implicit renewal."""
 
 import copy
-import hashlib
 import json
-import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -16,20 +14,8 @@ from team_miner.skill_miner.native_compiler import (
 from team_miner.skill_miner.native_recovery import (
     prepare_explicit_retry,
 )
+from tests.miner.skill_miner.support.native_explicit_retry import authorization
 from tests.miner.skill_miner.support.native_resource_recovery import failed_second_round
-
-
-def authorization(job):
-    return {"action": "retry_with_new_budget", "request_id": str(uuid.uuid4()),
-            "expected_task_id": job["ov_task_id"], "budget_seconds": job["runtime_timeout_seconds"],
-            "authorized_by": "reviewer"}
-
-
-def hashes(root):
-    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in root.rglob("*") if p.is_file() and p.name not in {"job.json", "run.log"}}
-
-
 
 
 @pytest.mark.asyncio
@@ -74,8 +60,6 @@ async def test_explicit_retry_requires_matching_terminal_failure_and_frozen_sour
     source.write_text(source.read_text() + "changed", encoding="utf-8")
     with pytest.raises(ValueError, match="完整性校验失败"):
         await owner._resume_native_resource_failure(failed["job_id"], auth)
-
-
 
 
 @pytest.mark.asyncio

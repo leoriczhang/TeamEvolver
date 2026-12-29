@@ -1,20 +1,10 @@
-# ruff: noqa: F401
 """Invalid model bookkeeping retries smaller frozen assignments without accepting partial results."""
 
-import asyncio
-import copy
 import json
 
-import pytest
-
 from team_miner.skill_miner.direct_workflow_planning import SELECTION_RECOVERY_PROTOCOL
-from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
-from team_miner.skill_miner.ov_staged_orchestration import _read, _save
-from tests.miner.skill_miner.support.direct_workflow_planning import DirectFake, DirectOwner
-from tests.miner.skill_miner.support.extract_batches import begin
+from tests.miner.skill_miner.support.direct_workflow_planning import DirectFake
 from tests.miner.skill_miner.support.local_scope_pipeline import LocalScopeOwner
-from tests.miner.skill_miner.support.ov_staged_orchestration import drive
-from tests.miner.skill_miner.support.round_reuse import POLICY, next_inputs
 
 
 class InvalidSelectionFake(DirectFake):
@@ -47,6 +37,7 @@ class InvalidSelectionFake(DirectFake):
             return result
         self.contents[uri] = json.dumps(value)
         return result
+
 
 class RecoveryOwner(LocalScopeOwner):
     def new(self, count=8):

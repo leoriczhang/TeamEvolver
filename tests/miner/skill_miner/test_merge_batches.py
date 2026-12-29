@@ -21,6 +21,7 @@ from team_miner.skill_miner.ov_merge_batch_orchestration import MERGE_BATCH_PROT
 from team_miner.skill_miner.ov_staged_orchestration import _alias, _freeze_chunks, _read, _save, _sha
 from team_miner.skill_miner.workflow_planning import WORKFLOW_PLANNING_PROTOCOL, prepare_workflow_order
 from tests.miner.skill_miner.support import admission
+from tests.miner.skill_miner.support.compile_strategy import embedded_contract
 from tests.miner.skill_miner.support.extract_batches import ExtractFake, ExtractOwner, begin
 from tests.miner.skill_miner.support.ov_staged_orchestration import drive
 
@@ -344,7 +345,7 @@ def test_merge_renderer_contains_valid_inline_schema_and_isolates_its_complete_c
                                "plan": "selection-policy-must-not-leak"})
     legacy = stage_compiler_body(SKILL_BODY, "merge_index")
     body = render_merge_batch_compiler(base)
-    contract = json.loads(body.split("```json\n", 1)[1].split("\n```", 1)[0])
+    contract = embedded_contract(body)
     instructions = contract["synthesize"]["instructions"]
     assert instructions.count(custom) == 1
     assert instructions.count("merge-specific") == instructions.count("batch-specific") == 1

@@ -1,37 +1,29 @@
-# ruff: noqa: F401
 """Exact units run inside the existing native file Map, with isolated bounded repairs."""
 
 from __future__ import annotations
 
-import copy
 import hashlib
 from pathlib import Path
 
-import pytest
-
 from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner.ov_extract_batch_orchestration import _verified
-from team_miner.skill_miner.ov_staged_orchestration import _read
 from team_miner.skill_miner.source_scope import SOURCE_SCOPE_PROTOCOL_V3
 from team_miner.skill_miner.source_unit_extraction import (
-    bind_source_unit_index,
     build_source_unit_packet,
     next_source_unit_assignment,
-    render_source_unit_extract_compiler,
-    verify_source_unit_context,
 )
-from team_miner.skill_miner.source_units import PROTOCOL, SourceUnitCapacityError, load_source_units
-from tests.miner.skill_miner.support import admission
-from tests.miner.skill_miner.support.extract_batches import ExtractFake, ExtractOwner, begin, finish_extract
+from team_miner.skill_miner.source_units import PROTOCOL
+from tests.miner.skill_miner.support.extract_batches import ExtractFake, ExtractOwner
 from tests.miner.skill_miner.support.source_units import frozen
 
 POLICY = {"version": 1, "basis": "frozen_original_source", "language": "zh-CN"}
+
 
 def assignment(root, text):
     _, manifest = frozen(root, [text], max_chars=12000)
     context = next_source_unit_assignment(root, cursor=0, count=manifest["unit_count"],
                                           unit_index=0, language_policy=POLICY)
     return manifest, context, build_source_unit_packet(root, context, POLICY)
+
 
 def output_for(packet):
     refs = packet["derived_controls"]["allowed_source_refs"]
@@ -45,8 +37,10 @@ def output_for(packet):
         "deferred": [], "context_refs": [], "context_uncertain": False,
     }
 
+
 class ExactExtractFake(ExtractFake):
     pass
+
 
 class ExactExtractOwner(ExtractOwner):
     def __init__(self, root):

@@ -1,11 +1,8 @@
-# ruff: noqa: F401
 """Inert Compile checks for original Evidence review and cross-fragment support."""
 
 from __future__ import annotations
 
 import asyncio
-import copy
-import re
 
 import pytest
 
@@ -14,6 +11,7 @@ from team_miner.skill_miner import compile_strategy
 from team_miner.skill_miner import deferred_evidence_review as review
 
 LANGUAGE = {"language": "zh-CN", "version": 1, "basis": "frozen_original_source"}
+
 
 def candidate(name="fee-calc"):
     return {
@@ -25,6 +23,7 @@ def candidate(name="fee-calc"):
         "boundary": "只使用提供的计算规则，调用时缺少参数应请求参数而非虚构数值",
         "rationale": "原文提供可执行计算规则",
     }
+
 
 def response(packet, outcome="candidate", *, quote=None, reason="原文支持完整费用计算规则"):
     evidence = packet["evidence"]
@@ -45,6 +44,7 @@ def response(packet, outcome="candidate", *, quote=None, reason="原文支持完
             }
         ],
     }
+
 
 def seed(tmp_path, texts, *, method_ordinals=None):
     chunks = []
@@ -88,6 +88,7 @@ def seed(tmp_path, texts, *, method_ordinals=None):
         "evidence_review_protocol": "literal-quotes.v1",
     }
     return state, chunks, gap
+
 
 class Host(review.DeferredEvidenceReviewMixin):
     def __init__(self):
@@ -148,6 +149,7 @@ class Host(review.DeferredEvidenceReviewMixin):
         )
         return job
 
+
 def run_review(tmp_path, state, responder, monkeypatch):
     monkeypatch.setattr(
         compile_strategy,
@@ -171,13 +173,3 @@ def run_review(tmp_path, state, responder, monkeypatch):
 
     asyncio.run(run())
     return host, review._read(tmp_path / "evidence-review/results/00000000.json")
-
-def quote_fixture(text, proposed):
-    evidence = planning.source_chunks(text, "viking://resources/original/refund-policy.md")
-    items = [{"item_id": "item-refund-01"}]
-    packet = {
-        "evidence": evidence,
-        "input_ids": [chunk["id"] for chunk in evidence],
-        "derived_controls": {"items": items, "allowed_source_refs": [evidence[0]["source_uri"]]},
-    }
-    return evidence, items, response(packet, quote=proposed)

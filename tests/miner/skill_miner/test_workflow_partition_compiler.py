@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import copy
-import json
 
 import pytest
 
@@ -18,25 +17,24 @@ from team_miner.skill_miner.workflow_partition_compiler import (
     render_workflow_metadata_compiler,
     render_workflow_partition_compiler,
 )
-
-
-def _contract(body: str) -> dict:
-    return json.loads(body.split("```json\n", 1)[1].split("\n```", 1)[0])
+from tests.miner.skill_miner.support.compile_strategy import embedded_contract
 
 
 def _instructions(renderer, base=SKILL_BODY):
-    return _contract(renderer(base))["synthesize"]["instructions"]
+    return embedded_contract(renderer(base))["synthesize"]["instructions"]
 
 
 @pytest.mark.parametrize("renderer", [render_workflow_partition_compiler, render_workflow_metadata_compiler])
 def test_renderer_uses_public_bounded_file_map_and_does_not_mutate_shared_contract(renderer):
+    from team_miner.skill_miner.ov_staged_orchestration import _package
+
     before = copy.deepcopy(strategy.multi_compile_contract())
     before_rules = copy.deepcopy(strategy.STAGE_RULES)
     body = renderer(SKILL_BODY)
     program = body.split("```python\n", 1)[1].split("\n```", 1)[0]
     assert program == strategy.MULTI_COMPILE_PLAN
     assert [node.value.func.attr for node in ast.parse(program).body] == ["map", "finalize"]
-    contract = _contract(body)
+    contract = embedded_contract(body)
     assert set(contract) == {"extract", "synthesize", "output_format"}
     assert contract["synthesize"]["input_unit"] == "file"
     assert contract["synthesize"]["execution"] == "direct"
@@ -50,15 +48,7 @@ def test_renderer_uses_public_bounded_file_map_and_does_not_mutate_shared_contra
     assert strategy.multi_compile_contract() == before
     assert strategy.STAGE_RULES == before_rules
     assert renderer(SKILL_BODY) == body
-
-
-@pytest.mark.parametrize("renderer", [render_workflow_partition_compiler, render_workflow_metadata_compiler])
-def test_default_published_compiler_leaves_room_for_full_packet_and_request_reserve(renderer):
-    from team_miner.skill_miner.ov_staged_orchestration import _package
-
-    # Integration still measures each frozen custom policy and instruction; a
-    # small default renderer must not consume the existing transport envelope.
-    _, published = _package(renderer(SKILL_BODY))
+    _, published = _package(body)
     assert len(published) + 32000 + 3072 <= 48000
 
 

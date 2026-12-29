@@ -20,27 +20,7 @@ from team_miner.skill_miner.ov_staged_orchestration import _package, _read, _sav
 from team_miner.skill_miner.source_scope import SOURCE_SCOPE_PROTOCOL_V3
 from tests.miner.skill_miner.support.candidate_identity import fixture, row
 from tests.miner.skill_miner.support.extract_batches import ExtractFake, ExtractOwner
-
-
-def state():
-    return {
-        "execution_protocol": "te-mining-optimized.v1",
-        "identity_partition_protocol": IDENTITY_PARTITION_PROTOCOL,
-        "source_scope_protocol": SOURCE_SCOPE_PROTOCOL_V3,
-        "language_policy": {"version": 1, "basis": "frozen_original_source", "language": "zh-CN"},
-        "identity_partition_packet_budget": 32000,
-        "identity_pass": 0, "identity_cursor": 0,
-    }
-
-
-def output(context, *, merge=False):
-    ids = context["identity_ids"]
-    return {
-        "schema_version": IDENTITY_GROUP_SCHEMA_V2, "candidate_ids": list(ids),
-        "groups": ([{"candidate_ids": list(ids), "survivor_candidate_id": ids[-1], "reason": "完整相同流程"}]
-                   if merge else [{"candidate_ids": [identity], "survivor_candidate_id": identity,
-                                   "reason": "不同独立终态"} for identity in ids]),
-    }
+from tests.miner.skill_miner.support.identity_partition import output, state
 
 
 def run_windows(root, value, *, merge=False):

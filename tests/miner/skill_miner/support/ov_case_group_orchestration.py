@@ -1,39 +1,20 @@
-# ruff: noqa: F401
 """Grouped output changes transport, never the twelve individually validated Case contract."""
 
 from __future__ import annotations
 
-import asyncio
 import copy
-import hashlib
 import json
-from pathlib import Path
 
 import httpx
-import pytest
 from starlette.exceptions import HTTPException
 
 from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner.compile_strategy import mining_policy_block, render_case_batch_compiler
 from team_miner.skill_miner.ov_case_group_orchestration import (
     CASE_GROUP_CAPACITY_SCHEMA,
-    CASE_GROUP_COMPILER_STAGE,
-    CASE_GROUP_PROTOCOL,
     CASE_GROUP_SCHEMA,
-    MAX_GROUP_OUTPUT_CHARS,
-    decode_group,
-    render_case_group_compiler,
-    verified_group_batch,
 )
-from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
-from team_miner.skill_miner.ov_staged_orchestration import _json, _read, _save, _sha
 from tests.miner.skill_miner.fixtures import build_document
-from tests.miner.skill_miner.support.direct_workflow_planning import DirectFake
-from tests.miner.skill_miner.support.extract_batches import begin
-from tests.miner.skill_miner.support.local_scope_pipeline import LocalScopeOwner
-from tests.miner.skill_miner.support.ov_case_batch_orchestration import BatchFake, BatchOwner
-from tests.miner.skill_miner.support.ov_staged_orchestration import drive, start
-from tests.miner.skill_miner.support.round_reuse import POLICY, next_inputs
+from tests.miner.skill_miner.support.ov_case_batch_orchestration import BatchFake
 
 
 class GroupFake(BatchFake):
@@ -119,31 +100,6 @@ class GroupFake(BatchFake):
             raise httpx.ReadTimeout("Group accepted before ACK was lost")
         return {"task_id": task_id}
 
-class GroupFlowFake(DirectFake, GroupFake):
-    pass
-
-class GroupOwner(LocalScopeOwner):
-    def __init__(self, root):
-        super().__init__(root)
-        self.ov = self.fixture.ov = GroupFlowFake()
-
-    def new(self, count=8):
-        job, entries = super().new(count)
-        for index, entry in enumerate(entries):
-            text = f"Procedure {index}: collect the request, verify the supplied policy and explain the decision.\n"
-            Path(entry["local_path"]).write_text(text, encoding="utf-8")
-            entry.update(sha256=hashlib.sha256(text.encode()).hexdigest(), content_bytes=len(text.encode()))
-        return self.repo.update_job(job["job_id"], staged_case_group_protocol=CASE_GROUP_PROTOCOL), entries
-
-async def to_group(owner, count=8):
-    job = await begin(owner, count)
-    for _ in range(500):
-        root, state = await owner._staged_load(job)
-        if (state.get("current") or {}).get("input_protocol") == CASE_GROUP_PROTOCOL:
-            return job, root, state
-        assert job["status"] not in {"failed", "stopped"}, job.get("error")
-        job = await owner._advance_staged_round(job, owner.ov.tasks[job["ov_task_id"]])
-    raise AssertionError("No Case group was submitted")
 
 def assigned_indices(owner):
     return [planning.CASE_DIMENSIONS.index(own["coverage_dimension"])

@@ -1,63 +1,19 @@
-# ruff: noqa: F401
 """Direct planning keeps bounded controls, exact method dispositions and original lineage."""
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 
 import httpx
-import pytest
 
 from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner.compile_strategy import mining_policy_block
 from team_miner.skill_miner.direct_workflow_planning import (
     CAPACITY_SCHEMA,
     DIRECT_WORKFLOW_PROTOCOL,
-    MAX_DIRECT_METHODS,
-    MAX_RELATED_CONTEXT_CHARS,
-    related_context,
-    validate_capacity,
 )
-from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
-from team_miner.skill_miner.ov_staged_orchestration import _read, _save
-from tests.miner.skill_miner.support.bounded_compile_plan import candidate, planning_catalog
-from tests.miner.skill_miner.support.extract_batches import ExtractFake, ExtractOwner, begin
-from tests.miner.skill_miner.support.ov_staged_orchestration import drive
-from tests.miner.skill_miner.support.round_reuse import POLICY, next_inputs
-from tests.miner.skill_miner.support.source_scope import sources
+from tests.miner.skill_miner.support.extract_batches import ExtractFake, ExtractOwner
 
-
-def selected(count=24, groups=8):
-    units, items = planning_catalog(count)
-    value = {
-        "schema_version": planning.SELECTION_SCHEMA, "input_ids": [unit["id"] for unit in units],
-        "skills": [{**{key: value for key, value in candidate([]).items() if key != "source_refs"},
-                    "name": f"workflow-{index}",
-                    "derived_from": [item["item_id"] for item in items[index::groups]]}
-                   for index in range(groups)],
-        "knowledge": [], "deferred": [], "resolved": [],
-    }
-    return items, value
-
-def capacity():
-    return {"schema_version": CAPACITY_SCHEMA, "input_ids": ["shared-container"],
-            "source_refs": ["scope-1", "scope-2"], "reason": "These independent workflows require smaller windows."}
-
-def context_fixture(tmp_path, *, notes=3):
-    root, state = sources(tmp_path, ["Original method and separate unrelated appendix.\n" * 650,
-                                    "Globally shared original constraint."])
-    state.update(direct_workflow_protocol=DIRECT_WORKFLOW_PROTOCOL, efficiency_protocol="te-mining-efficient.v2",
-                 catalog_counts={"method": 1, "fact": notes, "gap": 0})
-    last = state["chunk_count"] - 1
-    records = [{"item": {"kind": "method"}, "ordinals": [0]}]
-    for index in range(notes):
-        ordinal = (0, 1, last)[index % 3]
-        _save(root / "catalog/fact" / f"{index:08d}.json",
-              {"item": {"kind": "fact", "text": f"Readonly note {index}", "item_id": f"fact-{index}"},
-               "ordinals": [ordinal]})
-    return root, state, records
 
 class DirectFake(ExtractFake):
     def __init__(self):
@@ -117,6 +73,7 @@ class DirectFake(ExtractFake):
             raise httpx.ReadTimeout("Capacity acceptance ACK was lost")
         return accepted
 
+
 class DirectOwner(ExtractOwner):
     def __init__(self, root):
         super().__init__(root, full=True)
@@ -125,12 +82,3 @@ class DirectOwner(ExtractOwner):
     def new(self, count=8):
         job, entries = super().new(count)
         return self.repo.update_job(job["job_id"], staged_workflow_protocol=DIRECT_WORKFLOW_PROTOCOL), entries
-
-async def at_plan(owner, count):
-    job = await begin(owner, count)
-    while True:
-        root, state = await owner._staged_load(job)
-        if state["current"]["stage"] == "plan":
-            return job, root, state
-        assert job["status"] not in {"failed", "stopped"}, job.get("error")
-        job = await owner._advance_staged_round(job, owner.ov.tasks[job["ov_task_id"]])

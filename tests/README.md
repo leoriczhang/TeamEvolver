@@ -4,6 +4,12 @@
 
 文件用 `test_<职责>.py` 命名，不使用实施阶段、日期或临时骨架名称。测试实现保留在领域目录；可复用的 fake、数据工厂和驱动器放在 `support/`。禁止从其他 `test_*.py` 导入 fixture 或 helper。仅在多个测试需要相同环境时使用 `conftest.py`，不要全局自动创建数据库或 App。
 
+## 日常验证
+
+在项目根目录激活虚拟环境后运行 `bash scripts/verify_local.sh --quick`。它只收集核心 Python 用例，覆盖租户隔离、任务队列、Session 接入、Skill 进化、回放、发布门禁、Memory 和挖掘。可用 `--quick --collect-only` 查看清单。未配置隔离 PostgreSQL 时，依赖数据库的用例会显示为跳过。
+
+改动具体模块后可按目录或文件补跑。提交前用 `bash scripts/verify_local.sh` 执行完整检查，包含 Python 编译、全量 pytest、前端测试和构建。大规模输入和故障恢复场景保留在全量回归中。
+
 ```bash
 python -m pytest
 python -m pytest tests/skills

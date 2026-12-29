@@ -26,21 +26,9 @@ from team_miner.skill_miner.bounded_compile_plan import (
 )
 from team_skills.library.frontmatter import parse_skill_md_text, render_skill_md, validate_skill_md
 from tests.miner.skill_miner.fixtures import build_document
+from tests.miner.skill_miner.support.bounded_compile_plan import candidate, planning_catalog
 
 URI = "viking://resources/team/source/退货.md"
-
-
-def candidate(refs):
-    return {
-        "name": "return-check",
-        "task": "核验退货申请",
-        "trigger": "收到申请",
-        "inputs": ["申请及原始条款"],
-        "outputs": ["核验结果和缺口"],
-        "boundary": "仅根据提供的条款",
-        "rationale": "同一独立任务",
-        "source_refs": refs,
-    }
 
 
 def test_chunks_are_lossless_stable_and_bound_actual_json_escaping():
@@ -168,19 +156,6 @@ def test_index_field_flexibility_keeps_a_finite_limit(group, field):
     index[group][0][field] = "原" * 1001
     with pytest.raises(ValueError, match="at most 1000 characters"):
         validate_index(index, input_ids=["unit-source"], source_refs=["unit-source"])
-
-
-def planning_catalog(method_count=38):
-    units = [{
-        "id": f"unit-{index}",
-        "value": {
-            "methods": [{
-                "task": f"执行操作流程 {index}", "boundary": "按本条款核验条件", "source_refs": [f"scope-{index}"]
-            }],
-            "facts": [], "deferred": [],
-        },
-    } for index in range(method_count)]
-    return units, planning_items(units)
 
 
 def test_intermediate_merge_preserves_every_method_instead_of_selecting_zero_skills():

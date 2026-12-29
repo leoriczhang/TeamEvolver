@@ -1,22 +1,10 @@
-# ruff: noqa: F401
 """Regression for model-selected missing attachments and immutable compiler recovery."""
 
-import hashlib
-import json
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 from team_miner.skill_miner.native_compiler import (
-    AUXILIARY_FILES,
-    RESOURCE_POLICY,
     SKILL_BODY,
-    request_guidance,
-    resource_policy,
 )
-from team_miner.skill_miner.native_recovery import pending_guidance, prepare_recovery
 from tests.miner.skill_miner.support.native_mining_rounds import complete, new_owner
 
 

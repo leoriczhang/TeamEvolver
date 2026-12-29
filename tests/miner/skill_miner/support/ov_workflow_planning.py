@@ -1,20 +1,14 @@
-# ruff: noqa: F401
 """Durable grouping-to-metadata projections keep every original method's scope."""
 
 from __future__ import annotations
 
 import copy
 
-import pytest
-
-from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner.direct_workflow_planning import FrozenPlanningIntegrityError
 from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
-from team_miner.skill_miner.ov_staged_orchestration import _json, _read, _save, _sha, _write
-from team_miner.skill_miner.ov_workflow_planning import OvWorkflowPlanningMixin, _assignment, _feedback
+from team_miner.skill_miner.ov_staged_orchestration import _save, _sha, _write
+from team_miner.skill_miner.ov_workflow_planning import OvWorkflowPlanningMixin
 from team_miner.skill_miner.workflow_partition import CAPACITY_SCHEMA, OUTPUT_SCHEMA
-from team_miner.skill_miner.workflow_partition_compiler import METADATA_STAGE, PARTITION_STAGE
-from tests.miner.skill_miner.support.workflow_metadata import _candidate, _record
+from tests.miner.skill_miner.support.workflow_metadata import _record
 
 
 class Host(OvWorkflowPlanningMixin):
@@ -37,6 +31,7 @@ class Host(OvWorkflowPlanningMixin):
         state["phase"] = "skill_section"
         return job
 
+
 async def _entered(tmp_path, count=4, *, mining_intent=None):
     host = Host()
     records = [_record(i) for i in range(count)]
@@ -56,6 +51,7 @@ async def _entered(tmp_path, count=4, *, mining_intent=None):
     await host._workflow_enter(job, tmp_path, state)
     return host, job, state, records
 
+
 def _partition_value(slot, *, group=True, capacity=False):
     controls = slot["packet"]["derived_controls"]
     ids = controls["assigned_ids"]
@@ -65,6 +61,7 @@ def _partition_value(slot, *, group=True, capacity=False):
     grouped = group and len(ids) > 1
     return {**base, "rows": [[identity, ids[-1] if grouped else identity] for identity in ids],
             "reasons": {ids[-1]: "完整流程包含所列步骤"} if grouped else {}}
+
 
 async def _accept(host, job, root, state, ledger, values):
     for slot, value in zip(ledger["slots"], values, strict=True):

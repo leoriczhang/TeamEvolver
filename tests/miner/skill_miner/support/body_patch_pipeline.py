@@ -1,4 +1,3 @@
-# ruff: noqa: F401
 """Real body/Case host orchestration with inert Native output and frozen exact-unit fixtures.
 
 The fixture supplies source-unit associations at the body boundary while the new
@@ -12,17 +11,13 @@ import hashlib
 import json
 from pathlib import Path
 
-import pytest
-
 from team_miner.skill_miner import skill_body_patch as patch_contract
 from team_miner.skill_miner.ov_artifact_batch_orchestration import _ledger
-from team_miner.skill_miner.ov_body_patch_orchestration import body_state
 from team_miner.skill_miner.ov_staged_orchestration import _read, _save
 from team_miner.skill_miner.source_unit_scope import PROTOCOL as UNIT_PROTOCOL
 from team_miner.skill_miner.source_unit_scope import _digest, route_exact_source_candidates
 from team_miner.skill_miner.source_units import freeze_source_units, load_source_unit
 from tests.miner.skill_miner.support.artifact_batches import ArtifactFake, ArtifactOwner
-from tests.miner.skill_miner.support.ov_staged_orchestration import drive, start
 
 RAW = """| 阶段 | 原文 |
 | --- | --- |
@@ -33,6 +28,7 @@ RAW = """| 阶段 | 原文 |
 | 结束 | 最后确认下次交流安排。 |
 | 未决 | 两处账户称谓未映射，保持待核实。 |
 """
+
 
 class PatchFake(ArtifactFake):
     def __init__(self):
@@ -125,6 +121,7 @@ class PatchFake(ArtifactFake):
                     )
         return result
 
+
 class PatchOwner(ArtifactOwner):
     def __init__(self, root, *, body_limit=2, candidates=1, sources=None, routed=False):
         super().__init__(root)
@@ -194,13 +191,3 @@ class PatchOwner(ArtifactOwner):
             state["fixture_unit_scope_ready"] = True
             _save(root / "state.json", state)
         return await super()._staged_artifact_batch_next(job, root, state)
-
-async def first_body(owner):
-    job = await start(owner, 1)
-    for _ in range(100):
-        root, state = await owner._staged_load(job)
-        if state.get("current", {}).get("stage") == "artifact_batch":
-            return job, root, state
-        assert job["status"] not in {"failed", "stopped"}, job.get("error")
-        job = await owner._advance_staged_round(job, owner.ov.tasks[job["ov_task_id"]])
-    raise AssertionError("Body boundary was not reached")

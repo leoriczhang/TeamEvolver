@@ -1,27 +1,20 @@
-# ruff: noqa: F401
 """Exercise durable OV round submissions and human decisions without model calls."""
 
 from __future__ import annotations
 
-import asyncio
-import base64
 import copy
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
-import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import HTTPException
 
 from team_miner.skill_miner import ov_round_orchestration
 from team_miner.skill_miner.ov_compile_mining import (
     REVIEW_SCHEMA_VERSION,
     RUNS_ROOT,
-    SKILL_NAME,
-    OvSkillMiningRepository,
 )
-from tests.miner.skill_miner.fixtures import MemoryMetadataBackend, build_capability_plan, build_document
+from tests.miner.skill_miner.fixtures import build_capability_plan, build_document
 from tests.miner.skill_miner.support.host import DomainHost
 
 SOURCE = "viking://resources/team/source"
@@ -261,20 +254,6 @@ class Owner(DomainHost):
     async def _dispatch_skillminer_request(self, request):
         raise AssertionError(f"Round route must not fall back to legacy mining: {request.url.path}")
 
-@pytest.fixture
-def rig(tmp_path, monkeypatch):
-    # These fixtures model one public Compile request. Keep their frozen compiler
-    # consistent while the staged default is exercised with its own transport.
-    monkeypatch.setattr(
-        ov_round_orchestration,
-        "SKILL_BODY",
-        ov_round_orchestration.SKILL_BODY.replace("te-staged-compile.v1", "fixture-custom-compile"),
-    )
-    repository = OvSkillMiningRepository(tmp_path / "state", tmp_path / "miner",
-        backend=MemoryMetadataBackend.shared(tmp_path / "state"))
-    remote = FakeOV()
-    monkeypatch.setattr(ov_round_orchestration, "CompileClient", lambda **kwargs: FakeCompileClient(remote, **kwargs))
-    return Owner(repository, remote)
 
 def create(owner, *, rounds=3, human=True, name="Round integration"):
     return owner.repository.create_job(
@@ -287,34 +266,3 @@ def create(owner, *, rounds=3, human=True, name="Round integration"):
         max_rounds=rounds,
         human_checkpoints=human,
     )
-
-async def complete(owner, job, **kwargs):
-    submitted = await owner._submit_ov_skill_round(job)
-    owner.remote.complete(submitted, **kwargs)
-    await owner._refresh_ov_skill_job(submitted)
-    return owner.repository.get_job(job["job_id"])
-
-async def _large_reviewed_candidate_collection(rig, count=160):
-    """Expand the reviewed archive, preserving a real frozen first-round source."""
-    second = await complete(rig, create(rig, rounds=2, human=False), questions=False)
-    archive = rig.repository.jobs_root / second["job_id"] / "rounds/round-1/reviewed_output"
-    names = [f"task-{index:04d}-" + "a" * 69 for index in range(count)]
-    source = second["original_source_snapshot"] + "/original/policy.md"
-    plan = build_capability_plan(names, source)
-    (archive / "semantic_reports/capability-plan.json").write_text(json.dumps(plan), encoding="utf-8")
-    # The original candidate is replaced by a reviewed collection. Every file
-    # remains in this archive; the second round must not copy them as Evidence.
-    original = archive / "compiled_skill/policy-review"
-    for path in original.iterdir():
-        path.unlink()
-    original.rmdir()
-    for name in names:
-        candidate = archive / "compiled_skill" / name
-        candidate.mkdir()
-        (candidate / "SKILL.md").write_text(f"---\nname: {name}\n---\n" + "方法正文。" * 7000, encoding="utf-8")
-        (candidate / "benchmark.json").write_text(
-            json.dumps({"cases": [{"case_id": f"{name}-{case:03d}"} for case in range(24)]}), encoding="utf-8"
-        )
-        (candidate / "EVALUATION.md").write_text("# Evaluation", encoding="utf-8")
-        (candidate / "BENCHMARK.md").write_text("# Test Dataset", encoding="utf-8")
-    return second, archive, names

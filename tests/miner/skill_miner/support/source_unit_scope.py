@@ -1,13 +1,7 @@
-# ruff: noqa: F401
 """Exact routing preserves structural context without turning it into method instructions."""
 
 from __future__ import annotations
 
-import copy
-
-import pytest
-
-from team_miner.skill_miner.ov_case_batch_orchestration import case_source_roles
 from team_miner.skill_miner.ov_staged_orchestration import _read, _save
 from team_miner.skill_miner.source_unit_extraction import (
     bind_source_unit_index,
@@ -15,12 +9,8 @@ from team_miner.skill_miner.source_unit_extraction import (
     next_source_unit_assignment,
 )
 from team_miner.skill_miner.source_unit_scope import (
-    exact_candidate_scope,
-    exact_case_groups,
-    exact_method_groups,
     route_exact_source_candidates,
 )
-from team_miner.skill_miner.source_units import load_source_unit, load_source_units
 from tests.miner.skill_miner.support.source_unit_extraction import POLICY, output_for
 from tests.miner.skill_miner.support.source_units import frozen
 

@@ -1,25 +1,19 @@
-# ruff: noqa: F401
 """Independent bounded source indexes through the unchanged public directory Compile API."""
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import hashlib
 import json
 from pathlib import Path
 
 import httpx
-import pytest
 from starlette.exceptions import HTTPException
 
 from team_miner.skill_miner import bounded_compile_plan as planning
 from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
-from team_miner.skill_miner.ov_extract_batch_orchestration import EXTRACT_BATCH_PROTOCOL, _verified
-from team_miner.skill_miner.ov_staged_orchestration import _read, _save, _sha
 from tests.miner.skill_miner.support import admission
 from tests.miner.skill_miner.support.artifact_batches import ArtifactFake, ArtifactOwner
-from tests.miner.skill_miner.support.ov_staged_orchestration import drive
 
 
 class ExtractFake(ArtifactFake):
@@ -94,6 +88,7 @@ class ExtractFake(ArtifactFake):
             return {}
         return {"task_id": task_id}
 
+
 class ExtractOwner(ArtifactOwner):
     """Capture extraction completion by default; full=True runs actual remaining TE orchestration."""
 
@@ -126,11 +121,13 @@ class ExtractOwner(ArtifactOwner):
         state["test_extraction_complete"] = True
         return await self._staged_save(job, root, state, status="waiting_human", ov_task_id="")
 
+
 async def begin(owner, count=17):
     job, entries = owner.new(count)
     return await owner._prepare_staged_round(
         job, SKILL_BODY, entries, {"version": 1, "basis": "frozen_original_source", "language": "zh-CN"}, ""
     )
+
 
 async def finish_extract(owner, job):
     for _ in range(30):

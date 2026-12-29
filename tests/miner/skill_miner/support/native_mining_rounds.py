@@ -1,20 +1,11 @@
-# ruff: noqa: F401
 """Exercise native submission, incremental input and artifact acceptance through the public host path."""
 
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
-
-import pytest
 
 from team_miner.skill_miner.native_compiler import (
-    AUXILIARY_FILES,
-    COMPONENT_PROTOCOL,
     METHOD_SCHEMA,
-    PROTOCOL,
     SKILL_BODY,
-    compiler_integrity_view,
-    frozen_assets,
 )
 from team_miner.skill_miner.ov_compile_mining import RUNS_ROOT, OvSkillMiningRepository
 from tests.miner.skill_miner.fixtures import MemoryMetadataBackend, build_document
@@ -39,9 +30,11 @@ class NativeClient(FakeCompileClient):
                                          for path, text in files.items()]
         return result
 
+
 class NativeOwner(Owner):
     def _round_client(self, job):
         return NativeClient(self.remote)
+
 
 def new_owner(tmp_path, *, rounds=2, mode="single", compiler=SKILL_BODY):
     repo = OvSkillMiningRepository(tmp_path / "state", tmp_path / "miner",
@@ -57,6 +50,7 @@ def new_owner(tmp_path, *, rounds=2, mode="single", compiler=SKILL_BODY):
         document_count=5, max_rounds=rounds, skip_empty_checkpoints=True, compiler_body=compiler,
         mining_mode=mode, mining_direction="完整申请核对方法" if mode == "single" else "")
     return owner, repo, remote, job
+
 
 def complete(remote, job, *, question=False, names=("policy-review",), foreign=False):
     source = job["original_source_snapshot"] + "/original/policy.md"

@@ -1,33 +1,20 @@
-# ruff: noqa: F401
 """Compact planning uses the real frozen host authorities and complete Case contract."""
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 
-import pytest
-
-from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner.candidate_identity import IDENTITY_PARTITION_PROTOCOL, candidate_id
-from team_miner.skill_miner.candidate_refinement import BUSINESS_FIELDS, latest_refinement
-from team_miner.skill_miner.compile_strategy import render_compact_aliased_workflow_compiler
+from team_miner.skill_miner.candidate_identity import IDENTITY_PARTITION_PROTOCOL
+from team_miner.skill_miner.candidate_refinement import BUSINESS_FIELDS
 from team_miner.skill_miner.direct_workflow_planning import CAPACITY_SCHEMA
 from team_miner.skill_miner.evidence_quote_aliases import PROTOCOL as QUOTE_ALIAS_PROTOCOL
-from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
-from team_miner.skill_miner.ov_staged_orchestration import _json, _read, _save, _selection_packet, _sha
+from team_miner.skill_miner.ov_staged_orchestration import _json
 from team_miner.skill_miner.workflow_planning import COMPACT_PLANNING_PROTOCOL
 from tests.miner.skill_miner.support.fresh_alias_and_case_group_contract import (
     AliasFake,
     AliasOwner,
-    assert_frozen,
-    dataset,
-    first_selection,
-    frozen_child,
 )
-from tests.miner.skill_miner.support.ov_staged_orchestration import drive
-from tests.miner.skill_miner.support.round_reuse import POLICY, next_inputs
 
 
 class CompactFake(AliasFake):
@@ -103,6 +90,7 @@ class CompactFake(AliasFake):
             self.duplicate_reuse_outputs.append(copy.deepcopy(value))
         self.contents[target] = _json(value)
         return accepted
+
 
 class CompactOwner(AliasOwner):
     def __init__(self, root):

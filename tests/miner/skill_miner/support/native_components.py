@@ -1,23 +1,17 @@
-# ruff: noqa: F401
 """Component transport validation is independent of the mined business domain."""
 
-import copy
-import hashlib
 import json
 
-import pytest
-
-from team_miner.skill_miner import native_components
-from team_miner.skill_miner.native_components import PROTOCOL, assemble_components
+from team_miner.skill_miner.native_components import PROTOCOL
 from tests.miner.skill_miner.fixtures import build_document
 
 SOURCE = "viking://resources/frozen/operations.md"
 
-OTHER_SOURCE = "viking://resources/frozen/recovery.md"
 
 def write_json(path, payload):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
 
 def package(root, name="service-recovery", *, sources=None):
     sources = sources or [SOURCE]
@@ -49,14 +43,10 @@ def package(root, name="service-recovery", *, sources=None):
     write_json(component / "manifest.json", manifest)
     return manifest, {**dataset, "cases": cases}
 
+
 def save_manifest(root, manifest):
     write_json(root / "analysis/components" / manifest["name"] / "manifest.json", manifest)
 
+
 def snapshot(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-
-def reject_without_writes(root, match, *, sources=None, required=True):
-    before = snapshot(root)
-    with pytest.raises(ValueError, match=match):
-        assemble_components(root, set(sources or [SOURCE]), required=required)
-    assert snapshot(root) == before

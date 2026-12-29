@@ -1,22 +1,16 @@
-# ruff: noqa: F401
 """Original constraints, boundaries and full source coverage survive precise writer routing."""
 
-import copy
 
-import pytest
 
 from team_miner.skill_miner import bounded_compile_plan as planning
 from team_miner.skill_miner.ov_staged_orchestration import (
     _alias,
     _bind_unit,
-    _canonical_extract_references,
     _freeze_chunks,
-    _method_groups,
     _read,
     _save,
     _sha,
 )
-from team_miner.skill_miner.source_scope import prepare_source_routing, route_candidate_scope, route_final_candidates
 
 
 def sources(tmp_path, text=None):

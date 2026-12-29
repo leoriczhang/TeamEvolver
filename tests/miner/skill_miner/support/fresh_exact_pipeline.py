@@ -1,4 +1,3 @@
-# ruff: noqa: F401
 """Run the public fresh profile through extraction, planning, review, body, Cases and two rounds.
 
 Only Native model responses are inert. No host phase, scope, routing or materialization is replaced.
@@ -8,22 +7,16 @@ import copy
 import hashlib
 import json
 
-import pytest
-
-from team_miner.skill_miner import deferred_evidence_review as review
 from team_miner.skill_miner.evidence_quote_units import QUOTE_SCHEMA, QUOTE_STAGE
-from team_miner.skill_miner.ov_compile_mining import RUNS_ROOT, SKILL_BODY, utc_now
-from team_miner.skill_miner.ov_round_orchestration import OvRoundOrchestrationMixin
-from team_miner.skill_miner.ov_staged_orchestration import _read, _save
-from team_miner.skill_miner.routing_recovery import ERROR, prepare_recovery
-from team_miner.skill_miner.source_scope import _prepare_local_source_routing
+from team_miner.skill_miner.ov_compile_mining import RUNS_ROOT
+from team_miner.skill_miner.ov_staged_orchestration import _save
 from team_miner.skill_miner.workflow_metadata import OUTPUT_SCHEMA as METADATA_SCHEMA
 from team_miner.skill_miner.workflow_partition import OUTPUT_SCHEMA as PARTITION_SCHEMA
 from tests.miner.skill_miner.support.artifact_batches import ArtifactOwner
 from tests.miner.skill_miner.support.body_patch_pipeline import RAW, PatchFake
 from tests.miner.skill_miner.support.extract_batches import ExtractFake
 from tests.miner.skill_miner.support.ov_case_group_orchestration import GroupFake
-from tests.miner.skill_miner.support.source_unit_extraction import POLICY, output_for
+from tests.miner.skill_miner.support.source_unit_extraction import output_for
 from tests.miner.skill_miner.support.workflow_metadata import _candidate
 
 
@@ -117,6 +110,7 @@ class FreshFake(ExtractFake, GroupFake):
                 self.contents[output] = json.dumps(self.patch_model.output(packet), ensure_ascii=False)
         return result
 
+
 class FreshOwner(ArtifactOwner):
     def __init__(self, root, *, rounds=1, documents=5, mode="single", direction=None, target_count=None):
         super().__init__(root)
@@ -148,6 +142,7 @@ class FreshOwner(ArtifactOwner):
         manifest = folder / "manifest.json"
         _save(manifest, entries)
         return self.repo.update_job(job["job_id"], input_manifest=str(manifest)), entries
+
 
 async def run(owner, job, target_round):
     for _ in range(200):

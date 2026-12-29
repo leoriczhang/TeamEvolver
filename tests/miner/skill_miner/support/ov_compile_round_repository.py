@@ -1,14 +1,11 @@
-# ruff: noqa: F401
 """Durable rounds, human Evidence supplements and immutable Compile snapshots."""
 
 from __future__ import annotations
 
 import json
 
-import pytest
-
-from team_miner.skill_miner.ov_compile_mining import MAX_PARALLEL_JOBS, REVIEW_SCHEMA_VERSION, OvSkillMiningRepository
-from tests.miner.skill_miner.fixtures import MemoryMetadataBackend, build_capability_plan, build_document
+from team_miner.skill_miner.ov_compile_mining import REVIEW_SCHEMA_VERSION
+from tests.miner.skill_miner.fixtures import build_capability_plan, build_document
 
 
 def create_job(repository, *, rounds=3, human=True):
@@ -26,6 +23,7 @@ def create_job(repository, *, rounds=3, human=True):
         job["job_id"], status="running", ov_task_id="round-1-task", started_at="2026-10-10T00:00:00Z"
     )
 
+
 def question(source="viking://resources/team/source/policy.md"):
     return {
         "qid": "gap-1",
@@ -34,6 +32,7 @@ def question(source="viking://resources/team/source/policy.md"):
         "source_refs": [source],
         "required": True,
     }
+
 
 def populate(repository, job, *, questions=None, review=True):
     identity = job["job_id"]
@@ -74,9 +73,6 @@ def populate(repository, job, *, questions=None, review=True):
     )
     repository.write_output(identity, "compiled_skill/policy-review/benchmark.json", json.dumps(document))
 
-@pytest.fixture
-def repository(tmp_path):
-    return OvSkillMiningRepository(tmp_path / "state", tmp_path / "miner", backend=MemoryMetadataBackend())
 
 def complete_round(repository, job, **kwargs):
     populate(repository, job, **kwargs)

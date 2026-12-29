@@ -9,14 +9,9 @@ from team_miner.skill_miner.ov_staged_orchestration import _read, _save
 from team_miner.skill_miner.source_scope import SOURCE_SCOPE_PROTOCOL_V3
 from tests.miner.skill_miner.support.direct_workflow_planning import DirectOwner
 from tests.miner.skill_miner.support.extract_batches import begin
+from tests.miner.skill_miner.support.local_scope_pipeline import LocalScopeOwner
 from tests.miner.skill_miner.support.ov_staged_orchestration import drive
 from tests.miner.skill_miner.support.round_reuse import POLICY, next_inputs
-
-
-class LocalScopeOwner(DirectOwner):
-    def new(self, count=8):
-        job, entries = super().new(count)
-        return self.repo.update_job(job["job_id"], staged_source_scope_protocol=SOURCE_SCOPE_PROTOCOL_V3), entries
 
 
 def test_local_routing_reaches_complete_dataset_and_reuses_reviewed_round(tmp_path):

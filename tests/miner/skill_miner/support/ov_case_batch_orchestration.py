@@ -1,20 +1,17 @@
-# ruff: noqa: F401
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 
 import httpx
-import pytest
 from starlette.exceptions import HTTPException
 
 from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner.ov_case_batch_orchestration import CASE_BATCH_DIRECTORY_PROTOCOL, CASE_BATCH_STAGE
-from team_miner.skill_miner.ov_staged_orchestration import OvStagedOrchestrationMixin, _json, _read, _save, _sha
+from team_miner.skill_miner.ov_case_batch_orchestration import CASE_BATCH_STAGE
+from team_miner.skill_miner.ov_staged_orchestration import OvStagedOrchestrationMixin
 from tests.miner.skill_miner.fixtures import build_document
 from tests.miner.skill_miner.support.host import AdmissionMixin
-from tests.miner.skill_miner.support.ov_staged_orchestration import FakeCompile, Owner, drive, start
+from tests.miner.skill_miner.support.ov_staged_orchestration import FakeCompile, Owner, start
 
 
 class BatchFake(FakeCompile):
@@ -105,6 +102,7 @@ class BatchFake(FakeCompile):
             raise httpx.ReadTimeout("Lost batch ACK after acceptance")
         return {"task_id": task_id}
 
+
 class BatchOwner(AdmissionMixin, OvStagedOrchestrationMixin):
     """Use the actual production mixin defaults; delegate only inert repository/transport fixtures."""
 
@@ -116,6 +114,7 @@ class BatchOwner(AdmissionMixin, OvStagedOrchestrationMixin):
     def __getattr__(self, name):
         return getattr(self.fixture, name)
 
+
 async def to_batch(owner):
     job = await start(owner, count=12)
     while True:
@@ -123,50 +122,3 @@ async def to_batch(owner):
         if state.get("current", {}).get("stage") == CASE_BATCH_STAGE:
             return job
         job = await owner._advance_staged_round(job, owner.ov.tasks[job["ov_task_id"]])
-
-async def legacy_file_batch(owner, *, accepted=False):
-    """Freeze the actual pre-directory protocol without weakening the public gateway fixture."""
-    job = await to_batch(owner)
-    root, state = await owner._staged_load(job)
-    original = copy.deepcopy(state["current"])
-    locators = _read(root / original["packet_file"])
-    contexts = [row["context"] for row in locators]
-    texts = [(root / row["local_path"]).read_text() for row in locators]
-    digest = _sha(_json([state["round"], contexts, [_sha(text) for text in texts], original["compiler_sha256"]]))[:24]
-    child = CASE_BATCH_STAGE + "-" + digest
-    folder = "children/" + child
-    input_uri = original["input_uri"].replace(original["child"], child)
-    output_uri = original["output_uri"].replace(original["child"], child)
-    for row, text in zip(locators, texts, strict=True):
-        row["uri"] = row["uri"].replace(original["child"], child)
-        row["local_path"] = row["local_path"].replace(original["child"], child)
-        path = root / row["local_path"]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-    request = _read(root / original["request_file"])
-    request.update({"from": [row["uri"] for row in locators], "to": output_uri})
-    old = {
-        **original, "child": child, "input_uri": input_uri, "output_uri": output_uri,
-        "key": original["key"].rsplit("-", 1)[0] + "-" + digest,
-        "request_file": folder + "/request.json", "packet_file": folder + "/packets.json",
-        "compiler_file": folder + "/compiler.md", "task_id": "",
-        "request_sha256": _sha(_json(request)), "packet_sha256": _sha(_json(locators) + "\n"),
-    }
-    old.pop("input_protocol")
-    _save(root / old["packet_file"], locators)
-    _save(root / old["request_file"], request)
-    (root / old["compiler_file"]).write_bytes((root / original["compiler_file"]).read_bytes())
-    _save(root / folder / "metadata.json", old)
-    state["current"] = old
-    _save(root / "state.json", state)
-    owner.ov.accepted.pop(original["key"])
-    if accepted:
-        owner.ov.accepted[old["key"]] = (original["task_id"], copy.deepcopy(request))
-        for path, text in list(owner.ov.contents.items()):
-            if path.startswith(original["output_uri"] + "/"):
-                owner.ov.contents[path.replace(original["child"], child)] = text
-    job = owner.repo.update_job(
-        job["job_id"], status="preparing", ov_task_id="", compile_request=request,
-        submission_idempotency_key=old["key"],
-    )
-    return job, root, state

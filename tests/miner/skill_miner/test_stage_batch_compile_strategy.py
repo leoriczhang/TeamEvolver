@@ -1,7 +1,6 @@
 """Independent artifact batches preserve public Compile and custom business policy."""
 
 import ast
-import json
 
 import pytest
 
@@ -13,6 +12,7 @@ from team_miner.skill_miner.compile_strategy import (
     stage_compiler_body,
 )
 from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
+from tests.miner.skill_miner.support.compile_strategy import embedded_contract
 
 
 @pytest.mark.parametrize("stage", ["skill_section", "evaluation"])
@@ -23,7 +23,7 @@ def test_batch_uses_independent_public_file_assignments_with_the_actual_stage_po
     base = "---\nname: custom\ndescription: Custom policy.\n---\n\n" + mining_policy_block(common, {stage: specific})
     body = render_stage_batch_compiler(base, stage, 2)
     program = body.split("```python\n", 1)[1].split("\n```", 1)[0]
-    contract = json.loads(body.split("```json\n", 1)[1].split("\n```", 1)[0])
+    contract = embedded_contract(body)
     assert program == MULTI_COMPILE_PLAN
     assert [node.value.func.attr for node in ast.parse(program).body] == ["map", "finalize"]
     assert contract["synthesize"]["input_unit"] == "file"

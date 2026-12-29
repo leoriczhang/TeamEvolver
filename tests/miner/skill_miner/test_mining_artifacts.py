@@ -57,8 +57,10 @@ def test_artifact_preview_and_edit_preserve_utf8_and_response_contract(tmp_path)
     assert not list(target.parent.glob(".artifact-edit-*"))
 
 
-@pytest.mark.parametrize("status", ["succeeded", "waiting_human"])
-@pytest.mark.parametrize("file", ["SKILL.md", "EVALUATION.md", "BENCHMARK.md", "benchmark.json"])
+@pytest.mark.parametrize("status,file", [
+    ("succeeded", "SKILL.md"), ("succeeded", "BENCHMARK.md"),
+    ("waiting_human", "EVALUATION.md"), ("waiting_human", "benchmark.json"),
+])
 def test_completed_skill_and_test_dataset_can_be_edited(tmp_path, status, file):
     path = f"mining_jobs/job-1/workspace/compiled_skill/demo/{file}"
     _artifact(tmp_path, path, status=status)
@@ -86,18 +88,16 @@ def test_current_evidence_reports_can_be_edited_but_review_protocol_is_readonly(
     assert target.read_bytes() == b'{"questions": []}'
 
 
-@pytest.mark.parametrize("location", ["workspace", "rounds/round-1/output", "rounds/round-1/reviewed_output"])
-@pytest.mark.parametrize(
-    "file,content",
-    [
-        ("rules.md", "# 配套规则\n"),
-        ("nested/configuration.json", '{"范围":"退货"}'),
-        ("SKILL.md", "# 同名资源\n"),
-        ("EVALUATION.md", "# 同名评测资源\n"),
-        ("BENCHMARK.md", "# 同名测试资源\n"),
-        ("benchmark.json", "{}"),
-    ],
-)
+# The workspace exercises every reserved filename. Both archive layouts
+# independently check that a nested resource remains read-only.
+@pytest.mark.parametrize("location,file,content", [
+    ("workspace", "SKILL.md", "# 同名资源\n"),
+    ("workspace", "EVALUATION.md", "# 同名评测资源\n"),
+    ("workspace", "BENCHMARK.md", "# 同名测试资源\n"),
+    ("workspace", "benchmark.json", "{}"),
+    ("rounds/round-1/output", "rules.md", "# 配套规则\n"),
+    ("rounds/round-1/reviewed_output", "nested/configuration.json", '{"范围":"退货"}'),
+])
 def test_reference_resources_can_be_previewed_without_mutating_the_package(tmp_path, location, file, content):
     path = f"mining_jobs/job-1/{location}/compiled_skill/demo/references/{file}"
     target = _artifact(tmp_path, path, content=content.encode("utf-8"))

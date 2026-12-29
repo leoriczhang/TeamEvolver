@@ -1,23 +1,15 @@
-# ruff: noqa: F401
 """Independent public file Map outputs and durable single-current artifact batches."""
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
-from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-import pytest
-from starlette.exceptions import HTTPException
 
 from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner.ov_artifact_batch_orchestration import ARTIFACT_BATCH_STAGE, _ledger
-from team_miner.skill_miner.ov_staged_orchestration import _read, _save
 from tests.miner.skill_miner.support import admission
 from tests.miner.skill_miner.support.ov_case_batch_orchestration import BatchFake, BatchOwner
-from tests.miner.skill_miner.support.ov_staged_orchestration import drive, start
 
 
 class ArtifactFake(BatchFake):
@@ -79,6 +71,7 @@ class ArtifactFake(BatchFake):
             raise httpx.ReadTimeout("Lost artifact acceptance")
         return {"task_id": task_id}
 
+
 class ArtifactOwner(BatchOwner):
     def __init__(self, root):
         super().__init__(root)
@@ -88,12 +81,3 @@ class ArtifactOwner(BatchOwner):
     def new(self, count=1):
         job, entries = self.fixture.new(count)
         return self.repo.update_job(job["job_id"], staged_execution_protocol=admission.OPTIMIZED_PROTOCOL), entries
-
-async def first_batch(owner):
-    job = await start(owner, 8)
-    while True:
-        root, state = await owner._staged_load(job)
-        if state.get("current", {}).get("stage") == ARTIFACT_BATCH_STAGE:
-            return job, root, state
-        assert job["status"] not in {"failed", "stopped"}, job.get("error")
-        job = await owner._advance_staged_round(job, owner.ov.tasks[job["ov_task_id"]])

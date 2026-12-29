@@ -30,15 +30,12 @@ from team_miner.skill_miner.ov_round_orchestration import _compiler_package
 from team_miner.skill_miner.settings import compiler_prompt
 from team_skills.library.frontmatter import parse_skill_md_text
 from tests.miner.skill_miner.fixtures import MemoryMetadataBackend, build_document
-
-
-def embedded_contract(body):
-    """Read the JSON actually embedded in a child Skill or frozen legacy Skill."""
-    return json.loads(body.split("```json\n", 1)[1].split("\n```", 1)[0])
+from tests.miner.skill_miner.support.compile_strategy import embedded_contract
 
 
 def test_collection_defaults_use_te_staging_without_openviking_runtime_extensions():
     assert TE_STAGED_COMPILE in SKILL_BODY
+    assert COMPILE_PLAN in LEGACY_SKILL_BODY
     assert TE_STAGED_COMPILE not in LEGACY_SKILL_BODY
     assert "zero when evidence is insufficient" in SKILL_BODY
     for unsupported in ("p.expand", "input_limits", "record_limits", "ov-compile-plan-v1", "evidence_ref"):
@@ -63,11 +60,24 @@ def test_every_child_uses_existing_map_finalize_with_a_single_file_assignment(st
     assert contract["synthesize"]["output"] == "files"
     assert contract["synthesize"]["input_unit"] == "file"
     assert "ONLY packet.output_path" in body
-    assert STAGE_RULES[stage] in body
-    assert OUTPUT_LANGUAGE_GUIDANCE in contract["synthesize"]["instructions"]
+    assert contract["extract"]["output"] == "records"
+    instructions = contract["synthesize"]["instructions"]
+    assert instructions.count(DEFAULT_MINING_POLICY) == 1
+    assert instructions.count(STAGE_RULES[stage]) == 1
+    assert instructions.count(OUTPUT_LANGUAGE_GUIDANCE) == 1
+    assert body.count(DEFAULT_MINING_POLICY) == 1
+    assert "compiled_skill/" not in body
+    assert "analysis/capability-plan.json" not in body
+    assert "analysis/review.json" not in body
+    assert "Write shared analysis" not in body
+    assert "complete four-file bundle" not in body
+    for other in set(STAGE_RULES) - {stage}:
+        assert STAGE_RULES[other] not in instructions
+    if stage != "case":
+        assert "12-24 distinct source-grounded output checks" not in instructions
+        assert "skill-miner.deferred.v1" not in instructions
     for unsupported in ("p.expand", "input_limits", "record_limits", "ov-compile-plan-v1", "evidence_ref"):
         assert unsupported not in body
-    assert COMPILE_PLAN in LEGACY_SKILL_BODY
 
 
 def test_case_child_outputs_only_its_canonical_case_or_an_explicit_deferred_reason():
@@ -158,40 +168,13 @@ def test_new_job_freezes_the_same_bounded_contract_in_its_immutable_compiler_pac
     assert published.split("---", 2)[2].strip() == frozen.split("---", 2)[2].strip()
 
 
-@pytest.mark.parametrize(
-    "body", [LEGACY_SKILL_BODY, stage_compiler_body(SKILL_BODY, "case")], ids=["single", "collection-case"]
-)
-def test_output_language_guidance_reaches_every_embedded_compile_stage(body):
-    contract = embedded_contract(body)
-
-    if "reduce" in contract:
-        assert "## Output language\n\n" + OUTPUT_LANGUAGE_GUIDANCE in body
-    stages = ("extract", "reduce", "synthesize") if "reduce" in contract else ("synthesize",)
-    for stage in stages:
+def test_legacy_compiler_language_guidance_reaches_every_stage():
+    contract = embedded_contract(LEGACY_SKILL_BODY)
+    assert "## Output language\n\n" + OUTPUT_LANGUAGE_GUIDANCE in LEGACY_SKILL_BODY
+    for stage in ("extract", "reduce", "synthesize"):
         assert contract[stage]["instructions"].count(OUTPUT_LANGUAGE_GUIDANCE) == 1
     assert contract["extract"]["output"] == "records"
     assert contract["synthesize"]["output"] == "files"
-
-
-@pytest.mark.parametrize("stage", sorted(STAGE_RULES))
-def test_current_stage_policy_is_present_once_without_the_parent_collection_contract(stage):
-    body = stage_compiler_body(SKILL_BODY, stage)
-    instructions = embedded_contract(body)["synthesize"]["instructions"]
-
-    assert instructions.count(DEFAULT_MINING_POLICY) == 1
-    assert instructions.count(STAGE_RULES[stage]) == 1
-    assert instructions.count(OUTPUT_LANGUAGE_GUIDANCE) == 1
-    assert body.count(DEFAULT_MINING_POLICY) == 1
-    assert "compiled_skill/" not in body
-    assert "analysis/capability-plan.json" not in body
-    assert "analysis/review.json" not in body
-    assert "Write shared analysis" not in body
-    assert "complete four-file bundle" not in body
-    for other in set(STAGE_RULES) - {stage}:
-        assert STAGE_RULES[other] not in instructions
-    if stage != "case":
-        assert "12-24 distinct source-grounded output checks" not in instructions
-        assert "skill-miner.deferred.v1" not in instructions
 
 
 def test_auxiliary_renderer_uses_exact_owned_frozen_default_without_mutating_it():

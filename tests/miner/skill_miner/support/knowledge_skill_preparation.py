@@ -1,11 +1,7 @@
-# ruff: noqa: F401
 """Mechanical source preservation in the compiler Skill's own preparation script."""
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
-
-import pytest
 
 from tests.miner.skill_miner.support import COMPILER_ROOT
 
@@ -17,16 +13,20 @@ PREP = importlib.util.module_from_spec(SPEC)
 
 SPEC.loader.exec_module(PREP)
 
+
 def identity(value):
     return hashlib.sha256(value.encode()).hexdigest()[:24]
+
 
 def put(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
 
+
 def table(header, data):
     return "\n".join(["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |",
                       *["| " + " | ".join(row) + " |" for row in data]]) + "\n"
+
 
 class Workspace:
     def __init__(self, root):

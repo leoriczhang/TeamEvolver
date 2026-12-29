@@ -1,28 +1,15 @@
-# ruff: noqa: F401
 """Local accepted-unit context preserves original rules without globalizing unrelated workflows."""
 
 from __future__ import annotations
 
-import copy
-import hashlib
-import json
-
-import pytest
-
 from team_miner.skill_miner import bounded_compile_plan as planning
-from team_miner.skill_miner import source_scope
 from team_miner.skill_miner.ov_staged_orchestration import _alias, _bind_unit, _freeze_chunks, _read, _save, _sha
-from team_miner.skill_miner.round_reuse import _profile, _stat
 from team_miner.skill_miner.source_scope import (
-    SOURCE_SCOPE_PROTOCOL,
     SOURCE_SCOPE_PROTOCOL_V3,
-    candidate_context_ordinals,
-    prepare_source_routing,
-    route_candidate_scope,
-    route_final_candidates,
 )
 
 PREFIX = "viking://resources/frozen"
+
 
 def local_sources(tmp_path, *, unowned=False, uncertain=False, cross=False):
     root = tmp_path / "staged"
@@ -61,6 +48,7 @@ def local_sources(tmp_path, *, unowned=False, uncertain=False, cross=False):
         _save(root / "units/0" / f"{index:08d}.json", _bind_unit(value, parents, f"extract-{index}"))
     state = {"chunk_count": count, "unit_count": len(groups), "source_scope_protocol": SOURCE_SCOPE_PROTOCOL_V3}
     return root, state, files, (first, second), (context_a, context_b)
+
 
 def scope(files, method):
     return {"ordinals": list(files), "method_ordinals": [method]}

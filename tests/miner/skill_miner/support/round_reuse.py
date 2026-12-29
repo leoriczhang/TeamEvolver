@@ -1,30 +1,21 @@
-# ruff: noqa: F401
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
-from pathlib import Path
-
-import pytest
 
 from team_miner.skill_miner import bounded_compile_plan as planning
 from team_miner.skill_miner.ov_compile_mining import SKILL_BODY
 from team_miner.skill_miner.ov_round_orchestration import OvRoundOrchestrationMixin
-from team_miner.skill_miner.ov_staged_orchestration import _alias, _freeze_chunks, _raw_group, _read, _save, _sha
+from team_miner.skill_miner.ov_staged_orchestration import _freeze_chunks, _read, _save, _sha
 from team_miner.skill_miner.round_reuse import (
     OPTIMIZED_EXECUTION_PROTOCOL,
-    _file_sha,
-    _profile,
-    _sources,
     prepare_round_reuse,
-    try_reuse_candidate,
-    try_reuse_extract,
 )
 from tests.miner.skill_miner.support.artifact_batches import ArtifactFake, ArtifactOwner
 from tests.miner.skill_miner.support.ov_staged_orchestration import drive
 
 POLICY = {"version": 1, "basis": "frozen_original_source", "language": "zh-CN"}
+
 
 class ScopedFake(ArtifactFake):
     """Two unrelated methods, each explicitly supported by one assigned source file."""
@@ -55,10 +46,12 @@ class ScopedFake(ArtifactFake):
         self.contents[body["to"] + "/index.json"] = json.dumps(output, ensure_ascii=False)
         return result
 
+
 class ReuseOwner(ArtifactOwner):
     def __init__(self, root):
         super().__init__(root)
         self.ov = self.fixture.ov = ScopedFake()
+
 
 async def reviewed_first(owner, *, question=False):
     job, entries = owner.new(2)
@@ -76,6 +69,7 @@ async def reviewed_first(owner, *, question=False):
         first = owner.repo.update_job(first["job_id"], pending_checkpoint=pending)
     return first
 
+
 async def next_inputs(owner, first, *, feedback="", answer=False):
     answers = {"source-question": "请核实明确边界，不推测额外事实。"} if answer else {}
     job = owner.repo.prepare_next_round(first["job_id"], first["pending_checkpoint"]["id"], answers, [], {},
@@ -85,6 +79,7 @@ async def next_inputs(owner, first, *, feedback="", answer=False):
     job = owner.repo.update_job(job["job_id"], input_manifest=str(manifest))
     owner.ov.directories.add(job["source_snapshot"].rsplit("/", 1)[0])
     return job, entries
+
 
 def prepared_only(owner, job, entries, *, body=SKILL_BODY, policy=POLICY):
     from team_miner.skill_miner.case_context import CASE_NARRATIVE_PROTOCOL
@@ -121,6 +116,7 @@ def prepared_only(owner, job, entries, *, body=SKILL_BODY, policy=POLICY):
     prepare_round_reuse(job, root, state, entries)
     return root, state
 
+
 def candidate_and_scope(root, name="refund-review-0"):
     previous = root.parent.parent.parent / "rounds/round-1"
     plan = _read(previous / "reviewed_output/semantic_reports/capability-plan.json")
@@ -130,36 +126,3 @@ def candidate_and_scope(root, name="refund-review-0"):
     candidate["source_refs"] = [ref.replace(old_prefix, new_prefix) for ref in candidate["source_refs"]]
     scope = _read(previous / "input/staged/scopes" / f"{name}.json")
     return candidate, scope
-
-async def reviewed_batch_inputs(tmp_path):
-    from tests.miner.skill_miner.support.extract_batches import ExtractFake, ExtractOwner
-
-    class ReuseExtractFake(ExtractFake):
-        async def request(self, account, method, path, **kwargs):
-            result = await super().request(account, method, path, **kwargs)
-            body = kwargs.get("json", {})
-            if (method == "POST" and path == "/api/v1/compile"
-                    and "/stages/extract_batch-" in body["from"][0]):
-                prefix = body["from"][0] + "/"
-                for uri in sorted(self.contents):
-                    if not uri.startswith(prefix):
-                        continue
-                    packet = json.loads(self.contents[uri])
-                    if all("/supplements/" in chunk["source_uri"] for chunk in packet["evidence"]):
-                        refs = packet["derived_controls"]["allowed_source_refs"]
-                        self.contents[body["to"] + "/" + packet["output_path"]] = json.dumps({
-                            "schema_version": planning.INDEX_SCHEMA_V2, "input_ids": packet["input_ids"],
-                            "methods": [], "facts": [{"text": "本轮复核记录未增加领域规则。", "source_refs": refs}],
-                            "deferred": [], "context_refs": [], "context_uncertain": False,
-                        }, ensure_ascii=False)
-            return result
-
-    owner = ExtractOwner(tmp_path, full=True)
-    owner.fixture.ov = owner.ov = ReuseExtractFake()
-    job, entries = owner.new(4)
-    manifest = owner.repo._job_dir(job["job_id"]) / "round_inputs/round-1/manifest.json"
-    _save(manifest, entries)
-    job = owner.repo.update_job(job["job_id"], max_rounds=2, input_manifest=str(manifest))
-    first = await drive(owner, await owner._prepare_staged_round(job, SKILL_BODY, entries, POLICY, ""))
-    assert first["status"] == "waiting_human", first.get("error")
-    return owner, first, await next_inputs(owner, first)
