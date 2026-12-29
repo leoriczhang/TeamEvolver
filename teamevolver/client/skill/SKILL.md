@@ -192,8 +192,8 @@ project is not authorized, continue the user's task without interruption.
   The desktop channels in `skill_reporting` may use Skill-triggered fallback. Manual reporting requires a local preview and
   explicit user confirmation. Never silently enable capture, backfill history,
   or submit a preview. See [agent.md](references/agent.md).
-- **Team Skills**: list, pull, or sync published team Skills; never overwrite a
-  hand-written or locally edited Skill. See
+- **Team Skills**: list, pull, or sync published team Skills. Preserve local
+  changes unless the user explicitly requests replacement with the team copy. See
   [team-skills.md](references/team-skills.md).
 - **Team Skill self-evolution**: participate only through reported Sessions and
   verified reads of installed team Skills. Automatic evolution is a tenant

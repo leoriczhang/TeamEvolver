@@ -498,7 +498,7 @@ def register_agent_user(api, user_id, *, password="", runtimes=None, project="",
 
 def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, runtimes, features,
                   project, api, start_worker, tool_content=None, pull_team_skills=False, warnings=None,
-                  registration=None, tenant_name=None, update_bundle=None):
+                  registration=None, tenant_name=None, update_bundle=None, replace_local_skills=False):
     """Persist a validated profile, apply runtime hooks/scopes, and optionally start sync."""
     if not runtimes or any(runtime not in RUNTIME_KEYS for runtime in runtimes) or len(set(runtimes)) != len(runtimes):
         raise ClientError("Select at least one valid coding Agent runtime")
@@ -625,7 +625,7 @@ def apply_profile(profile, previous, *, url, tenant, user_id, certificate, key, 
             pulled = {}
             for runtime, dest in dests.items():
                 try:
-                    pulled[runtime] = bundles.fetch(api, profile, Path(dest))
+                    pulled[runtime] = bundles.fetch(api, profile, Path(dest), replace_local=replace_local_skills)
                     result.setdefault("skill_aliases", []).extend(bundles.alias_messages(pulled[runtime]))
                 except (ClientError, OSError) as exc:
                     result["warnings"].append(f"拉取团队 Skill 失败（{runtime}）：{exc}")

@@ -783,6 +783,15 @@ def _install_hooks(runtime, profile, path, command, *, remove):
         groups = hooks.get(event, [])
         if not isinstance(groups, list):
             raise ClientError(f"Existing {event} hooks are not a list")
+        if runtime == "codex" and event == "Stop":
+            from .codex_hooks import deduplicate_stop
+
+            groups = deduplicate_stop(groups, command, remove=remove)
+            if groups:
+                hooks[event] = groups
+            else:
+                hooks.pop(event, None)
+            continue
         if remove:
             for g in groups[:]:
                 if isinstance(g, dict) and isinstance(g.get("hooks"), list):

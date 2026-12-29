@@ -490,7 +490,8 @@ def skills(a, cfg):
                 raise ClientError("No team Skill directory configured; run configure or pass --dest") from None
         results = {}
         for runtime, dest in dests.items():
-            results[runtime] = bundles.fetch(api, a.profile, Path(dest), preview=getattr(a, "preview", False))
+            results[runtime] = bundles.fetch(api, a.profile, Path(dest), preview=getattr(a, "preview", False),
+                                             replace_local=a.replace_local)
         return next(iter(results.values())) if len(results) == 1 else results
     if not a.preview and not a.name and not a.all:
         raise ClientError("Select --name or explicitly select --all to install published bundles")
@@ -706,6 +707,8 @@ def build_parser():
     q = actions.add_parser("sync", help="Sync all published team Skills to the configured directory")
     q.add_argument("--dest", type=Path)
     q.add_argument("--preview", action="store_true")
+    q.add_argument("--replace-local", action="store_true",
+                   help="Explicitly replace same-name local copies with verified team Skills and keep a private backup")
     for action in ("pull", "install-entrypoint"):
         q = actions.add_parser(action)
         q.add_argument("--runtime", choices=configure.RUNTIME_KEYS, required=True)

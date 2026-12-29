@@ -1,4 +1,4 @@
-"""Verify and install released bundles without touching unmanaged or edited Skills."""
+"""Verify and install released bundles; keep local conflicts unless explicitly replaced."""
 
 import base64
 import hashlib
@@ -7,6 +7,7 @@ import re
 import shutil
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path, PurePosixPath
 
 from . import skill_history
@@ -134,14 +135,22 @@ def installed_skills(profile, runtime=None):
 
 
 def install(profile, skill_root, bundles, *, names=None, preview=False, entrypoint=False, retired=(),
-            continue_on_conflict=False):
+            continue_on_conflict=False, replace_local=False):
     from .capture import exclusive
 
-    with exclusive(home() / "skill-destinations.lock", wait=True), exclusive(profile_key(profile) / "skills.lock"):
+    base = profile_key(profile)
+    with ExitStack() as locks:
+        if replace_local and not preview:
+            locks.enter_context(exclusive(base / "capture.lock", wait=True))
+            if any((base / "capture-pending" / (p.name.split(".", 1)[0] + ".json")).is_file()
+                   for p in (base / "capture-inbox").glob("*.json")):
+                raise ClientError("有会话正在等待上报确认，请稍后再替换本机 Skill。")
+        locks.enter_context(exclusive(home() / "skill-destinations.lock", wait=True))
+        locks.enter_context(exclusive(base / "skills.lock"))
         root = skill_root.expanduser().resolve()
         owners = {} if entrypoint else _other_owners(profile, root)
         results = _install(profile, root, bundles, names=names, preview=preview, entrypoint=entrypoint,
-                           owners=owners, continue_on_conflict=continue_on_conflict)
+                           owners=owners, continue_on_conflict=continue_on_conflict, replace_local=replace_local)
         if retired and not names and not entrypoint:
             results.extend(_retire(profile, root, bundles, retired, preview, owners))
         return results
@@ -266,7 +275,7 @@ def _looks_like_entrypoint(target):
     return "name: te-connect" in header
 
 
-def _install(profile, root, bundles, *, names, preview, entrypoint, owners, continue_on_conflict=False):
+def _install(profile, root, bundles, *, names, preview, entrypoint, owners, continue_on_conflict, replace_local):
     index = read_json(index_path(profile), {})
     selected = set(names or [])
     offered = {}
@@ -299,7 +308,14 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
         old = index.get(str(target))
         same = False
         allow_unmanaged = False
-        if not entrypoint and (conflict := _installed_conflict(target, old, owners)):
+        replace_digest = None
+        conflict = "" if entrypoint else _installed_conflict(target, old, owners)
+        if replace_local and conflict in {"unmanaged", "locally_changed"}:
+            try:
+                replace_digest = local_hash(target)
+            except (OSError, ClientError):
+                pass  # Never replace a tree we cannot safely read and back up.
+        if conflict and not replace_digest:
             if not continue_on_conflict:
                 raise ClientError(f"Refusing to replace {conflict.replace('_', ' ')} Skill: {target.name}")
             results.append({"name": name, "skill_id": bundle["skill_id"], "version": bundle["version"],
@@ -315,12 +331,12 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
                 if not old or seen != _local_digest(old):
                     allow_unmanaged = True
                 same = seen == bundle.get("tree_sha256")
-            else:
+            elif not replace_digest:
                 same = all(old.get(k) == bundle.get(k) for k in ("skill_id", "version", "tree_sha256"))
         if target.name != name:
             files = _with_local_name(files, target.name)
-        plan.append((target, bundle, files, same, allow_unmanaged))
-    for target, bundle, files, same, allow_unmanaged in plan:
+        plan.append((target, bundle, files, same, allow_unmanaged, replace_digest))
+    for target, bundle, files, same, allow_unmanaged, replace_digest in plan:
         result = {k: bundle[k] for k in ("name", "skill_id", "version", "tree_sha256")}
         if target.name != result["name"]:
             result["local_name"] = target.name
@@ -333,14 +349,23 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
                 installed_at = time.time()
                 skill_history.close_install(profile, target, old, prior, installed_at)
 
-            _replace(target, files, expected=old, allow_unmanaged=allow_unmanaged,
-                     remember=remember)
-            index[str(target)] = {**result, "installed_at": installed_at or time.time(),
+            if replace_digest:
+                backup_root = profile_key(profile) / "skill-backups"
+                backup_root.mkdir(mode=0o700, exist_ok=True)
+                backup = Path(tempfile.mkdtemp(prefix="replace-", dir=backup_root)) / target.name
+                _replace(target, files, expected={"tree_sha256": replace_digest}, preserve=backup)
+                result["backup"] = str(backup)
+            else:
+                _replace(target, files, expected=old, allow_unmanaged=allow_unmanaged, remember=remember)
+            index[str(target)] = {**{k: v for k, v in result.items() if k != "backup"},
+                                  "installed_at": installed_at or time.time(),
                                   **skill_history.document_hashes(files["SKILL.md"])}
             if "local_name" in result:
                 index[str(target)]["local_tree_sha256"] = hash_tree(files)
             atomic_json(index_path(profile), index)
-        results.append({**result, "state": "unchanged" if same else "planned" if preview else "installed"})
+        state = ("would_replace_local" if preview else "replaced_local") if replace_digest else (
+            "unchanged" if same else "planned" if preview else "installed")
+        results.append({**result, "state": state})
     return sorted(results, key=lambda item: item["name"])
 
 
@@ -386,7 +411,7 @@ def local_files(target):
     return files
 
 
-def _replace(target, files, expected, *, allow_unmanaged=False, remember=None):
+def _replace(target, files, expected, *, allow_unmanaged=False, remember=None, preserve=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".te-skill-", dir=target.parent))
     prior = None
@@ -406,9 +431,17 @@ def _replace(target, files, expected, *, allow_unmanaged=False, remember=None):
             if not expected and not (allow_unmanaged and _looks_like_entrypoint(target)):
                 raise ClientError(f"Skill changed during sync: {target.name}")
             target.rename(backup)
+        elif preserve is not None:
+            raise ClientError(f"Skill disappeared during sync: {target.name}")
         try:
+            if preserve is not None:
+                if hash_tree(local_files(backup)) != _local_digest(expected):
+                    raise ClientError(f"Skill changed during sync: {target.name}")
+                shutil.copytree(backup, preserve, symlinks=True)
+                if local_hash(preserve) != _local_digest(expected):
+                    raise ClientError(f"Skill changed while backing it up: {target.name}")
             new.rename(target)
-        except OSError:
+        except (OSError, ClientError):
             if backup.exists() and not target.exists():
                 backup.rename(target)
             raise
@@ -464,7 +497,7 @@ def injected_skills(profile, runtime="trae", *, skill_root=None):
     return lambda turn: [ref["name"] for ref in lookup(turn)]
 
 
-def fetch(api, profile, skill_root=None, *, names=None, preview=False):
+def fetch(api, profile, skill_root=None, *, names=None, preview=False, replace_local=False):
     from .local import config
 
     cfg = config(profile)
@@ -485,7 +518,7 @@ def fetch(api, profile, skill_root=None, *, names=None, preview=False):
     if not isinstance(retired, list):
         raise ClientError("Unexpected Skill retirement list")
     return install(profile, skill_root, bundles, names=names, preview=preview, retired=retired,
-                   continue_on_conflict=not names)
+                   continue_on_conflict=not names, replace_local=replace_local)
 
 
 def configured_dests(cfg):

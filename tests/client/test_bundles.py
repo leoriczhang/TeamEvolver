@@ -1,5 +1,6 @@
 import base64
 import time
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -146,6 +147,45 @@ def test_full_sync_does_not_lose_unrelated_team_skills_to_one_local_conflict(tmp
     assert (root / "article" / "SKILL.md").read_bytes() == b"Team article Skill"
     with pytest.raises(ClientError, match="unmanaged"):
         bundles.fetch(api, "default", root, names=["workflow"])
+
+
+@pytest.mark.parametrize("managed", [False, True])
+def test_explicit_local_replacement_backs_up_and_tracks_team_version(tmp_path, monkeypatch, managed):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    root = tmp_path / "skills"
+    target = root / "workflow"
+    if managed:
+        bundles.install("default", root, [published_workflow(b"Version one")])
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "SKILL.md").write_text("Local edit")
+    (target / "notes.txt").write_text("Original notes")
+    incoming = published_workflow(b"Version two", version=2)
+    before = bundles.local_files(target)
+    plan, = bundles.install("default", root, [incoming], preview=True, replace_local=True)
+    assert plan["state"] == "would_replace_local" and bundles.local_files(target) == before
+    assert not (profile_key("default") / "skill-backups").exists()
+    row, = bundles.install("default", root, [incoming], replace_local=True)
+    assert row["state"] == "replaced_local"
+    assert bundles.local_files(Path(row["backup"])) == before
+    assert bundles.local_files(target) == bundles.unpack(incoming)
+    assert bundles.installed_skills("default")[0]["version"] == 2
+    assert list(bundles.skill_history.closed_installs("default")) == []  # Edits aren't release evidence.
+    assert bundles.install("default", root, [incoming])[0]["state"] == "unchanged"
+    assert bundles.install("default", root, [published_workflow(b"Next", version=3)])[0]["state"] == "installed"
+
+
+def test_replace_local_never_replaces_symlinks_or_other_profile_skills(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    root = tmp_path / "skills"
+    old, new = published_workflow(b"First"), published_workflow(b"Second", version=2, skill_id="another")
+    bundles.install("first", root, [old])
+    row, = bundles.install("second", root, [new], replace_local=True)
+    assert row["local_name"] != "workflow" and bundles.local_files(root / "workflow") == bundles.unpack(old)
+    shared = tmp_path / "other-skills"
+    shared.mkdir()
+    (shared / "workflow").symlink_to(root / "workflow", target_is_directory=True)
+    with pytest.raises(ClientError, match="symlink"):
+        bundles.install("second", shared, [new], replace_local=True)
 
 
 @pytest.mark.parametrize("cause", [{"reason": "deleted"}, {"reason": "merged", "target": "delivery"}])

@@ -196,8 +196,12 @@ def _public_setup_result(result, *, settings_failed=False):
             steps.append("Trae：在「设置 → Hooks → 全局」开启「已配置的 Hooks」。项目里不用再添加。")
     warnings = result.get("warnings") or []
     other_warnings = any(not text.startswith("客户端自动更新未启用：") for text in warnings)
+    skills = result.get("team_skills")
+    rows = skills if isinstance(skills, list) else [row for group in skills.values() for row in group] if skills else []
+    replaced = sum(row.get("state") == "replaced_local" for row in rows)
     return {"steps": steps, "review_settings": other_warnings or settings_failed,
-            "update_enrollment_failed": bool(result.get("client_update_enrollment_failed"))}
+            "update_enrollment_failed": bool(result.get("client_update_enrollment_failed")),
+            "replaced_local_skills": replaced}
 
 
 def build_state(profile, project_hint=None, *, infer_project=True):
@@ -419,6 +423,9 @@ def apply_payload(profile, payload, args=None, *, start_worker=None):
                       "scope": evolution_scope if evolution_scope != "none" else None},
     }
     pull = bool(payload.get("pull_skills", True))
+    replace_local = payload.get("replace_local_skills") is True
+    if replace_local and (not pull or not skill_dests):
+        raise ClientError("请先选择 Skill 同步目录，并勾选保存后立即拉取。")
     registration = configure.register_agent_user(
         api, user_id, password=password, runtimes=runtimes,
         project=project.name if project else "", username=configure.local_username(),
@@ -428,6 +435,7 @@ def apply_payload(profile, payload, args=None, *, start_worker=None):
         profile, previous, url=url, tenant=tenant, user_id=user_id, certificate=certificate,
         key=key, runtimes=runtimes, features=features, project=project, api=api,
         start_worker=start_worker, tool_content=tool_content, pull_team_skills=pull, warnings=warnings,
+        replace_local_skills=replace_local,
             registration=registration, tenant_name=(member_package or {}).get("tenant_name"),
             update_bundle=member_package)
 

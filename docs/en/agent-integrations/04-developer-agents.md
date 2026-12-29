@@ -50,6 +50,8 @@ After configuration, projects on the same machine reuse the connection; automati
 
 Replacing `te-connect.zip` updates the download link. For installed clients to update automatically, the operator must also [publish signed releases and enroll clients in the update channel](../guides/07-client-updates.md). After enrollment, the capture worker or an Agent running `te status` checks in the background. A verified release is used on the next launch; a running capture worker switches after its current cycle. Older installs need a one-time manual replacement or reimport of `te-connect.zip`. The saved connection is stored separately, so there is no need to reenter the Key. Team Skill sync still only updates Skills published to the team library.
 
+Automatic sync keeps existing local copies when the names conflict. To explicitly use the team versions instead, first run `te --profile PROFILE skills sync --replace-local --preview`. Review the plan, then omit `--preview` to apply it. The setup window offers the same one-time choice under team Skill sync. Original copies are backed up, and Skills managed by other connections are preserved.
+
 On a machine enrolled in a signed channel, test an unsigned local development build under a separate `TEAMEVOLVER_CLIENT_HOME` with its own local connection. Do not disable the existing channel or reuse its credentials. Authorize only the new test project, not production projects or their history.
 
 ## 3. Opt projects into background collection

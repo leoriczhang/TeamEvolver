@@ -164,6 +164,7 @@ button:disabled{opacity:.55;cursor:wait}
         </div>
         <div id="destList"></div>
         <label class="check"><input type="checkbox" id="pullSkills" checked> 保存后立即拉取一次已发布的团队 Skill</label>
+        <label class="check" id="replaceLocalRow" hidden><input type="checkbox" id="replaceLocalSkills"> 同名 Skill 使用团队版本（本机旧版会备份）</label>
       </section>
 
       <section>
@@ -274,6 +275,7 @@ function hydrate() {
   $("fieldRegisterPassword").value = "";
   $("fieldAccountPassword").value = "";
   $("fieldConfirmPassword").value = "";
+  $("replaceLocalSkills").checked = false;
   const bundled = Boolean(S.bundled_tenant);
   $("credentialEditor").hidden = !S.configured || bundled;
   $("accountMode").hidden = !bundled || S.configured;
@@ -341,6 +343,7 @@ function renderRuntimeHint() {
 }
 function renderDests() {
   const box = $("destList");
+  $("replaceLocalRow").hidden = FORM.team.mode === "off" || !FORM.runtimes.size || !$("pullSkills").checked;
   if (FORM.team.mode === "off") { box.innerHTML = '<p class="hint" style="margin:12px 0 0">未启用团队 Skill 同步。</p>'; return; }
   if (!FORM.runtimes.size) { box.innerHTML = '<p class="hint" style="margin:12px 0 0">先选择至少一个 Runtime。</p>'; return; }
   box.innerHTML = [...FORM.runtimes].map(rt => {
@@ -440,7 +443,8 @@ function collect() {
     team_skills:{mode:FORM.team.mode, dests:{...FORM.team.dests}},
     evolution:{scope:FORM.evolution},
     project:$("fieldProject").value.trim() || null,
-    pull_skills:$("pullSkills").checked
+    pull_skills:$("pullSkills").checked,
+    replace_local_skills:!$("replaceLocalRow").hidden && $("replaceLocalSkills").checked
   };
   if (!$("accountMode").hidden) {
     payload.account_password = $("fieldAccountPassword").value;
@@ -551,7 +555,9 @@ async function apply() {
     if (result.review_settings) hints.push("部分工具设置未完成，团队连接不受影响。请在「可选设置」中核对。");
     $("setupNotice").textContent = hints.join(" ");
     $("setupNotice").hidden = !hints.length;
-    showMsg(PERSISTENT ? "已保存设置。" : "已连接到团队。", "success");
+    const replaced = result.replaced_local_skills || 0;
+    showMsg((PERSISTENT ? "已保存设置。" : "已连接到团队。") +
+      (replaced ? ` 已替换 ${replaced} 份同名 Skill，旧版已备份。` : ""), "success");
     showNextSteps(result.steps || []);
     hydrate();
   } catch (_) { showMsg("未能提交，请确认本机设置页仍在运行后再试。", "error"); }
@@ -630,6 +636,7 @@ $("openProfile").addEventListener("click", () => {
   } else void switchProfile(name);
 });
 $("closeBtn").addEventListener("click", closeWindow);
+$("pullSkills").addEventListener("change", renderDests);
 if (PERSISTENT) setInterval(() => { if (!document.hidden) void refreshConnection(); }, 30000);
 (async () => {
   try {

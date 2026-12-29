@@ -20,15 +20,22 @@ Commands:
 - `te skills list`: list published team Skills and versions.
 - `te skills sync`: sync all published team Skills into the configured
   directory (supports `--dest` and `--preview`).
+- `te --profile PROFILE skills sync --replace-local --preview`: preview
+  replacing same-named local copies with the published versions from this
+  connection. Run without `--preview` only at the user's explicit request.
+  The original copies are backed up privately; Skills owned by another
+  connection and symlinks are not overwritten.
+- In the browser setup, **可选设置 → 团队 Skill 同步** offers the same
+  one-time choice: **同名 Skill 使用团队版本（本机旧版会备份）**. It is off by default.
 - `te skills pull --name NAME --runtime RUNTIME`: preview or install selected
   Skills in that runtime's configured directory with full verification.
 - `te status --runtime RUNTIME`: check verified installed team Skills for the
   runtime actually executing the task.
 
-Installs are tracked in the profile's managed index. The client refuses to
-overwrite an unmanaged Skill or a locally changed managed Skill, and verifies
-the bundle tree hash before replacing files. Never manually edit a managed team
-Skill to silence a conflict; report the conflict and keep the user's copy.
+Installs are tracked in the profile's managed index. By default the client
+preserves unmanaged or locally changed copies. Explicit replacements also
+verify the published bundle hash. Never manually edit a managed team Skill to
+silence a conflict.
 On a full sync, an explicit deletion or merge notice removes an older, unchanged
 installation from this profile. A missing catalog entry alone does not remove it.
 

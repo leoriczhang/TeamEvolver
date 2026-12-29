@@ -199,6 +199,29 @@ def test_hooks_install_preserves_other_hooks_and_removes_only_owned(local_captur
     assert json.loads(settings.read_text()) == original
 
 
+def test_codex_reconnect_replaces_only_duplicate_generated_stop_hooks(local_capture, tmp_path, monkeypatch):
+    monkeypatch.setattr(capture.sys, "argv", [str(tmp_path / "te.pyz")])
+    monkeypatch.setattr(capture.sys, "executable", "/old/bin/python3")
+    settings = tmp_path / "hooks.json"
+    other = {"matcher": "manual", "hooks": [{"type": "command", "command": "other"}]}
+    capture.install_hooks("codex", "test", scope=settings)
+    capture.install_hooks("codex", "different", scope=settings)
+    doc = json.loads(settings.read_text())
+    old, different = doc["hooks"]["Stop"]
+    doc["hooks"]["Stop"].extend([old, other])
+    atomic_json(settings, doc)
+
+    monkeypatch.setattr(capture.sys, "executable", "/new/bin/python3.12")
+    capture.install_hooks("codex", "test", scope=settings)
+    capture.install_hooks("codex", "test", scope=settings)
+    _, expected = capture.hook_config("codex", profile="test", scope=settings)
+    assert json.loads(settings.read_text())["hooks"]["Stop"] == [
+        {"hooks": [{"type": "command", "command": expected}]}, different, other,
+    ]
+    capture.install_hooks("codex", "test", scope=settings, remove=True)
+    assert json.loads(settings.read_text())["hooks"]["Stop"] == [different, other]
+
+
 @pytest.mark.parametrize("scope", ["project", "global"])
 def test_harness_watch_uses_only_authorized_turns_even_when_resuming_old_session(local_capture, scope):
     profile, project, root = local_capture

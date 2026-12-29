@@ -75,7 +75,8 @@ def test_new_wizard_defaults_resolve_against_the_running_users_home(monkeypatch,
     assert trae["dest"] == str(override)
 
 
-def test_apply_payload_saves_multiple_runtimes(monkeypatch, tmp_path):
+@pytest.mark.parametrize("replace", [None, True])
+def test_apply_payload_saves_multiple_runtimes(monkeypatch, tmp_path, replace):
     monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "state"))
     home = tmp_path / "home"
     home.mkdir()
@@ -99,13 +100,15 @@ def test_apply_payload_saves_multiple_runtimes(monkeypatch, tmp_path):
                         lambda runtime, profile: hooks.append(runtime) or {"runtime": runtime, "action": "installed"})
     worker = SimpleNamespace(call=lambda *a, **k: "started")
     monkeypatch.setattr(configure, "bundles", configure.bundles)
-    monkeypatch.setattr(configure.bundles, "fetch", lambda *a, **k: [])
+    fetch = Mock(return_value=[{"state": "replaced_local"}] if replace else [])
+    monkeypatch.setattr(configure.bundles, "fetch", fetch)
     result = ui.apply_payload("default", {
         "url": "http://te.example:52127", "tenant": "pilot", "user_id": "alice", "key": "tevt_example",
         "runtimes": ["claude-code", "codex"],
         "capture": {"mode": "auto", "scope": "project"},
         "team_skills": {"mode": "manual", "dests": {"codex": str(dest_a), "claude-code": str(dest_b)}},
-        "evolution": {"scope": "project"}, "project": str(project), "pull_skills": False,
+        "evolution": {"scope": "project"}, "project": str(project), "pull_skills": True,
+        **({"replace_local_skills": replace} if replace is not None else {}),
     }, SimpleNamespace(project=project), start_worker=worker.call)
     assert set(ui.capture_policy("default", runtime="codex")) == {str(project)}
     assert set(ui.capture_policy("default", runtime="claude-code")) == {str(project)}
@@ -117,6 +120,8 @@ def test_apply_payload_saves_multiple_runtimes(monkeypatch, tmp_path):
     assert cfg["features"]["team_skills"]["dests"] == {
         "codex": str(dest_a.resolve()), "claude-code": str(dest_b.resolve())}
     assert read_json(profile_key("default") / "credential.json")["token"] == "tevt_example"
+    assert [call.kwargs["replace_local"] for call in fetch.call_args_list] == [bool(replace)] * 2
+    assert ui._public_setup_result(result)["replaced_local_skills"] == (2 if replace else 0)
     assert (dest_a.resolve() / "te-connect" / "SKILL.md").is_file()
     assert (dest_b.resolve() / "te-connect" / "SKILL.md").is_file()
 
@@ -309,7 +314,7 @@ def test_local_settings_server_requires_token_and_returns_result(monkeypatch, tm
             assert state["result"] == {
                 "steps": ["Codex：在 /hooks 中确认启用 TE，然后新开对话。",
                           "Trae：在「设置 → Hooks → 全局」开启「已配置的 Hooks」。项目里不用再添加。"],
-                "review_settings": False, "update_enrollment_failed": True,
+                "review_settings": False, "update_enrollment_failed": True, "replaced_local_skills": 0,
             }
             assert "/private/profile/verifier/bin/python" not in json.dumps(state)
             assert state["local_page"] == "http://127.0.0.1:17643/?profile=second"
