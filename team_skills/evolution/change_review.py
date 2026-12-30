@@ -6,12 +6,12 @@ from team_skills.candidates.change_selection import (
     compile_groups,
     experience_addition_groups,
     manifest_for,
+    parts_for,
     projected_groups,
-    recompose,
     resolve_groups,
-    review_groups,
 )
 from team_skills.candidates.repository import CandidateStateError
+from team_skills.candidates.review_points import review_plan
 from team_skills.evolution.experience.notes import experience_title
 from team_skills.library.bundle import diff_skill_bundles
 from team_skills.library.publication_policy import changed_paths, experience_directory, experience_review_errors
@@ -41,24 +41,28 @@ def candidate_group_manifest(detail, baseline, candidate):
 
 
 def candidate_review_groups(detail, baseline, candidate):
-    return review_groups(baseline, candidate, candidate_group_manifest(detail, baseline, candidate))
+    plan = review_plan(baseline, candidate, candidate_group_manifest(detail, baseline, candidate))
+    return plan.review() if plan else []
 
 
-def prepare_selection(item, baseline, candidate, selected_ids, limits):
+def prepare_selection(item, baseline, candidate, selected_ids, limits, edits=None, rejection_reasons=None):
     detail = item["detail"]
     current_manifest = candidate_group_manifest(detail, baseline, candidate)
-    groups, parts = resolve_groups(baseline, candidate, current_manifest)
-    if len(groups) < 2:
+    plan = review_plan(baseline, candidate, current_manifest)
+    if not plan:
         raise CandidateStateError("此候选的改动无法独立采纳，请重新加载候选")
-    known, chosen = {group["id"] for group in groups}, set(selected_ids)
-    if not chosen < known:
-        raise CandidateStateError("请选择当前候选中的部分改动")
-    selected = [group for group in groups if group["id"] in chosen]
-    excluded = [group for group in groups if group["id"] not in chosen]
-    derived_index = bool(current_manifest.get("derived_index"))
-    bundle = validate_bundle(
-        item["skill_name"], recompose(baseline, selected, parts, derived_index=derived_index), limits,
-    )
+    edits, rejection_reasons = edits or {}, rejection_reasons or {}
+    known, chosen = {group["id"] for group in plan.groups}, set(selected_ids)
+    if not chosen or not chosen <= known or len(chosen) != len(selected_ids):
+        raise CandidateStateError("请选择当前候选中要保留的改动")
+    if not rejection_reasons.keys() <= known - chosen:
+        raise SkillLibraryError("只能为本次驳回的要点填写原因")
+    selected = [group for group in plan.groups if group["id"] in chosen]
+    excluded = [group for group in plan.groups if group["id"] not in chosen]
+    bundle = validate_bundle(item["skill_name"], plan.compose(selected, edits), limits)
+    plan.check_links(bundle)
+    if bundle == candidate:
+        raise CandidateStateError("请至少修改或驳回一项，全部采纳可直接验证原候选")
     if errors := experience_review_errors(baseline, bundle):
         raise SkillLibraryError("；".join(errors))
     diff = diff_skill_bundles(baseline, bundle)
@@ -67,13 +71,29 @@ def prepare_selection(item, baseline, candidate, selected_ids, limits):
         raise CandidateStateError("所选改动没有产生任何文件变化")
     reasons = {path: "；".join(group["reason"] for group in selected if path in group["paths"] and group["reason"])
                for path in paths}
-    manifest = manifest_for(baseline, bundle, selected, derived_index=derived_index)
-    # Repeated lines can align differently once a group is removed. Never
-    # offer another selection unless the remaining parts still match exactly.
-    if not resolve_groups(baseline, bundle, manifest)[0]:
-        manifest = {}
+    manifest = {}
+    if not plan.automatic:
+        # Preserve declared cross-file dependencies on later rounds of review.
+        # Recompute keys from the actual edited bytes at the same baseline spans.
+        by_span = {p.key[:3]: list(p.key) for values in parts_for(baseline, bundle).values() for p in values}
+        remapped = [{**g, "parts": [by_span.get(tuple(k[:3]), k) for k in g["parts"]]} for g in selected]
+        manifest = manifest_for(baseline, bundle, remapped)
+        if not resolve_groups(baseline, bundle, manifest)[0]:
+            manifest = compile_groups(baseline, bundle, [{
+                "title": "关联改动", "reason": "重新编辑后需一起审阅",
+                "changes": [{"path": p} for p in sorted(paths)],
+            }])
+    edited = [g for g in selected if any(ident in edits for ident, _, _ in plan.fragments(g))]
+    rejected = projected_groups(excluded)
+    for group, row in zip(excluded, rejected, strict=True):
+        if reason := rejection_reasons.get(row["id"], "").strip():
+            row["rejection_reason"] = reason
+            row["excerpt"] = "\n".join(
+                (part.new or part.old or b"")[:1200].decode(errors="replace")
+                for _, _, part in plan.fragments(group) if part.path.endswith(".md")
+            )[:600]
     record = {"from_revision": item["revision"], "selected": projected_groups(selected),
-              "excluded": projected_groups(excluded), "source_tree_sha256": item["tree_sha256"]}
+              "excluded": rejected, "edited": projected_groups(edited), "source_tree_sha256": item["tree_sha256"]}
     update = {
         "change_group_manifest": manifest, "change_selection": record, "bundle_diff": diff, "static_validation": {},
         "edit_summary": {}, "replay_preparation": {},
@@ -81,14 +101,16 @@ def prepare_selection(item, baseline, candidate, selected_ids, limits):
                          for path in sorted(paths)],
     }
     if batch := detail.get("experience_batch"):
-        # Standalone note selection only removes new files; sources for
-        # existing notes stay attached to the baseline bytes.
-        batch = {**batch, "sources": [row for row in batch.get("sources", []) if row["path"] in bundle],
-                 "incorporated": {key: path for key, path in batch.get("incorporated", {}).items() if path in bundle}}
+        # A rejected edit can restore a baseline note at the very same
+        # path. Do not attribute the rejected evidence to the restored bytes.
+        kept = set(bundle) - {p for g in excluded for p in g["paths"] if experience_directory(p)}
+        batch = {**batch, "sources": [row for row in batch.get("sources", []) if row["path"] in kept],
+                 "incorporated": {key: path for key, path in batch.get("incorporated", {}).items() if path in kept}}
         if "topic_paths" in batch:
-            batch["topic_paths"] = [path for path in batch["topic_paths"] if path in bundle]
+            batch["topic_paths"] = [path for path in batch["topic_paths"] if path in kept]
         update.update(experience_batch=batch, experience={"sources": batch["sources"]})
-        if all(experience_directory(path) or (derived_index and path == "SKILL.md") for path in paths):
+        notes_only = all(experience_directory(part.path) for g in selected for _, _, part in plan.fragments(g))
+        if notes_only:
             update["session_ids"] = sorted({ref["session_id"] for row in batch["sources"] if row["path"] in paths
                                             for ref in row["sources"]})
     return bundle, update

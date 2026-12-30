@@ -70,13 +70,17 @@ export interface CandidateChangeSummary {
 
 export interface CandidateChangeGroup extends CandidateChangeSummary {
   diff: BundleDiff;
+  fragments?: { id: string; path: string; status: BundleFileDiff["status"]; text?: string }[];
 }
 
 export interface CandidateChangeSelection {
   from_revision: number;
   revision: number;
   selected: CandidateChangeSummary[];
-  excluded: CandidateChangeSummary[];
+  excluded: (CandidateChangeSummary & { rejection_reason?: string })[];
+  edited?: CandidateChangeSummary[];
+  actor?: string;
+  at?: string;
 }
 
 export interface StaticValidation {

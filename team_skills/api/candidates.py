@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException
 from session_ingestion.queries import SessionQueries
 from team_skills.api.common import read_json
 from team_skills.api.store_scope import selected_connection
-from team_skills.candidates.change_selection import MAX_GROUPS
+from team_skills.candidates.change_selection import MAX_GROUPS, MAX_PARTS
 from team_skills.candidates.repository import CandidateRepository, CandidateStateError
 from team_skills.commands import enqueue_command
 from team_skills.config import load_skills_config
@@ -292,12 +292,19 @@ def create_router(services, **kwargs):
             body.get("candidate_revision"), body.get("selected_change_ids"), body.get("preview_tree_sha256"),
         )
         fields = {"candidate_revision", "selected_change_ids"} | ({"preview_tree_sha256"} if apply else set())
-        if (set(body) != fields or type(revision) is not int or revision < 1
+        edits, reasons = body.get("edits", {}), body.get("rejection_reasons", {})
+        if (not fields <= body.keys() <= fields | {"edits", "rejection_reasons"}
+                or type(revision) is not int or revision < 1
                 or not isinstance(ids, list) or not 1 <= len(ids) <= MAX_GROUPS
                 or any(not isinstance(value, str) or not 1 <= len(value) <= 64 for value in ids)
                 or len(ids) != len(set(ids))
                 or (apply and (not isinstance(preview_tree, str) or len(preview_tree) != 64))):
             raise HTTPException(400, "需要候选修订号、所选改动 ID，应用时还需要预览包指纹")
+        for mapping, maximum, length in ((edits, MAX_PARTS, 128_000), (reasons, MAX_GROUPS, 2000)):
+            if (not isinstance(mapping, dict) or len(mapping) > maximum
+                    or any(not 1 <= len(key) <= 80 or not isinstance(text, str) or not text.strip()
+                           or len(text) > length or "\0" in text for key, text in mapping.items())):
+                raise HTTPException(400, "请检查修改内容和驳回原因，驳回原因最多 2000 字")
         tenant = current_tenant_id()
         try:
             async with tx.tenant_tx(tenant) as conn:
@@ -308,7 +315,7 @@ def create_router(services, **kwargs):
                     item = await repo.require(conn, candidate_id, for_update=True)
                 else:
                     head = await library.get_skill(conn, item["skill_name"], include_deleted=True)
-                if item["revision"] != revision or item["status"] != "open":
+                if item["revision"] != revision or item["status"] != "open" or item["detail"].get("routing_merge"):
                     raise CandidateStateError("候选已更新或正在处理，请重新加载后再选择")
                 if not current_baseline(item, head):
                     raise CandidateStateError("Skill 基线已变化，请先更新候选基线并核对差异")
@@ -316,11 +323,12 @@ def create_router(services, **kwargs):
                 baseline = await candidate_baseline_bundle(conn, tx, item)
                 candidate = await repo.read_bundle(conn, candidate_id)
                 bundle, update = await asyncio.to_thread(
-                    prepare_selection, item, baseline, candidate, ids, config.bundle_limits,
+                    prepare_selection, item, baseline, candidate, ids, config.bundle_limits, edits, reasons,
                 )
                 diff = update["bundle_diff"]
                 if not apply:
-                    return {"candidate_revision": revision, "bundle_diff": diff}
+                    return {"candidate_revision": revision, "bundle_diff": diff,
+                            "change_selection": update["change_selection"]}
                 if preview_tree != diff["after_tree_sha256"]:
                     raise CandidateStateError("所选改动与上次预览不一致，请重新预览")
                 changed = await repo.select_changes(
@@ -335,7 +343,8 @@ def create_router(services, **kwargs):
     @router.post(
         "/api/skill-candidates/{candidate_id}/changes/preview",
         summary="预览候选所选改动，不保存",
-        description="提交 candidate_revision 和 selected_change_ids，返回重组后的文件差异和包指纹。",
+        description=("提交 candidate_revision 和 selected_change_ids，可带分段 edits "
+                     "与逐项 rejection_reasons，返回合并差异和包指纹。"),
     )
     async def preview_changes(candidate_id: str, request: Request):
         return await select_changes(candidate_id, request, apply=False)
@@ -343,7 +352,7 @@ def create_router(services, **kwargs):
     @router.put(
         "/api/skill-candidates/{candidate_id}/changes",
         summary="保存所选改动为候选新修订，不发布",
-        description="提交候选修订号、所选改动 ID 与预览包指纹。应用后重新验证新修订，再发起发布。",
+        description="提交预览用的修订号、采纳项、edits、rejection_reasons 和 preview_tree_sha256。保存后须重新验证。",
     )
     async def apply_changes(candidate_id: str, request: Request):
         return await select_changes(candidate_id, request, apply=True)

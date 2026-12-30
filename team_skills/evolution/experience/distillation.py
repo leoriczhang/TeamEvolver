@@ -85,7 +85,7 @@ def _business_order(session):
     return (value if value.tzinfo else value.replace(tzinfo=timezone.utc), session["session_id"])
 
 
-async def distill(llm, *, name, sessions, published, current_ma_prompt=None, checkpoint=None):
+async def distill(llm, *, name, sessions, published, current_ma_prompt=None, checkpoint=None, rejected_points=None):
     sources = {s["session_id"]: s for s in sorted(sessions, key=_business_order, reverse=True)}
     if not sources:
         return []
@@ -138,7 +138,7 @@ async def distill(llm, *, name, sessions, published, current_ma_prompt=None, che
                                  signals=signals, evidence=evidence,
                                  quotes=[row[k] for row in evidence for k in ("user", "assistant") if k in row],
                                  checkpoint=checkpoint, track_recurrence=True, opening_requests=openings,
-                                 current_ma_prompt=current_ma_prompt)
+                                 current_ma_prompt=current_ma_prompt, rejected_points=rejected_points)
 
 
 async def distill_selected(llm, *, name, sessions, published, checkpoint=None, current_ma_prompt=None):
@@ -205,7 +205,8 @@ def _grounded(note, required):
 
 
 async def distill_batches(llm, *, name, published, sources, evidence_key, prompt, signals, evidence, quotes,
-                          checkpoint=None, track_recurrence=False, opening_requests=None, current_ma_prompt=None):
+                          checkpoint=None, track_recurrence=False, opening_requests=None, current_ma_prompt=None,
+                          rejected_points=None):
     """Review every input, shrinking slow windows and retaining completed notes on retry."""
     result, known = [], dict(published)
     varying = varying_instructions(sources.values())
@@ -222,6 +223,8 @@ async def distill_batches(llm, *, name, published, sources, evidence_key, prompt
     async def review(batch):
         selected = {row["id"]: signals[row["id"]] for row in batch}
         payload = {**published_context(name, known), evidence_key: batch}
+        if rejected_points:
+            payload["rejected_points"] = rejected_points
         if current_ma_prompt:
             from team_skills.evolution.source_context import contract_card
             from teamevolver.prompts.ma.evolution import DISTILLATION_SOURCE_PROMPT_GUIDANCE

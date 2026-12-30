@@ -104,7 +104,7 @@ export default function CandidateModal({
   onFeedbackSaved: (jobId: string, feedback: CandidateFeedback) => void;
   showFeedback?: boolean;
   onPublish?: (mode: "auto" | "confirm", revision?: number, reason?: string) => void | Promise<void>;
-  onReject?: () => Promise<void>;
+  onReject?: (reason?: string) => Promise<void>;
   presentation?: "dialog" | "page";
   backLabel?: string;
 }) {
@@ -537,9 +537,10 @@ export default function CandidateModal({
         )}
     </>;
     const changes = <>
-        {!readOnly && jobId && activeCand?.candidate_revision && changeGroups.length > 1 && (
+        {!readOnly && jobId && activeCand?.candidate_revision && changeGroups.length > 0 && (
           <CandidateChangeSelection key={`${jobId}:${activeCand.candidate_revision}`} jobId={jobId}
             revision={activeCand.candidate_revision} groups={changeGroups} onDirtyChange={setSelectingChanges}
+            onRejectAll={onReject}
             disabled={editing || saving || rejecting || evaluationRunning || publicationPending || !!activeCand.latest_base_version}
             onApplied={detail => {
               setSelectingChanges(false);
@@ -549,14 +550,19 @@ export default function CandidateModal({
               toastOk("已保存所选改动", "请验证新修订后再发布");
             }} />
         )}
-        {!readOnly && !evaluationRunning && changeGroups.length < 2 && changedFiles.length > 0
+        {!readOnly && !evaluationRunning && changeGroups.length === 0 && changedFiles.length > 0
           && <p className="text-xs text-muted-foreground">此候选没有可独立采纳的改动组，可审阅整个技能包。</p>}
         {changeSelections.length > 0 && <details className="mb-3 rounded-lg border border-border p-3 text-xs">
           <summary className="cursor-pointer font-semibold">改动采纳记录</summary>
           <ul className="mt-2 space-y-2">
-            {changeSelections.map(row => <li key={row.revision}>
-              修订 {row.from_revision} → {row.revision}：采纳 {row.selected.map(group => group.title).join("、")}；
-              未采纳 {row.excluded.map(group => group.title).join("、")}。
+            {changeSelections.map(row => <li key={row.revision} className="space-y-1 break-words">
+              <strong>修订 {row.from_revision} → {row.revision}</strong> {row.actor}
+              {row.selected.map(item => <p key={item.id} className="text-emerald-700">
+                {row.edited?.some(edit => edit.id === item.id) ? "修改后采纳" : "采纳"} · {item.title}
+              </p>)}
+              {row.excluded.map(item => <p key={item.id} className="text-destructive">
+                驳回 · {item.title}{item.rejection_reason && <span> — {item.rejection_reason}</span>}
+              </p>)}
             </li>)}
           </ul>
         </details>}

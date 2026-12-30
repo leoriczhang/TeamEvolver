@@ -76,7 +76,7 @@ describe("candidate detail completeness", () => {
     const onUpdated = vi.fn();
     show(review, null, { onUpdated });
 
-    fireEvent.click(screen.getByRole("checkbox", { name: excluded.title }));
+    fireEvent.click(screen.getAllByRole("button", { name: "驳回" })[1]);
     expect((screen.getByRole("button", { name: "开始验证" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "应用所选改动" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "预览所选改动" }));

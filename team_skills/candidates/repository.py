@@ -370,7 +370,28 @@ class CandidateRepository:
                 "changed_files": files,
                 "diff": diff,
             })
-        return out
+        # A partial rejection concerns only the excluded point. Reading the
+        # current bundle here would accidentally describe the retained changes.
+        points = await conn.fetch(
+            "SELECT e.candidate_id, e.created_at, e.detail #>> '{change_selection,from_revision}' AS revision, "
+            "p AS point "
+            f"FROM {self._schema}.skill_candidate_events e "
+            f"JOIN {self._schema}.skill_candidates c USING (tenant_id,candidate_id) "
+            "CROSS JOIN LATERAL jsonb_array_elements(e.detail #> '{change_selection,excluded}') p "
+            "WHERE c.skill_name=$1 AND e.kind='revised' AND p ? 'rejection_reason' "
+            "ORDER BY e.created_at DESC, e.seq DESC, p->>'id' LIMIT $2", skill_name, limit,
+        )
+        for row in points:
+            point = _loads(row["point"])
+            out.append({
+                "scope": "change", "candidate_id": row["candidate_id"], "candidate_revision": int(row["revision"]),
+                "decided_at": row["created_at"].isoformat(), "change_id": point["id"],
+                "rationale": _clip(point.get("title"), 120),
+                "rejection": {"reason": _clip(point["rejection_reason"], 600)},
+                "changed_files": [{"path": path} for path in point["paths"][:10]],
+                "diff": _clip(point.get("excerpt"), 600),
+            })
+        return sorted(out, key=lambda r: r["decided_at"], reverse=True)[:limit]
 
     async def rejection_sources(self, conn: Any, tenant_id: str) -> list[dict[str, Any]]:
         rows = await conn.fetch(

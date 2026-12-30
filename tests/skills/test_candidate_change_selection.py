@@ -67,7 +67,15 @@ def test_experience_index_is_rebuilt_from_the_notes_that_remain():
     assert result == sync_experience_index({**base, kept: source[kept]}, base)
     assert kept.encode() in result["SKILL.md"] and skipped.encode() not in result["SKILL.md"]
     manual = {**candidate, "SKILL.md": candidate["SKILL.md"].replace(b"weekly report", b"monthly report")}
-    assert not candidate_review_groups(detail, base, manual)
+    # Mixed edits can now keep the main text independently of a generated index.
+    mixed = candidate_review_groups(detail, base, manual)
+    assert len(mixed) == 3
+    body = next(g for g in mixed if g["paths"] == ["SKILL.md"])
+    only_body, _ = prepare_selection(
+        {"skill_name": "demo", "revision": 1, "tree_sha256": bundle_tree_sha256(manual), "detail": detail},
+        base, manual, [body["id"]], BundleLimits(),
+    )
+    assert only_body == {"SKILL.md": _skill_md("demo", "Write a monthly report.")}
 
 
 @pytest.mark.postgres

@@ -313,7 +313,7 @@ export default function CandidateReviewView({ active, canManage = false, initial
     }
   }
 
-  const [rejectTarget, setRejectTarget] = useState<Candidate | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<(Candidate & { initialReason?: string }) | null>(null);
   async function rejectCandidate(target: Candidate, feedback: CandidateRejection) {
     const jobId = target.job_id;
     const result = await api<{ feedback?: CandidateFeedback }>(
@@ -338,7 +338,7 @@ export default function CandidateReviewView({ active, canManage = false, initial
     await refresh();
   }
   const rejectDialog = rejectTarget && <CandidateRejectDialog key={rejectTarget.job_id}
-    name={candidateName(rejectTarget)} onClose={() => setRejectTarget(null)}
+    name={candidateName(rejectTarget)} initialReason={rejectTarget.initialReason} onClose={() => setRejectTarget(null)}
     onReject={feedback => rejectCandidate(rejectTarget, feedback)} />;
 
   const showPublications = scope === "published";
@@ -375,7 +375,7 @@ export default function CandidateReviewView({ active, canManage = false, initial
     }}
     onUpdated={handleCandidateUpdated}
     onPublish={async (mode, revision, reason) => { if (openJobId) await validate(openJobId, mode, revision, reason); }}
-    onReject={inDetail && openCand ? async () => { setRejectTarget(openCand); } : undefined}
+    onReject={openCand ? async initialReason => { setRejectTarget({ ...openCand, initialReason }); } : undefined}
   />;
   if (inDetail) return <>{detail}{rejectDialog}</>;
 

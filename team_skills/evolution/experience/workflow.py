@@ -224,6 +224,7 @@ async def _stage_group(task, services, repo, library, config, name, group):
             head, published = await library.read_current_bundle(conn, name)
             candidates = CandidateRepository(tx)
             live = await candidates.live_for_skill(conn, name)
+            rejected = [r for r in await candidates.recent_rejections(conn, name) if r.get("scope") == "change"]
             working = (await candidates.read_bundle(conn, live["candidate_id"])
                        if live and current_baseline(live, head) else published)
     except (SkillNotFound, SkillMutationConflict):
@@ -270,6 +271,7 @@ async def _stage_group(task, services, repo, library, config, name, group):
 
         notes = await services.extras["skill_experience_distiller"](
             name=name, sessions=group, published=context, config=config, checkpoint=checkpoint,
+            **({"rejected_points": rejected} if rejected else {}),
             **({"current_ma_prompt": current_prompt} if current_prompt else {}),
         )
         async with tx.tenant_tx(tenant) as conn:

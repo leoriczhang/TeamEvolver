@@ -123,9 +123,9 @@ def resolve_groups(baseline, bundle, manifest):
 
 def recompose(baseline, groups, parts, *, derived_index=False):
     selected = defaultdict(list)
-    for group in groups:
-        for key in group["parts"]:
-            part = parts[tuple(key)]
+    keys = {tuple(key) for group in groups for key in group["parts"]}
+    for key, part in parts.items():
+        if key in keys:
             selected[part.path].append(part)
     bundle = dict(baseline)
     for path, patches in selected.items():
@@ -136,7 +136,8 @@ def recompose(baseline, groups, parts, *, derived_index=False):
                 bundle[path] = patches[0].new
         else:
             lines = baseline[path].splitlines(keepends=True)
-            for patch in sorted(patches, key=lambda part: part.start, reverse=True):
+            # Apply siblings at the same insertion point in reverse document order.
+            for patch in reversed(sorted(patches, key=lambda part: part.start)):
                 lines[patch.start:patch.end] = [patch.new]
             bundle[path] = b"".join(lines)
     return sync_experience_index(bundle, baseline) if derived_index else bundle

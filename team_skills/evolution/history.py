@@ -287,7 +287,7 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
              "actor": event["actor"], "at": event["created_at"].isoformat()}
             for event in events if event["detail"].get("change_selection")
         ]
-        if item["status"] == "open" and (detail.get("change_group_manifest") or detail.get("experience_batch")):
+        if item["status"] == "open" and not detail.get("routing_merge"):
             payload["change_groups"] = await asyncio.to_thread(candidate_review_groups, detail, baseline, bundle)
     if disabled_replay is not None:
         paths = (item.get("validation_paths") or payload.get("changed_paths") or []) if compact else [

@@ -12,13 +12,14 @@ export const REJECTION_LABELS: Record<string, string> = {
   other: "其他",
 };
 
-export default function CandidateRejectDialog({ name, onClose, onReject }: {
+export default function CandidateRejectDialog({ name, onClose, onReject, initialReason = "" }: {
+  initialReason?: string;
   name: string;
   onClose: () => void;
   onReject: (feedback: CandidateRejection) => Promise<void>;
 }) {
   const [category, setCategory] = useState("");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(initialReason);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   return (
