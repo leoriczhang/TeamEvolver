@@ -7,7 +7,7 @@ from typing import Any
 
 from teamevolver.database.transaction import TransactionManager
 
-from .evolution_consent import eligible_sql
+from .evolution_consent import eligible_sql, learning_sql
 
 # Hard upper bound on a single page so a caller cannot ask for an unbounded scan.
 MAX_PAGE_SIZE = 200
@@ -151,7 +151,7 @@ class SessionQueries:
             "OR ($5 AND decision='skipped' AND content_ref<>'' AND content_hash<>'' "
             "AND judge->>'source'='llm' AND filter_audit->>'mode'='merged')) "
             "AND NOT (meta ? 'analysis_owner' OR meta ? 'analysis_pending') "
-            f"AND {eligible_sql()} "
+            f"AND {learning_sql()} "
             f"AND ($1::text[] IS NULL OR session_id=ANY($1) OR session_id IN (SELECT meta->>'analysis_owner' "
             f"FROM {self._schema}.sessions WHERE session_id=ANY($1))) "
             "AND ($2::timestamptz IS NULL OR (ingested_at,session_id)>($2,$3)) "

@@ -3,6 +3,7 @@ from difflib import SequenceMatcher
 
 from team_skills.candidates.repository import CandidateRepository, CandidateStateError
 from team_skills.library.bundle import decode_bundle_payload, diff_skill_bundles, encode_bundle_payload
+from team_skills.library.publication_policy import experience_path
 from team_skills.library.repository import SkillLibraryError, SkillLibraryRepository
 
 
@@ -17,6 +18,15 @@ def same_identity(item, head):
 def current_baseline(item, head):
     return (not (head or {}).get("deleted") and same_identity(item, head)
             and item["base_version"] == (head or {}).get("version", 0))
+
+
+def needs_experience_review(item, head):
+    """A clean text merge cannot establish that old lessons still apply."""
+    if not item or not head or head.get("backend") != "managed-agents" or current_baseline(item, head):
+        return False
+    diff = item["detail"].get("bundle_diff") or {}
+    return any(f.get("status") in {"added", "modified", "deleted"} and experience_path(f["path"])
+               for f in diff.get("files", []))
 
 
 def _merge_markdown(base, latest, proposal):
@@ -96,10 +106,12 @@ async def candidate_on_head(conn, tx, *, item, head, latest=None):
     }
 
 
-async def rebase_candidate(conn, tx, *, tenant_id, item, head, limits, latest=None):
+async def rebase_candidate(conn, tx, *, tenant_id, item, head, limits, latest=None, automatic=False):
     """Under the head and Candidate locks, create a revision without carrying any verdict."""
     if current_baseline(item, head):
         return item
+    if automatic and needs_experience_review(item, head):
+        raise CandidateStateError("Skill version changed; review pending reference experience before re-evaluating")
     if item["status"] != "open":
         raise CandidateStateError("Candidate validation is still running; retry after it finishes")
     if latest is None and head and not head.get("deleted") and same_identity(item, head):

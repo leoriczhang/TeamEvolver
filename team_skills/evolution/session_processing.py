@@ -5,9 +5,10 @@ import asyncio
 import copy
 from datetime import datetime, timezone
 
-from session_ingestion.evolution_consent import allows_evolution
+from session_ingestion.evolution_consent import allows_learning
 from session_ingestion.schemas import session_payload_hash
 from team_skills.config import evidence_thresholds
+from team_skills.evolution.requests import request_key
 from team_skills.evolution.stages.aggregate import aggregate_sessions_by_skill
 from team_skills.evolution.stages.analyze import session_has_merged_outputs
 from team_skills.evolution.stages.summarize import _extract_session_metadata, build_session_trajectory
@@ -19,7 +20,7 @@ async def load_sessions(descriptors: list[dict], payloads) -> list[dict]:
         raw = await asyncio.to_thread(payloads.get_session, descriptor["content_ref"])
         if session_payload_hash(raw) != descriptor["content_hash"]:
             raise ValueError("Session content hash changed after acceptance")
-        if not allows_evolution(raw):
+        if not allows_learning(raw):
             continue
         session = copy.deepcopy(raw)
         if not session_has_merged_outputs(session):
@@ -96,10 +97,38 @@ def evidence_user(user_id, session):
     return user_id or ""
 
 
+def task_groups(sessions):
+    """Keep all traces but count reruns by the same (or unidentified) user once.
+
+    Join both relationships, so a split parent and a copy of one of its
+    ranges cannot contribute two witnesses. Never use a summary as an input.
+    """
+    parents, first, links = {}, {}, {}
+
+    def root(parent):
+        while parent in links:
+            links[parent] = links.get(links[parent], links[parent])
+            parent = links[parent]
+        return parent
+
+    for session in sessions:
+        parent = independent_session_id(session)
+        if not parent:
+            continue
+        parents[session["session_id"]] = parent
+        if key := request_key(session):
+            user = evidence_user(session.get("user_alias"), session)
+            group = first.setdefault((user, key), parent)
+            left, right = root(parent), root(group)
+            if left != right:
+                links[left] = right
+    return {sid: root(parent) for sid, parent in parents.items()}
+
+
 def evidence_counts(sessions: list[dict], config) -> dict[str, int]:
     min_sessions, min_users = evidence_thresholds(config)
     return {
-        "sessions": len({sid for s in sessions if (sid := independent_session_id(s))}),
+        "sessions": len(set(task_groups(sessions).values())),
         "users": len({user for s in sessions if (user := evidence_user(s.get("user_alias"), s))}),
         "min_sessions": min_sessions,
         "min_users": min_users,

@@ -29,7 +29,7 @@ from team_skills.evolution.history import evolution_feedback, skill_payload
 from team_skills.evolution.kernel.bundle_changes import materialize_bundle_changes, select_editable_files
 from team_skills.evolution.kernel.enums import DecisionAction
 from team_skills.evolution.methodology import MethodologyOutputError, TurnSignalCache
-from team_skills.evolution.owned_failures import repeated_owned_failures
+from team_skills.evolution.owned_failures import repair_only, repeated_owned_failures
 from team_skills.evolution.pending import PendingCandidates, is_operator_methodology_seed
 from team_skills.evolution.rebase import current_baseline, rebase_candidate
 from team_skills.evolution.replay_case_synthesis import CrossSessionCaseSynthesisError
@@ -534,7 +534,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                 try:
                     live = await rebase_candidate(
                         conn, services.tx, tenant_id=task.tenant_id, item=live, head=head,
-                        limits=config.bundle_limits, latest=published,
+                        limits=config.bundle_limits, latest=published, automatic=True,
                     )
                 except CandidateStateError as exc:
                     fusion_issue = str(exc)
@@ -616,6 +616,8 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                             "rationale": "Previous Candidate archived after manual update"}
             return saved
         current = skill_payload(name, working_bundle)
+        if current and published and published.get("SKILL.md") != working_bundle.get("SKILL.md"):
+            current["_published_skill_md"] = published["SKILL.md"].decode("utf-8")
         current_ids = {s["session_id"] for s in group}
         planning = group if target_skill else group + [s for s in historical if s["session_id"] not in current_ids]
         context = {
@@ -688,12 +690,13 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         elif live and live["status"] == "validating":
             gap = "Skill Candidate validation is running; retain Evidence for the next evolution"
             identity_only = False
-        anonymous_repair = identity_only and bool(context.get("repeated_owned_failures"))
+        failures = context.get("repeated_owned_failures") or []
+        anonymous_repair = bool(failures) and (identity_only or repair_only(gap, counts, failures))
         if anonymous_repair:
             gap = ""
             context["owned_failure_identity_limited"] = True
         methods = []
-        if miner and (not gap or identity_only):
+        if miner and (not gap or identity_only) and counts["sessions"] >= counts["min_sessions"]:
             methods = await _checkpoint_evidence(
                 task, services, repo, guard, handle, key=f"__methodology__:{name}", planning=planning,
                 field="methods", run=lambda: miner(
@@ -724,9 +727,8 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
             context["corroborated_methodologies"] = methods
             context["methodology_identity_limited"] = anonymous_draft
         if gap:
-            result, material, diff, static, candidate_cases = (
-                {"action": DecisionAction.SKIP, "rationale": gap}, None, {}, {}, [],
-            )
+            result = {"action": DecisionAction.SKIP, "rationale": gap}
+            material, diff, static, candidate_cases = None, {}, {}, []
         else:
             result, material, diff, static, candidate_cases = await _prepare_branch(
                 task, services, name=name, planning=planning, current=current, names=names, context=context,

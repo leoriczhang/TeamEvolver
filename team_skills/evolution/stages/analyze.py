@@ -157,7 +157,10 @@ def build_analysis_payload(session: dict[str, Any], *, used_skills=None) -> dict
     factual context (which Skills to critique); the focus-block choice itself
     is made programmatically in :func:`_compose_system`, not by the model.
     """
+    from team_skills.evolution.requests import title_hint
     payload = _build_session_payload(session)
+    if title := title_hint(session):
+        payload["title_hint"] = title
     if session_id := session.get("_te_session_id") or session.get("session_id"):
         payload["session_id"] = str(session_id)
     if (session.get("runtime") or {}).get("type") == "managed-agents":

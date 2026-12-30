@@ -175,7 +175,8 @@ async def test_fragments_and_repeated_known_user_do_not_manufacture_independence
 
 @pytest.mark.asyncio
 async def test_configured_user_minimum_allows_same_user_evidence_without_claiming_cross_user():
-    records = [session(str(i), f"native-{i}", "Turn the marker", user="alice") for i in range(3)]
+    requests = ["Turn the marker at bends", "Follow the route through corners", "Rotate the pointer with travel"]
+    records = [session(str(i), f"native-{i}", request, user="alice") for i, request in enumerate(requests)]
     model = Model()
     model.chat = AsyncMock(wraps=model.chat)
     [method] = await discover(model, name="direction", sessions=records, min_sessions=3, min_users=1)

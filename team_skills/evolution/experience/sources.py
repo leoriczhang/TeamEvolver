@@ -2,7 +2,9 @@
 
 from session_ingestion.skill_versions import session_skill_versions
 
-CURRENT_SKILL_POLICY = "current-skill-version"
+# Let the scheduler reselect unconsumed archives. Old jobs may contain
+# notes or frozen prompts that predate the result citation check.
+CURRENT_SKILL_POLICY = "current-skill-version-with-outcomes"
 
 
 def on_current_skill(session, head):

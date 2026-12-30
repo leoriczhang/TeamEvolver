@@ -36,3 +36,18 @@ SOURCE_CONTRACT_HEADER = """## Original execution contracts and visibility
 
 
 SOURCE_CONTRACT_VISIBILITY = 'text_only; attachment content is not independently verified'
+
+
+# Shared across analysis, method discovery and both Skill learning paths.
+TASK_EVIDENCE = """## 区分任务做法和运行条件
+
+先找出使用者要解决的问题、交付物和判定结果的依据，再判断哪些动作改变了结果。
+把为观察系统而设的临时步骤与完成实际任务的做法分开。只为检查接入、权限、调用顺序、回执透传、
+对照试跑或评分而规定的动作和格式，不作为可复用方法。测试、核验本身也可能是交付目标，
+此时保留可迁移的诊断、判据与处置。按实际目的判断，不能凭标题或某个词直接排除。
+混合任务只取有独立业务依据的部分。标题和摘要只提示上下文，不能替代用户原话或结果。
+
+同一题目的重复执行、参数变体、换环境试跑可比较成败，不增加独立需求数。核对变化的是实际输入、
+决策条件、纠正意见，还是仅测试设置。将输入换成另一份同类材料、移除临时指令后，
+说明仍需做出的判断和可观察的验证。若剩下的只有复述要求、照抄命令或格式限制，放弃该条。
+"""

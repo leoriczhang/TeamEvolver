@@ -147,15 +147,15 @@ async def _tool_read_session(ctx: ToolContext, args: dict) -> dict:
         text = summary
     elif part == "user_turns":
         lines = []
-        turns = session.get("_sop_turns") or [
-            {"turn": t.get("turn_num") or i, "text": t.get("prompt_text")}
-            for i, t in enumerate(session.get("turns") or [], 1) if isinstance(t, dict)
-        ]
-        for turn in turns:
+        from team_skills.evolution.requests import user_turns
+        raw = session.get("turns") or []
+        for turn in user_turns(session):
+            index = turn["turn"]
+            label = (raw[index - 1].get("turn_num") or index) if raw else index
             prompt = str(turn.get("text") or "").strip()
             if prompt:
                 turn_text_clipped |= len(prompt) > 1500
-                lines.append(f"Turn {turn['turn']}: {prompt[:1500]}"
+                lines.append(f"Turn {label}: {prompt[:1500]}"
                              + ("…(本轮截断)" if len(prompt) > 1500 else ""))
         text = "\n\n".join(lines)
     elif part == "trajectory":
@@ -245,6 +245,9 @@ async def _tool_read_skill(ctx: ToolContext, args: dict) -> dict:
             "必须从这份 content 逐字节复制——包括反斜杠转义、缩进、空行与标点风格。"
         ),
     }
+    if published := skill.get("_published_skill_md"):
+        out["published_skill_md"] = published
+        out["note"] += " published_skill_md 是发布时的基线。content 中尚未发布的改动不构成现行规则。"
     if ctx.editable_files:
         out["editable_files"] = {
             path: len(text) for path, text in sorted(ctx.editable_files.items())

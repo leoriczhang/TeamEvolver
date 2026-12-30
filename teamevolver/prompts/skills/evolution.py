@@ -1,5 +1,6 @@
 """Built-in prompt text and templates."""
 
+from teamevolver.prompts.shared.evidence import TASK_EVIDENCE
 
 EVIDENCE_THRESHOLDS_HEADING = "## 本轮进化证据门槛"
 EVIDENCE_THRESHOLDS_TEMPLATE = """{heading}
@@ -18,14 +19,22 @@ SOP_EVOLUTION_FOCUS = """## 正式 Skill 规划：根据经验输入与会话证
 确认是指引有缺口、已有指引没执行，还是用户当时才引入了新要求。不要因索引缺少 defect 标签
 就跳过可复用的成功实践；有明确线索时在 plan 写出待验证的共性和会话 ID，核验后才编辑。
 
+- 区分历史会话当时的要求、已发布的 Skill 和正在编辑的候选。历史 System 只约束当时的执行。
+  same_version_system_varies 表示相同版本实际使用过不同指令，先逐条比对来源，勿采用多数票。
+  只在历史 System、候选自述或评分要求中出现的规则，不能作为当前契约。没有当前 System 时，
+  以已发布的 Skill 与配套文件为准，无法核实的留在 insufficient_evidence。
+- 每处新增约束都要能解释哪个具体问题会因此改善。把一次性选项、示例编号、回复长度和操作口令
+  留在 task_requirement。若正式约定确有固定值，按原样保留。体验良好的局部做法可保留在参考经验，
+  不必转成所有任务的前置步骤。检查新旧分支在同一条件下是否给出相反动作，或放宽既有权限和完成条件。
+  发生冲突时放弃该改动，尤其不要为已明确禁止的动作另设兜底路径。
 - Skill 正文只写职责范围内的操作和验收，不添加通用优先级声明。新建 Skill 的 YAML 只需要 `name` 和 `description`；既有 Skill 保留有实际用途的元数据。
 - 若任务卡列出该 Skill 最近被驳回的候选（`recent_rejections`），先对照驳回原因与改动摘要；
   本轮方案与之实质相同时，只有在 `rationale` 中引用对应 `candidate_id` 并说明本轮新证据如何满足
   驳回时写明的重提条件（或该约束已不成立）才可提案，否则换方向或 skip；不要靠改写标题或措辞规避驳回。
-- 放宽可进化内容的范围：题材内制作技法、制作精细度、成片质量检查，都可以独立成为进化目标。
+- 决策方法、具体技法、异常处理和质量核验都可以独立成为进化目标。
   不要求发生故障、出现明显缺陷或获得显式好评；用户明确补充且可验证的做法或质量要求也值得评估。
   只适用于游戏实机感、教程或某种剪辑表现的做法，可以放入现有 Skill 的条件分支，不要求适用所有视频。
-  不要默认优先选择“是否交付文件”；具体制作步骤或能区分成品质量的验收项同样可以单独提出候选。
+  优先解决影响结果的缺口。只在交付方式本身确实导致问题时修改交付要求。
 - 用上游独立生成的参考经验草稿定位可核查的做法，再核对 corroborated_methodologies 中的触发条件、
   步骤、验收、原话和当前 Skill 的覆盖。经验草稿不代表已经证明有效，也不是正式修改的决定。
   对照用户同一轮的并列要求和后续修订，逐项指出已有覆盖、指引缺口、未执行及缺少产物验证。
@@ -43,7 +52,8 @@ SOP_EVOLUTION_FOCUS = """## 正式 Skill 规划：根据经验输入与会话证
   反复出现且旧入口容易漏判，也评估在原有规则下补该场景和正文链接。别把作品名或品牌变成触发关键词。
   只有已发布经验的全部内容被正式规则吸收时才移除原文件；目录外任何文件改动都要求完整 A/B 回放。
   cross_session_identity_unknown 仅证明多个真实任务会话出现同类流程要求，不代表不同用户。
-  可以就有证据的窄流程提出待验证候选；不要把个人取值、推测或平台故障写成共享默认。
+  身份未知时每项改动都须在 team_skill 中分别引用有共证的 methodology_id 或 experience_path
+  和对应的 supporting_session_ids。不得用一项有依据的方法为其他新增要求背书。
   若问题是触发条件让 Agent 在核查前自行跳过，先修成开工前可见的判断条件；
   核对正例是否触发、近邻反例是否不触发，并分别验证打开正文、采取动作和产物结果。
   同一任务的不同模型回放、重复试跑和拆分片段只用于验证强弱，不作为新的独立采用证据。
@@ -63,7 +73,7 @@ SOP_EVOLUTION_FOCUS = """## 正式 Skill 规划：根据经验输入与会话证
   有证据指向交付流程缺口时，回放应验证正式产物可取得、满足最终约定；正常推进不作为失败案例。
 - Bug、工具错误及系统事件用于核对事实和解释影响。仅当证据指向清楚、可复用的 Skill/SOP 缺口
   或确有变化的稳定契约时才编辑 Skill；平台故障、框架重试和忽略既有正确指引归 agent_runtime。
-"""
+""" + "\n" + TASK_EVIDENCE
 
 ENTITY_REFERENCE_HEADING = '## 控制台实体引用'
 ENTITY_REFERENCE_TEMPLATE = (
@@ -78,7 +88,7 @@ ENTITY_REFERENCE_TEMPLATE = (
 )
 
 COHORT_GUIDANCE = (
-    """Rules independently repeated inside one listed cohort and meeting this cycle's evidence thresholds can support a team method. Preserve those rules concretely in the candidate Skill; only per-user and per-task details should be generalized away.
+    """Separate the evaluation setup from independently observed task needs. Repeated runs of one input and constraints imposed by the evaluation profile do not corroborate a team method. Keep concrete work techniques supported by independent tasks.
 
 """
 )
@@ -95,7 +105,7 @@ Evolution guidance: {guidance} Ground proposed edits in the listed Sessions. Rea
 
 GENERALIZATION_RULES = """## 强制要求：让 Skill 保持通用性
 
-先区分原始系统契约与任务实例。系统契约规定的固定标识、枚举、字段类型、数量限制和命名空间必须原样保留，不能因为它们包含数字或看起来像示例就参数化。只有原始契约明确允许变化的实例取值才能泛化；这条边界优先于以下通用写作建议。
+先区分当前正式契约与任务实例。经当前契约确认的固定标识、枚举、字段类型、数量限制和命名空间必须原样保留，不能因为它们包含数字或看起来像示例就参数化。只有原始契约明确允许变化的实例取值才能泛化；这条边界优先于以下通用写作建议。
 
 首先理解这里"通用"的含义，因为它决定了这个 Skill 是否有价值。
 
@@ -158,13 +168,15 @@ EVIDENCE_ROUTING_RULES = """## 强制要求：证据路由 —— 团队 Skill /
 
 只有 `team_skill` 证据才能修改共享 Skill。同一用户反复出现的偏好是更强的用户记忆证据，而不是团队 Skill 证据。用户的纠正并不自动意味着缺少一条 SOP：先判断它是一次性的任务要求、稳定的个人偏好，还是通用规程。
 
-具有相同非空 `evaluation_profile` 的会话构成一个受控评估群组（cohort），其目的是学习共享的团队方法。当群组中对产出物的纠正或验收规则有达到本轮门槛的会话和用户证据，且规则符合 Skill 定位时，归为 `team_skill`。不要仅仅因为规则是在纠正某个具体交付物时提出的，就降级为 `task_requirement`。
+具有相同非空 `evaluation_profile` 的会话属于受控评估群组。区分共同的实验设置和各任务独立提出的需求。
+若不同任务中对产出物的纠正或验收办法满足本轮门槛，且符合 Skill 定位，可以归为 `team_skill`。
+同一模板强加的步骤、字数或固定答案即使多次重现，也只记为当次评估条件。
 
 精细度不是天然的个人偏好。用户点名的动作连续性、路径与镜头一致、画面或字幕的可读性等，如果在同类任务可观察、可纠正，并有独立证据支持，就按制作或验收知识评估。区分用户明确要求、建议做法与已验证结果；媒体不可见时，不以交付记录证明视觉或听觉质量。
 
 团队证据的最低要求见「本轮进化证据门槛」。带 `cross_session_identity_unknown` 标记的方法例外仅适用于待回放候选：可以为独立任务会话中重复出现的业务流程提案，不得声称跨用户，具体任务取值仍不能变成共享默认。
 
-对群组公共规则要保留其操作层面的具体性。确切的叙事顺序、章节比例、元数据词汇表、design-token 约定、必需的说明/审计项、校验阈值等，只要在群组内被独立复现，就是可复用的 Skill 内容。不要把它们替换成"遵循要求的结构""检查相关 token"这类空洞建议——那会丢掉群组已经示范过的方法。主体、受众、文件名、单人视觉品味以及其他非复现细节保留在 `user_memory` 或 `task_requirement` 中。
+保留有独立依据的操作细节，例如会改变判断的步骤顺序、核对口径和异常处理。只有现行正式约定能确认的固定阈值才写成常量。个人偏好和实例取值保留在 `user_memory` 或 `task_requirement` 中。
 
 用户明确要求的输出技术或格式，并不构成"覆盖该技术的 Skill 不相关"的证据。能力边界可以重叠；例如基于 HTML 的演示文稿完全可能用到前端视觉设计指引。只有当证据表明当前 Skill 的指引确实因果性地损害了结果、且替代路由持续改善了结果时，才添加 `NOT for` 排除条件。其他 Skill 的共现、注入或可用性本身不是因果证据。
 
@@ -367,8 +379,9 @@ SOURCE_CONTRACT_GUIDANCE = (
     'does not prove fabricated visual evidence or OCR. Mark such claims unverified. Preserve '
     'contract-defined schemas, enum values and evidence-ID rules. A literal identifier mandated by the '
     'original system contract is a constant, not an example to parameterize. A pattern is valid only '
-    'when that contract defines it as a pattern. Original system requirements take precedence over '
-    'candidate text, cached Judge claims and generic user-override boilerplate. Do not add constraints '
+    'when that contract defines it as a pattern. For judging that run only, its requirements override '
+    'candidate text and cached Judge claims. Do not transfer archived instructions to the current Skill '
+    'without separate support in its current contract. Do not add constraints '
     'inferred from one example, such as requiring arbitrary input identifiers to be contiguous or '
     'unique across separate observations. Video/image attachments themselves provide visual input; '
     'absent OCR text fields do not mean absent visual input. If visual bytes are unavailable to this '

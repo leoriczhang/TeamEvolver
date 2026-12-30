@@ -7,6 +7,7 @@ from hashlib import sha256
 from typing import Any, Optional
 
 from teamevolver.config import DEFAULT_LLM_MAX_TOKENS
+from teamevolver.prompts.experience.distillation import RESULT_GROUNDING
 from teamevolver.prompts.replay import templates as replay
 from teamevolver.prompts.sessions import analysis as session_analysis
 from teamevolver.prompts.skills import blacklist as blacklist_prompts
@@ -381,6 +382,7 @@ def _expand_shared_blocks(stage_id: str, text: str, config: Any = None) -> str:
 
 def with_sop_focus(stage_id: str, text: str) -> str:
     focus = {
+        "experience_auto": RESULT_GROUNDING,
         "analyze_session": session_analysis.SOP_ANALYSIS_FOCUS,
         "evolve_skill": skill_evolution.SOP_EVOLUTION_FOCUS,
         "create_skill": skill_evolution.SOP_EVOLUTION_FOCUS,

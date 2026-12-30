@@ -1,9 +1,12 @@
 """Prompt text and templates for session analysis."""
 
+from teamevolver.prompts.shared.evidence import TASK_EVIDENCE
 
 # 会话级分析的共用要求
 SOP_ANALYSIS_FOCUS = """## 进化分析重点：用户需求与团队 SOP
-先核验工具错误以保证事实准确；寻找进化线索时，优先看用户需求和交付过程。
+先核验工具错误以保证事实准确。只证明运行环境符合预期、没有形成可复用判断的会话归 task_only，
+evolution_evidence 取 none。即使结果符合测试要求，也不能直接标为 exemplary。
+按来源区分用户主动纠正、当次系统指令和工具返回。只把实际解决问题的动作和可核对的结果配对。
 - 沿同一任务的轮次追踪：初始目标 → 用户补充、纠正或改变的要求 → Agent 如何调整
   → 最终产出及用户实际验收。区分用户改变主意、早先要求未落实、以及首次澄清原先不明确的要求。
   引用关键轮次。没有明确验收时只描述可核验的产物和仍未知的部分，不把沉默当成认可。
@@ -24,7 +27,7 @@ SOP_ANALYSIS_FOCUS = """## 进化分析重点：用户需求与团队 SOP
   只有它暴露了可证实、适用范围清晰的流程缺口时，才作为 SOP 改进依据。
   可复用且已展示有效结果的 SOP 可以标为 exemplary；仅有待验证的线索时仍可分类为 valuable，
   不必强行标记 defect 或 exemplary。沿用现有输出字段。
-"""
+""" + "\n" + TASK_EVIDENCE
 
 ANALYSIS_EVIDENCE_RULES = """## 工具错误核验、故障合并与归因契约
 以下规则适用于 classification、summary、judge 和 Skill 使用经验；与泛化的缺陷归因冲突时，以此为准。

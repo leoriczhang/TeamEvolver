@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from session_ingestion.evolution_consent import eligible_sql
+from session_ingestion.evolution_consent import learning_sql
 from team_skills.commands import enqueue_command
 from team_skills.config import evidence_thresholds, load_skills_config
 from team_skills.evolution.experience.sources import CURRENT_SKILL_POLICY
@@ -154,7 +154,7 @@ async def _legacy_counts(conn, schema):
             "(s.decision='skipped' AND s.content_ref<>'' AND s.content_hash<>'' "
             "AND s.judge->>'source'='llm' AND s.filter_audit->>'mode'='merged')) "
             "AND NOT (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending') "
-            f"AND {eligible_sql('s')} AND NOT EXISTS ("
+            f"AND {learning_sql('s')} AND NOT EXISTS ("
             f"SELECT 1 FROM {schema}.skill_evolution_sessions e "
             "WHERE e.session_id=s.session_id AND e.content_hash=s.content_hash)"
         )

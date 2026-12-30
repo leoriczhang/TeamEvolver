@@ -73,6 +73,15 @@ def repeated_owned_failures(name, sessions, editable):
     ][:4]
 
 
+def repair_only(gap, counts, findings):
+    """Reproductions prove an owned exception, not independent workflow demand."""
+    if gap != "insufficient distinct Sessions for team evidence":
+        return False
+    return (counts["users"] == 0 or counts["users"] >= counts["min_users"]) and any(
+        len(f["evidence"]) >= counts["min_sessions"] for f in findings
+    )
+
+
 async def plan_owned_failure(llm, name, current, findings, *, call_options, trace_kwargs, source_prompt_context=""):
     """Ask the model to attribute user impact and propose a bounded source edit."""
     files = current.get("_editable_bundle_files") or {}

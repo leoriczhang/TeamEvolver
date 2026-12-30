@@ -6,7 +6,7 @@ import hashlib
 import json
 from typing import Any
 
-from session_ingestion.evolution_consent import allows_evolution, eligible_sql
+from session_ingestion.evolution_consent import allows_learning, learning_sql
 from team_replay.fingerprints import execution_fingerprint, execution_provenance
 from team_skills.library.repository import SkillLibraryError, SkillMutationConflict
 from teamevolver.storage.artifacts import ArtifactStore
@@ -32,7 +32,7 @@ def unpack(value: Any) -> Any:
 
 def evidence_projection(session: dict, *, retain_user_turns: bool = False) -> dict:
     from team_skills.evolution.experience.distillation import experience_user_inputs
-    from team_skills.evolution.methodology import user_turns
+    from team_skills.evolution.requests import request_key, title_hint, user_turns
     from team_skills.evolution.session_processing import independent_session_id
     from team_skills.evolution.source_context import source_contract
     return {
@@ -47,7 +47,8 @@ def evidence_projection(session: dict, *, retain_user_turns: bool = False) -> di
         "execution_provenance": execution_provenance(session),
         "_independent_session_id": independent_session_id(session),
         **({"_range_facts": session["_range_facts"]} if session.get("_range_facts") else {}),
-        **({"_sop_turns": user_turns(session), "_experience_user_inputs": experience_user_inputs(session)}
+        **({"title": title_hint(session), "_request_key": request_key(session), "_sop_turns": user_turns(session),
+            "_experience_user_inputs": experience_user_inputs(session)}
            if retain_user_turns else {}),
         "_source_contract": source_contract(session),
     }
@@ -262,7 +263,7 @@ class EvolutionRepository:
             "AND b.result #>> '{experience,status}'='no_eligible_sessions') missed ON e.command_id IS NOT NULL "
             "WHERE s.content_ref<>'' AND s.content_hash<>'' "
             "AND NOT (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending') "
-            f"AND {eligible_sql('s')} "
+            f"AND {learning_sql('s')} "
             "AND (s.decision='valuable' OR (s.decision='skipped' AND s.judge->>'source'='llm' "
             "AND s.filter_audit->>'mode'='merged')) "
             "AND (e.command_id IS NULL OR missed.skills IS NOT NULL) "
@@ -407,7 +408,7 @@ class EvolutionRepository:
         rows = await conn.fetch(
             f"SELECT projection FROM {self.schema}.skill_evidence e WHERE skill_name=$1 "
             f"AND NOT EXISTS (SELECT 1 FROM {self.schema}.sessions s WHERE s.session_id=e.session_id "
-            f"AND (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending' OR NOT ({eligible_sql('s')}) "
+            f"AND (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending' OR NOT ({learning_sql('s')}) "
             "OR (s.source='conversation' AND s.content_hash<>e.content_hash))) "
             "AND archived_at IS NULL AND ($3::timestamptz IS NULL OR captured_at>$3) "
             "AND ($4::text[] IS NULL OR session_id=ANY($4)) "
@@ -434,7 +435,7 @@ class EvolutionRepository:
         boundary = await evolution_boundary(conn, self.tx, name)
         projections = []
         for s in sessions:
-            if not allows_evolution(s):
+            if not allows_learning(s):
                 continue
             scoped = any(r["skill_name"] == name for r in s.get("_confirmed_ranges", ()))
             if not scoped and not after_reset(s, boundary):

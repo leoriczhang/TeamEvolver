@@ -92,13 +92,15 @@ def _evidence_flags(session: dict) -> str:
 
 def build_session_index(sessions: list[dict], max_sessions: int = 200) -> str:
     """One dense line per session; full bodies load via ``read_session``."""
-    from team_skills.evolution.session_processing import independent_session_id
+    from team_skills.evolution.requests import title_hint
+    from team_skills.evolution.session_processing import task_groups
+    tasks = task_groups(sessions)
     lines = [
         f"## Session evidence index ({len(sessions)} sessions)",
         "",
         "每行一个会话的紧凑索引。user-N 只在本组内标记同一用户；缺少标记的会话不能用于确认用户独立性。"
         "用 read_session(part=user_turns) 查看需求变化，用 trajectory / tail / full 核对执行与产出。",
-        "conversation-N 相同即同一原会话的不同片段：连起来判断业务目标，不算多个独立任务。",
+        "conversation-N 相同表示同一原会话的片段或同一任务的重复执行，比较结果时只算一个独立任务。",
         "",
     ]
     user_refs: dict[str, int] = {}
@@ -108,8 +110,10 @@ def build_session_index(sessions: list[dict], max_sessions: int = 200) -> str:
         entry = f"- `{session_id}`"
         if alias := str(session.get("user_alias") or "").strip():
             entry += f" | user-{user_refs.setdefault(alias, len(user_refs) + 1)}"
-        if parent := independent_session_id(session):
+        if parent := tasks.get(session_id):
             entry += f" | conversation-{conversations.setdefault(parent, len(conversations) + 1)}"
+        if title := title_hint(session):
+            entry += f" | title hint: {_compact(title, 120)}"
         gist = _gist(session)
         if gist:
             entry += f" | gist: {gist}"
@@ -150,6 +154,8 @@ def build_skill_outline_card(skill: Optional[dict]) -> str:
             parts.append(f"... and {len(headings) - 60} more headings")
     else:
         parts.append("(no headings)")
+    if skill.get("_published_skill_md"):
+        parts.append("当前编辑对象包含待审改动。用 read_skill 对照已发布的 published_skill_md 再判断缺口。")
     editable = (
         skill.get("_editable_bundle_files")
         if isinstance(skill.get("_editable_bundle_files"), dict)

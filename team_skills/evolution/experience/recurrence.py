@@ -2,7 +2,7 @@
 
 from session_ingestion.queries import SessionQueries
 from team_replay.fingerprints import ineligibility_reason
-from team_skills.evolution.session_processing import independent_session_id, load_sessions
+from team_skills.evolution.session_processing import load_sessions, task_groups
 from team_skills.library.publication_policy import experience_path
 
 CONTEXT_KEY = "recurring_experiences"
@@ -13,7 +13,7 @@ def recurring_query_context(leads, sessions):
     from team_skills.evolution.experience.distillation import opening_user_requests
 
     openings = opening_user_requests(sessions)
-    parents = {s["session_id"]: independent_session_id(s) for s in sessions}
+    parents = task_groups(sessions)
     context = {}
     for lead in leads:
         queries = {}
@@ -42,7 +42,7 @@ async def add_historical_sources(task, services, repo, name, planning, batch, cu
 
 
 def recurring_experiences(batch, bundle, sessions):
-    parents = {s["session_id"]: independent_session_id(s) for s in sessions}
+    parents = task_groups(sessions)
     topics = set(batch.get("topic_paths", []))
     leads = []
     for entry in batch.get("sources", []):
@@ -82,7 +82,7 @@ async def read_originals(task, services, planning, leads, payloads):
 
 def cites_recurrence(result, leads, sessions):
     claims = (result.get("evidence_classification") or {}).get("team_skill") or []
-    parents = {s["session_id"]: independent_session_id(s) for s in sessions}
+    parents = task_groups(sessions)
     evidence = {lead["path"]: {ref["session_id"] for ref in lead["sources"]} for lead in leads}
     for claim in claims:
         if not isinstance(claim, dict):

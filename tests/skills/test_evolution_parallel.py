@@ -140,6 +140,38 @@ async def test_automatic_experience_only_sends_current_native_version_to_the_mod
 
 
 @pytest.mark.asyncio
+async def test_pending_experience_on_previous_cloud_version_requires_review_before_reuse(branch, monkeypatch):
+    identity = {"backend": "managed-agents", "skill_id": "native", "connection_id": "store"}
+    head = {**identity, "name": "stock", "version": 2}
+    published = {"SKILL.md": b"---\nname: stock\ndescription: Compare stock\n---\nCheck the final status."}
+    pending = {"candidate_id": "old", "status": "open", "decision": {}, "validate_task_id": "",
+               "base_version": 1, "detail": {
+                   "baseline_identity": identity, "bundle_diff": {"files": [
+                       {"path": "references/experience/status.md", "status": "added"},
+                   ]},
+               }}
+    branch.candidates.live_for_skill.return_value = pending
+    branch.library.get_skill.return_value = head
+    branch.library.read_version_bundle = AsyncMock(return_value=published)
+    branch.candidates.read_bundle = AsyncMock(side_effect=AssertionError("stale note read"))
+    monkeypatch.setattr(cycle, "groups", lambda items: {"stock": items})
+    for record in branch.sessions:
+        record["runtime"] = {"connection_id": "store"}
+    note = {"path": "references/experience/counts.md", "markdown": "# Counts\nCompare by unit.",
+            "sources": [{"session_id": "s1", "turn": 1}]}
+    branch.services.extras = {"skill_experience_distiller": AsyncMock(return_value=[note])}
+    await branch.run_experience(versions={sid: [{"name": "stock", "skill_id": "native", "version": "2"}]
+                                          for sid in ("s1", "s2")})
+    assert branch.repo.finish.await_args.args[-1]["skills"]["stock"]["status"] == "draft_retained"
+    assert any(c.kwargs["result"].get("notes") == [note] for c in branch.repo.save_branch.await_args_list)
+    with pytest.raises(cycle.CandidateStateError, match="review pending reference experience"):
+        await rebase.rebase_candidate(None, branch.services.tx, tenant_id="default", item=pending, head=head,
+                                      limits=None, latest=published, automatic=True)
+    assert not rebase.needs_experience_review(pending, {**head, "version": 1})
+    branch.candidates.create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_queued_legacy_experience_does_not_apply_its_unrestricted_sources(branch):
     distill = AsyncMock()
     branch.services.extras = {"skill_experience_distiller": distill}
@@ -975,7 +1007,7 @@ async def test_worker_routes_anonymous_delivery_evidence(branch, monkeypatch, mo
             user_alias=f"unknown.{index}", runtime={"type": "managed-agents", "connection_id": "ma"},
             runtime_context={"source_session_id": f"native-{index}"},
             turns=[{
-                "prompt_text": "Deliver the final video",
+                "prompt_text": "Deliver the final video" + ("" if mode == "repair" else f" for scene {index}"),
                 "tool_calls": [{"id": "call", "function": {
                     "arguments": {"command": "python /mnt/skills/existing/run.py"},
                 }}],
@@ -1025,7 +1057,8 @@ async def test_worker_routes_anonymous_delivery_evidence(branch, monkeypatch, mo
     synthesize = AsyncMock(side_effect=AssertionError("MA source Dataset owns Replay synthesis"))
     await branch.run(LLMSkillPlanner(model), synthesize,
                      config_overrides={"auto_evaluate": True, "publish_mode": "automatic"})
-    discover.assert_awaited_once()
+    # Identical reruns can establish a reproducible script failure only.
+    assert discover.await_count == (0 if mode == "repair" else 1)
     model.chat.assert_awaited_once()
     synthesize.assert_not_awaited()
     assert fallback_mock.await_count == (0 if mode == "repair" else 1)

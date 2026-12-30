@@ -7,7 +7,8 @@ from collections import Counter
 from hashlib import sha256
 
 from team_skills.evolution.agent.contract import extract_json_object
-from team_skills.evolution.session_processing import evidence_user, independent_session_id
+from team_skills.evolution.requests import title_hint, user_turns
+from team_skills.evolution.session_processing import evidence_user, independent_session_id, task_groups
 from teamevolver.config import DEFAULT_LLM_MAX_TOKENS
 from teamevolver.llm import ChatReceipt
 from teamevolver.observability.task_logs import record_task_log
@@ -18,17 +19,6 @@ MAX_SIGNALS_PER_TURN = 12
 
 
 BATCH_SIZE = 8
-
-
-def user_turns(session):
-    """Preserve all main-session user turns; never treat child prompts as user evidence."""
-    if "_sop_turns" in session:
-        return session["_sop_turns"]
-    return [
-        {"turn": index, "text": str(turn.get("prompt_text") or "").strip()[:4000]}
-        for index, turn in enumerate(session.get("turns") or [], 1)
-        if isinstance(turn, dict) and isinstance(turn.get("prompt_text"), str) and turn["prompt_text"].strip()
-    ]
 
 
 class MethodologyOutputError(ValueError):
@@ -107,11 +97,12 @@ def _text(row, key, limit=500):
 
 
 async def _extract_batch(llm, batch):
-    available = {(sid, turn): text for sid, turn, text, _ in batch}
+    available = {(sid, turn): text for sid, turn, text, *_ in batch}
     result, seen = {key: [] for key in available}, set()
     per_turn = Counter()
-    turns = [{"session_id": sid, "turn": turn, "text": text, "main_task_summary": summary}
-             for sid, turn, text, summary in batch]
+    turns = [{"session_id": sid, "turn": turn, "text": text, "main_task_summary": summary,
+              **({"title_hint": title[0]} if title and title[0] else {})}
+             for sid, turn, text, summary, *title in batch]
     batch_id = sha256(json.dumps(list(available)).encode()).hexdigest()[:16]
     try:
         rows = await _ask(llm, selected("method_extract", EXTRACT), {"user_turns": turns}, "signals",
@@ -131,7 +122,7 @@ async def _extract_batch(llm, batch):
         seen.add(key)
         per_turn[(sid, turn)] += 1
         result[sid, turn].append({"session_id": sid, "turn": turn, "quote": quote, "signal": signal, "kind": kind})
-    return [result[sid, turn] for sid, turn, _, _ in batch]
+    return [result[sid, turn] for sid, turn, *_ in batch]
 
 
 def _batches(rows):
@@ -167,8 +158,10 @@ class TurnSignalCache:
                 self.inflight.pop(row, None)
 
     async def get(self, llm, sources):
-        rows = list(dict.fromkeys((sid, turn["turn"], turn["text"], str(s.get("_summary") or "")[:300])
-                                  for sid, s in sources.items() for turn in user_turns(s)))
+        rows = list(dict.fromkeys(
+            (sid, turn["turn"], turn["text"], str(s.get("_summary") or "")[:300], title_hint(s))
+            for sid, s in sources.items() for turn in user_turns(s)
+        ))
         # Claim all missing turns before yielding to any other group.
         for batch in _batches(row for row in rows if row not in self.signals and row not in self.inflight):
             task = asyncio.create_task(self._load(llm, batch))
@@ -192,7 +185,8 @@ class TurnSignalCache:
 async def discover(llm, *, name, sessions, min_sessions, min_users, signal_cache=None):
     required_sessions = max(2, min_sessions)
     sources = {s["session_id"]: s for s in sessions if user_turns(s)}
-    if len({independent_session_id(s) for s in sources.values()}) < required_sessions:
+    tasks = task_groups(sources.values())
+    if len(set(tasks.values())) < required_sessions:
         return []
     if signal_cache is None:
         local = TurnSignalCache()
@@ -202,13 +196,19 @@ async def discover(llm, *, name, sessions, min_sessions, min_users, signal_cache
             await local.close()
     else:
         extracted = await signal_cache.get(llm, sources)
-    signals = {f"s{i}": {**row, "signal_id": f"s{i}"} for i, row in enumerate(extracted, 1)}
-    if len({independent_session_id(sources[r["session_id"]]) for r in signals.values()}) < required_sessions:
+    # One repeated user quote must not drown out independent decisions. Keep
+    # separate actions from the same quote and prefer a trace over a projection.
+    unique = {}
+    for row in sorted(extracted, key=lambda r: not sources[r["session_id"]].get("turns")):
+        key = (tasks[row["session_id"]], row["turn"], row["quote"], row["kind"], row["signal"])
+        unique.setdefault(key, row)
+    signals = {f"s{i}": {**row, "signal_id": f"s{i}"} for i, row in enumerate(unique.values(), 1)}
+    if len({tasks[r["session_id"]] for r in signals.values()}) < required_sessions:
         return []
     user_keys = {sid: evidence_user(source.get("user_alias"), source) for sid, source in sources.items()}
     labels = {key: f"user-{i}" for i, key in enumerate(sorted(set(user_keys.values()) - {""}), 1)}
     index = [{**r, "quote": r["quote"][:320], "signal": r["signal"][:240],
-              "parent": independent_session_id(sources[r["session_id"]]),
+              "parent": tasks[r["session_id"]],
               "user": labels.get(user_keys[r["session_id"]]),
               "has_replay_source": bool(sources[r["session_id"]].get("turns"))}
              for r in signals.values()]
@@ -223,7 +223,7 @@ async def discover(llm, *, name, sessions, min_sessions, min_users, signal_cache
             continue
         evidence = [signals[i] for i in dict.fromkeys(i for i in identifiers if isinstance(i, str) and i in signals)]
         relevant = [sources[r["session_id"]] for r in evidence]
-        parents = {independent_session_id(s) for s in relevant}
+        parents = {tasks[s["session_id"]] for s in relevant}
         users = {user_keys[r["session_id"]] for r in evidence} - {""}
         fields = {key: _text(row, key) for key in ("when", "procedure", "acceptance")}
         if (len(parents) < required_sessions or not all(fields.values())
@@ -231,14 +231,16 @@ async def discover(llm, *, name, sessions, min_sessions, min_users, signal_cache
             continue
         if len(users) >= max(1, min_users):
             scope = "cross_user" if len(users) > 1 else "cross_session_single_user"
-        elif not users and all(p.startswith("ma:") for p in parents):
+        elif not users and all(independent_session_id(s).startswith("ma:") for s in relevant):
             scope = "cross_session_identity_unknown"
         else:
             continue
         # Keep at least one row per distinct user and Session before trimming
         # repeated signals so higher thresholds remain provable in the plan.
-        by_user = {user_keys[r["session_id"]]: r for r in evidence if user_keys[r["session_id"]]}
-        by_parent = {independent_session_id(sources[r["session_id"]]): r for r in evidence}
+        by_parent = {}
+        for item in sorted(evidence, key=lambda r: not sources[r["session_id"]].get("turns")):
+            by_parent.setdefault(tasks[item["session_id"]], item)
+        by_user = {user_keys[r["session_id"]]: r for r in by_parent.values() if user_keys[r["session_id"]]}
         chosen = {r["signal_id"]: r for r in [*by_user.values(), *by_parent.values()]}
         methods.append({"methodology_id": f"method-{len(methods) + 1}", **fields,
                         "identity_scope": scope, "min_sessions": required_sessions,

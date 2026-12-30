@@ -11,8 +11,11 @@ from openai import APIError
 
 from team_skills.evolution.experience.evidence import excerpt, production_receipts, turn_evidence
 from team_skills.evolution.experience.notes import REQUEST_FRAMING, experience_filename
-from team_skills.evolution.methodology import MethodologyOutputError, _ask, _text, user_turns
+from team_skills.evolution.methodology import MethodologyOutputError, _ask, _text
 from team_skills.evolution.repository import digest
+from team_skills.evolution.requests import substantive, title_hint, user_turns
+from team_skills.evolution.session_processing import task_groups
+from team_skills.evolution.source_context import varying_instructions
 from team_skills.library.publication_policy import experience_path, safe_experience_markdown
 from team_skills.prompt_studio.catalog import effective_prompt
 from teamevolver.observability.langfuse import private_trace_content
@@ -23,34 +26,17 @@ logger = logging.getLogger(__name__)
 ADMISSION_VERSION = "three-user-turns-or-model-approval-v3"
 MIN_USER_TURNS = 3
 _APPROVAL_BATCH_SIZE = 8
-_REMINDER = re.compile(r"<system-reminder\b[^>]*>.*?</system-reminder>", re.I | re.S)
-_CONTINUATION = re.compile(
-    r"(?:(?:请)?继续(?:吧|执行|完成|上一个任务|之前的任务)?|接着做|"
-    r"(?:please )?continue(?: (?:the task|from where you left off))?|"
-    r"resume(?: (?:the task|from where you left off))?)[\s.!。！]*", re.I,
-)
-_AUTO_TEMPLATE = re.compile(
-    r"^(?:请继续执行该会话原来的用户需求|继续当前用户原先授权的任务|从当前会话的中断处继续原任务)"
-)
-_SYNTHETIC = {"system", "developer", "assistant", "tool", "scheduler", "automation",
-              "auto_continue", "automatic_continuation"}
 
 
 def experience_user_inputs(session):
     if "_experience_user_inputs" in session and not session.get("turns"):
-        return [row for row in session["_experience_user_inputs"] if not _AUTO_TEMPLATE.match(row["text"])]
+        return [row for row in session["_experience_user_inputs"] if substantive(row["text"])]
     raw = {i: turn for i, turn in enumerate(session.get("turns") or [], 1) if isinstance(turn, dict)}
     result = []
     for row in user_turns(session):
         number = row["turn"]
-        original = raw.get(number, {})
-        origin = str(original.get("prompt_role") or original.get("prompt_origin") or "").strip().lower()
-        if origin in _SYNTHETIC or original.get("is_auto_continuation") is True:
-            continue
-        text = _REMINDER.sub("", row["text"]).strip()
-        if text and not _CONTINUATION.fullmatch(text) and not _AUTO_TEMPLATE.match(text):
-            result.append({"turn": number, "text": excerpt(text, 1000),
-                           "preceding_response": excerpt(raw.get(number - 1, {}).get("response_text"), 380)})
+        result.append({"turn": number, "text": excerpt(row["text"], 1000),
+                       "preceding_response": excerpt(raw.get(number - 1, {}).get("response_text"), 380)})
     return result
 
 
@@ -104,9 +90,13 @@ async def distill(llm, *, name, sessions, published, current_ma_prompt=None, che
     if not sources:
         return []
     by_session = {sid: experience_user_inputs(s) for sid, s in sources.items()}
+    single = {sid for sid, turns in by_session.items() if len(turns) == 1}
     signals = {}
     evidence = []
     for sid, session in sources.items():
+        requests = {row["turn"]: row["text"] for row in by_session[sid]}
+        if not requests:
+            continue
         turns = session.get("turns") or []
         for index, turn in enumerate(turns):
             if not isinstance(turn, dict):
@@ -118,7 +108,7 @@ async def distill(llm, *, name, sessions, published, current_ma_prompt=None, che
             key = f"r{len(evidence) + 1}"
             signals[key] = {"session_id": sid, "turn": index + 1}
             evidence.append({"id": key, "turn": index + 1, "case": sid, "kind": "production",
-                             **turn_evidence(turn, receipts)})
+                             **turn_evidence(turn, receipts), "user": requests.get(index + 1, "")})
     covered = {(row["case"], row["turn"]) for row in evidence}
     while any(by_session.values()):
         for sid, items in by_session.items():
@@ -129,16 +119,18 @@ async def distill(llm, *, name, sessions, published, current_ma_prompt=None, che
                 continue
             key = f"s{len(evidence) + 1}"
             signals[key] = {"session_id": sid, "turn": turn["turn"]}
-            evidence.append({"id": key, "turn": turn["turn"], "case": sid,
+            # Non-media tasks may have a visible answer or a verified tool
+            # result without matching any specialized production receipt.
+            turns = sources[sid].get("turns") or []
+            outcome = turn_evidence(turns[turn["turn"] - 1], []) if turns else {}
+            evidence.append({"id": key, "turn": turn["turn"], "case": sid, **outcome,
                              "kind": "opening_request" if turn["turn"] == 1 else "followup",
                              "user": turn["text"], "preceding_response": turn["preceding_response"]})
     openings = opening_user_requests(sources.values())
-    opening_covered = {ref["session_id"] for ref in signals.values() if ref["turn"] == 1}
-    for index, (sid, query) in enumerate(openings.items(), 1):
-        if sid not in opening_covered:
-            key = f"q{index}"
-            signals[key] = {"session_id": sid, "turn": 1}
-            evidence.append({"id": key, "case": sid, "turn": 1, "kind": "opening_request", "user": query})
+    for row in evidence:
+        if row["case"] in single:
+            row["requires_result"] = True
+    evidence = [r for r in evidence if not r.get("requires_result") or _results(r)]
     if not evidence:
         return []
     return await distill_batches(llm, name=name, published=published, sources=sources,
@@ -159,12 +151,14 @@ async def distill_selected(llm, *, name, sessions, published, checkpoint=None, c
         ] for s in sessions
     }
     turns, signals = [], {}
+    requests = {s["session_id"]: {r["turn"]: r["text"] for r in experience_user_inputs(s)} for s in sessions}
 
     def add_turn(case, sid, item):
         number, turn = item
         ident = f"t{len(turns) + 1}"
         signals[ident] = {"session_id": sid, "turn": number}
-        turns.append({"id": ident, "case": case, "turn": number, **turn_evidence(turn)})
+        turns.append({"id": ident, "case": case, "turn": number, **turn_evidence(turn),
+                      "user": requests[sid].get(number, "")})
 
     for case, (sid, queue) in enumerate(indexed.items(), 1):
         if queue:
@@ -185,10 +179,45 @@ async def distill_selected(llm, *, name, sessions, published, checkpoint=None, c
                                  opening_requests=opening_user_requests(sessions), current_ma_prompt=current_ma_prompt)
 
 
+def _results(row):
+    """Return excerpts from this turn, excluding prompt echoes and failed tools."""
+    answer = row.get("assistant")
+    values = [answer] if answer != row.get("user") else []
+    for field in ("tool_receipts", "production_receipts"):
+        values.extend(receipt.get("result") for receipt in row.get(field, []))
+    return [value for value in values if isinstance(value, str) and value.strip()]
+
+
+def _grounded(note, required):
+    ids = note.get("signal_ids")
+    if not isinstance(ids, list):
+        return False
+    quotes = note.get("result_quotes")
+    for key in ids:
+        if not isinstance(key, str) or key not in required:
+            continue
+        quote = quotes.get(key) if isinstance(quotes, dict) else None
+        if not isinstance(quote, str) or not quote.strip() or not any(
+            quote.strip() in output for output in required[key]
+        ):
+            return False
+    return True
+
+
 async def distill_batches(llm, *, name, published, sources, evidence_key, prompt, signals, evidence, quotes,
                           checkpoint=None, track_recurrence=False, opening_requests=None, current_ma_prompt=None):
     """Review every input, shrinking slow windows and retaining completed notes on retry."""
     result, known = [], dict(published)
+    varying = varying_instructions(sources.values())
+    tasks = task_groups(sources.values())
+    labels = {}
+    for row in evidence:
+        sid = signals[row["id"]]["session_id"]
+        row["task_group"] = labels.setdefault(tasks[sid], len(labels) + 1)
+        if evidence_key == "signals" and (title := title_hint(sources[sid])):
+            row["title_hint"] = title
+        if sid in varying:
+            row["same_version_system_varies"] = True
 
     async def review(batch):
         selected = {row["id"]: signals[row["id"]] for row in batch}
@@ -213,8 +242,10 @@ async def distill_batches(llm, *, name, published, sources, evidence_key, prompt
         async def extract():
             with private_trace_content(bool(current_ma_prompt)):
                 proposed = await _ask(llm, prompt, payload, "notes")
+            required = {row["id"]: _results(row) for row in batch if row.get("requires_result")}
+            grounded = [note for note in proposed if _grounded(note, required)]
             return [{k: v for k, v in note.items() if k != "signal_ids"} for note in
-                    render_notes(known, sources, selected, proposed, [*quotes, *openings.values()],
+                    render_notes(known, sources, selected, grounded, [*quotes, *openings.values()],
                                  track_recurrence=track_recurrence)]
 
         try:

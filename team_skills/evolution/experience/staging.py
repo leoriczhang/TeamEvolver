@@ -15,7 +15,7 @@ from team_skills.evolution.experience.notes import (
 )
 from team_skills.evolution.experience.topics import apply_experience_topics
 from team_skills.evolution.methodology import MethodologyOutputError
-from team_skills.evolution.rebase import candidate_on_head, same_identity
+from team_skills.evolution.rebase import candidate_on_head, needs_experience_review, same_identity
 from team_skills.evolution.repository import digest
 from team_skills.library.bundle import diff_skill_bundles, encode_bundle_payload
 from team_skills.library.experience_index import sync_experience_index
@@ -68,7 +68,7 @@ async def stage_experience(conn, tx, *, tenant_id, head, published, notes, limit
                         head=head, published=published, limits=limits, actor=actor, command_id=command_id)
 
 
-async def _target(conn, tx, head, published):
+async def _target(conn, tx, head, published, *, distilling=False):
     name = head["name"]
     repo = CandidateRepository(tx)
     live = await repo.live_for_skill(conn, name)
@@ -76,6 +76,10 @@ async def _target(conn, tx, head, published):
         return repo, live, None, {}, "candidate_identity_changed"
     if live and (live["validate_task_id"].startswith("ma-skill:") or live["decision"].get("status") == "accepted"):
         return repo, live, None, {}, "publication_in_progress"
+    if distilling and needs_experience_review(live, head):
+        # Keep the new notes in the job record. A separate explicit review
+        # can resolve the old Candidate against the new contract.
+        return repo, live, None, {}, "draft_retained"
     target, fusion = (await candidate_on_head(conn, tx, item=live, head=head, latest=published)
                       if live else (published, {}))
     if live and has_experience_entry(published) and not has_experience_entry(target):
@@ -132,7 +136,7 @@ async def _topic_preview(
     tx = services.tx
     async with tx.tenant_tx(task.tenant_id) as conn:
         await services.tasks.require_current(conn, task)
-        repo, live, target, _, status = await _target(conn, tx, head, published)
+        repo, live, target, _, status = await _target(conn, tx, head, published, distilling=True)
         if status or (candidate_id and (live or {}).get("candidate_id") != candidate_id):
             return None
         _, prior, _, pending = await _experience_inputs(
@@ -198,7 +202,7 @@ async def stage_distilled_experience(
         baseline = await library.read_version_bundle(conn, head["name"], head["version"])
         if baseline != published:
             return None, "baseline_changed", None, {}, {}
-        repo, live, target, fusion, status = await _target(conn, tx, latest, baseline)
+        repo, live, target, fusion, status = await _target(conn, tx, latest, baseline, distilling=True)
         if status:
             return live, status, None, {}, {}
         if candidate_id and (live or {}).get("candidate_id") != candidate_id:

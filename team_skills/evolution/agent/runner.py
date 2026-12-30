@@ -35,7 +35,7 @@ from team_skills.evolution.agent.contract import (
 from team_skills.evolution.agent.tools import ToolContext, ToolRegistry, build_protocol_appendix
 from team_skills.evolution.experience.recurrence import CONTEXT_KEY, cites_recurrence
 from team_skills.evolution.kernel.enums import DecisionAction
-from team_skills.evolution.session_processing import supports_method
+from team_skills.evolution.session_processing import supports_method, task_groups
 from teamevolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size, dumps
 from teamevolver.prompts.skills.agent import (
     CANDIDATE_DISTINCTION_REQUIRED,
@@ -96,6 +96,29 @@ def _unreviewed_methods(plan, methods, sources):
                     and supports_method(method, ids, sources)):
                 valid.add(method["methodology_id"])
     return sorted({method["methodology_id"] for method in methods} - valid)
+
+
+def _unsupported_claims(decision, methods, ctx, *, limited=False):
+    """Check each claim, including when the planner falls back to the staged plan."""
+    by_id = {m["methodology_id"]: m for m in methods}
+    for claim in (decision.get("evidence_classification") or {}).get("team_skill", []):
+        if limited and not (isinstance(claim, dict) and (
+            claim.get("methodology_id") or (isinstance(claim.get("experience_path"), str) and claim["experience_path"])
+        )):
+            return ["身份未知时，每项正式改动都要引用独立来源支持的 methodology_id 或 experience_path。"]
+        if not isinstance(claim, dict):
+            continue
+        ids = claim.get("supporting_session_ids")
+        if method_id := claim.get("methodology_id"):
+            method = by_id.get(method_id) if isinstance(method_id, str) else None
+            if not method or not supports_method(method, ids, ctx.sessions_by_id):
+                return ["请为该方法引用满足门槛的独立来源，重复执行不能共证。无法支持时移除相应改动。"]
+        elif ids is not None:
+            if not isinstance(ids, list) or any(not isinstance(s, str) or s not in ctx.sessions_by_id for s in ids):
+                return ["请引用实际的来源会话 ID。"]
+            if len(ids) >= 2 and len(set(task_groups(ctx.sessions_by_id[s] for s in ids).values())) < 2:
+                return ["同一任务的重复执行或片段只能算一次，请核实独立依据。"]
+    return []
 
 
 def _unread_experiences(decision, leads, ctx):
@@ -334,6 +357,9 @@ async def run_skill_agent(
     ]
     from team_skills.evolution.source_context import contract_card, current_prompt_card
     methods = (evolution_context or {}).get("corroborated_methodologies") or []
+    limited = any((evolution_context or {}).get(flag) for flag in (
+        "methodology_identity_limited", "experience_identity_limited",
+    ))
     recurring = (evolution_context or {}).get(CONTEXT_KEY) or []
     rejections = (evolution_context or {}).get("recent_rejections") or []
     method_sources = {s["session_id"]: s for s in sessions if s.get("session_id")}
@@ -390,6 +416,7 @@ async def run_skill_agent(
     plan_action: Optional[str] = None
     plan_corrected = False
     method_skip_corrected = False
+    evidence_rejected = False
     audit = []
 
     def log_round(round_no: int, kind: str, **extra: Any) -> None:
@@ -612,8 +639,11 @@ async def run_skill_agent(
                           + ", ".join(missing)]
             elif methods:
                 normalized["methodology_reviews"] = decision["methodology_reviews"]
-        if not errors and recurring and normalized.get("action") != DecisionAction.SKIP:
-            errors = _unread_experiences(normalized, recurring, ctx)
+        if (not errors and stage != "merge"
+                and normalized.get("action") not in {DecisionAction.SKIP, DecisionAction.MERGE}):
+            errors = (_unsupported_claims(normalized, methods, ctx, limited=limited)
+                      or _unread_experiences(normalized, recurring, ctx))
+            evidence_rejected |= bool(errors)
         if not errors:
             finalized, errors = _accept_final(normalized, ctx, stage)
             if finalized is not None:
@@ -635,7 +665,9 @@ async def run_skill_agent(
         break
 
     fallback = _best_effort(stage, skill_name, ctx, plan_record)
-    if fallback and (not recurring or not _unread_experiences(fallback, recurring, ctx)):
+    if (fallback and not evidence_rejected
+            and not _unsupported_claims(fallback, methods, ctx, limited=limited)
+            and not _unread_experiences(fallback, recurring, ctx)):
         return {**fallback, "agent_audit": audit}
     if shortened:
         raise TimeoutError("Candidate planner exhausted its request budget without a valid decision")
