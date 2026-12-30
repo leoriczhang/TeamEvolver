@@ -44,7 +44,7 @@ def defaults(findings):
     by_text = {}
     for index, row in enumerate(findings, 1):
         rule = row.get("skill_rule") or f'{row["procedure"]} 验收时，{row["test"]} 适用边界为{row["limit"]}'
-        title = row.get("skill_title") or row["topic"]
+        title = row.get("skill_title") or row.get("topic") or "执行与验收"
         by_text.setdefault(rule, {"ids": [], "title": title, "text": rule, "before": ""})["ids"].append(index)
     return list(by_text.values())
 

@@ -1518,3 +1518,24 @@ async def test_existing_skill_research_is_separate_by_target_and_requires_local_
     assert planner.await_args.kwargs["context"]["external_research"]
     assert "__external_research__:existing" in {call.kwargs["key"] for call in branch.repo.save_branch.await_args_list}
     branch.candidates.create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_corroborated_research_is_materialized_in_candidate_entry_not_only_context(branch, monkeypatch):
+    method = {"methodology_id": "method-1", "identity_scope": "cross_user",
+              "evidence": [{"session_id": sid} for sid in ("s1", "s2")]}
+    branch.services.extras = {"skill_methodology_miner": AsyncMock(return_value=[method])}
+    supported = {"methodology_id": "method-1", "review": "checked", "topic": "首屏",
+                 "skill_title": "先做对照", "skill_rule": "保持相同输入，换一组数据后复测。"}
+    research = AsyncMock(return_value=[supported, {**supported, "methodology_id": "other", "skill_rule": "无关建议"}])
+    monkeypatch.setattr(cycle, "research", research)
+    answer = proposal()
+    answer["evidence_classification"]["team_skill"] = [
+        {"methodology_id": "method-1", "supporting_session_ids": ["s1", "s2"]}]
+    cases = [{"case_id": "held-out", "provenance": {"methodology_id": "method-1"}}]
+    await branch.run(AsyncMock(return_value=answer), AsyncMock(return_value=cases),
+                     config_overrides={"research_enabled": True, "auto_evaluate": False})
+    saved = branch.candidates.create.await_args.kwargs
+    text = saved["bundle"]["SKILL.md"].decode()
+    assert supported["skill_rule"] in text and "无关建议" not in text
+    assert saved["detail"]["research_links"][0]["sources"] == [supported]

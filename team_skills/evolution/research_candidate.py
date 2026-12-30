@@ -38,16 +38,18 @@ def planned_edits(result, material, files, base, context, sessions, limits):
     # IDs remain the one-based ordinals in the source report, even if a method was omitted.
     for index, row in enumerate(rows, 1):
         method = row.get("methodology_id")
-        if method not in allowed or not row.get("review") or not row.get("skill_rule"):
+        if method not in allowed or not row.get("review"):
+            continue
+        if not row.get("skill_rule") and not all(row.get(k) for k in ("topic", "procedure", "test", "limit")):
             continue
         try:
             line = format_line(defaults([row])[0])
             if line in base.get("SKILL.md", b"").decode().splitlines():
                 continue
-            if any(format_line(rule) == line for rule in links):
-                rule = next(e for e in links if format_line(e) == line)
+            if rule := next((e for e in links if format_line(e) == line), None):
                 rule["ids"].append(index)
                 rule["sources"].append(row)
+                rule["session_ids"] = list(dict.fromkeys(rule["session_ids"] + allowed[method]))
                 continue
             updated, (rule,) = insert_edits(files, [row], report_id=row.get("report_id", ""),
                                            session_ids=allowed[method])
@@ -196,9 +198,17 @@ async def propose_report(services, tenant, actor, *, job, revision, edits=None, 
                 }
                 if identity and not existing:
                     detail.update(baseline_bundle=encode_bundle_payload(base), baseline_identity=identity)
-                item = await candidates.create(
-                    conn, tenant_id=tenant, skill_name=name, bundle=files, limits=cfg.bundle_limits,
-                    proposed_action="update" if version else "create", base_version=version, actor=actor, detail=detail)
+                if existing:
+                    # As with point selection, the input is already validated. Do not migrate unrelated
+                    # legacy experience files, or overwrite user edits, while staging entrypoint text.
+                    item = await candidates.select_changes(
+                        conn, tenant_id=tenant, item=existing, bundle=files, actor=actor, detail=detail)
+                else:
+                    item = await candidates.create(
+                        conn, tenant_id=tenant, skill_name=name, bundle=files, limits=cfg.bundle_limits,
+                        proposed_action="update", base_version=version, actor=actor, detail=detail)
+                if item["tree_sha256"] != diff["after_tree_sha256"]:
+                    raise CandidateStateError("候选写入与预览文件不一致，未应用修改")
                 saved = {**summary, "candidate_id": item["candidate_id"], "candidate_revision": item["revision"]}
                 await history.save_branch(conn, tenant_id=tenant, command_id=job, key=APPLIED,
                                           session_ids=raw["session_ids"], result=saved)

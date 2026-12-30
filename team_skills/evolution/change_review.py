@@ -15,7 +15,12 @@ from team_skills.candidates.repository import CandidateStateError
 from team_skills.candidates.review_points import review_plan
 from team_skills.evolution.experience.notes import experience_title
 from team_skills.library.bundle import diff_skill_bundles
-from team_skills.library.publication_policy import changed_paths, experience_directory, experience_review_errors
+from team_skills.library.publication_policy import (
+    canonical_experience_path,
+    changed_paths,
+    experience_directory,
+    experience_review_errors,
+)
 from team_skills.library.repository import SkillLibraryError, validate_bundle
 
 
@@ -66,7 +71,13 @@ def prepare_selection(item, baseline, candidate, selected_ids, limits, edits=Non
     plan.check_links(bundle)
     if bundle == candidate:
         raise CandidateStateError("请至少修改或驳回一项，全部采纳可直接验证原候选")
-    if errors := experience_review_errors(baseline, bundle):
+    # Existing pinned drafts may predate the root experience directory. Selecting
+    # only SKILL.md points must not require a hidden move of those untouched files.
+    # Publication still validates the complete diff against the published version.
+    policy_base = baseline
+    if detail.get("research_links") and changed_paths(candidate, bundle) == {"SKILL.md"}:
+        policy_base = {**baseline, **{p: b for p, b in candidate.items() if canonical_experience_path(p) != p}}
+    if errors := experience_review_errors(policy_base, bundle):
         raise SkillLibraryError("；".join(errors))
     diff = diff_skill_bundles(baseline, bundle)
     paths = changed_paths(baseline, bundle)

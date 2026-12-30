@@ -18,7 +18,12 @@ from team_skills.candidates.point_context import fragment_locations
 from team_skills.library.bundle import diff_skill_bundles
 from team_skills.library.experience_index import HEADING, experience_link_target, sync_experience_index
 from team_skills.library.experience_paths import relocate_links
-from team_skills.library.publication_policy import changed_paths, experience_path, safe_experience_markdown
+from team_skills.library.publication_policy import (
+    canonical_experience_path,
+    changed_paths,
+    experience_path,
+    safe_experience_markdown,
+)
 from team_skills.library.repository import SkillLibraryError
 
 ENTRY = "SKILL.md"
@@ -309,14 +314,18 @@ def review_plan(baseline, bundle, manifest):
         if not header:
             return None
         seed[ENTRY] = header[0]
-    indexed = bool(_SECTION.search(target[ENTRY]))
+    # A legacy snapshot's index references its original paths. Rebuilding it with
+    # the root-only indexer would silently drop those references. Review those
+    # lines and their linked files together like other ordinary Markdown edits.
+    legacy = any(canonical_experience_path(p) != p for p in target)
+    indexed = bool(_SECTION.search(target[ENTRY])) and not legacy
     if indexed:
         for files in (seed, target):
             if match := _SECTION.search(files[ENTRY]):
                 files[ENTRY] = files[ENTRY][:match.start()].rstrip(b"\n") + b"\n"
         if seed[ENTRY].rstrip(b"\n") == target[ENTRY].rstrip(b"\n"):
             target[ENTRY] = seed[ENTRY]
-    elif _SECTION.search(seed[ENTRY]):
+    elif _SECTION.search(seed[ENTRY]) and not legacy:
         return None
     changes = []
     if seed[ENTRY] != target[ENTRY]:

@@ -222,3 +222,36 @@ def test_nested_cloud_write_is_accepted_or_reports_cloud_failure(fail):
     assert response.json() == (
         {"detail": "MA HTTP 503: CloudUnavailable"} if fail else {"status": "accepted", "job_id": "ma-skill:write"}
     )
+
+
+@pytest.mark.parametrize("pinned", [False, True])
+def test_ma_outage_keeps_pinned_candidate_readable_but_not_publishable(monkeypatch, pinned):
+    @asynccontextmanager
+    async def tenant_tx(tenant):
+        yield object()
+
+    detail = {"baseline_identity": {"connection_id": "abc"}, "baseline_bundle": {"files": ["SKILL.md"]}}
+    item = {"candidate_id": "story", "revision": 2, "detail": detail if pinned else {}}
+    monkeypatch.setattr(CandidateRepository, "get", AsyncMock(return_value=item))
+    monkeypatch.setattr(CandidateRepository, "require", AsyncMock(return_value=item))
+
+    class Unavailable:
+        async def load(self, *args, **kwargs):
+            raise MAError(401, "AuthenticationError")
+
+    services = SimpleNamespace(tx=SimpleNamespace(tenant_tx=tenant_tx),
+                               extras={"config_repo": object(), "cloud_skill_provider": Unavailable()})
+    router = candidates_router(services)
+    monkeypatch.setattr(candidates, "candidate_payload", AsyncMock(return_value={"candidate_revision": 2}))
+    install(router, services)
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def auth(request, call_next):
+        request.state.console_user = {"service_root": True, "id": "reviewer"}
+        return await call_next(request)
+
+    app.include_router(router)
+    client = TestClient(app)
+    assert client.get("/api/skill-candidates/story/detail").status_code == (200 if pinned else 503)
+    assert client.post("/api/skill-candidates/story/validate", json={}).status_code == 503

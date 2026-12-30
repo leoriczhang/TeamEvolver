@@ -207,3 +207,24 @@ def test_split_inside_an_unchanged_list_does_not_offer_the_blank_separator_for_r
     groups = candidate_review_groups({}, base, candidate)
     assert [g["title"] for g in groups] == ["First.", "Second."]
     assert sum("text" in f for g in groups for f in g["fragments"]) == 2
+
+
+def test_research_in_legacy_indexed_candidate_preserves_each_prior_note_and_can_be_rejected():
+    from team_skills.candidates.research_edits import insert_edits, link_review_points, reconcile
+    from team_skills.library.experience_index import HEADING
+
+    old, new = "references/experience/old.md", "references/experience/new.md"
+    index = f"{HEADING}\n\n- [{old}]({old})　适用场景：初版\n"
+    base = {ENTRY: _skill_md("demo", "Intro.\n\n" + index), old: b"# Existing"}
+    pending = {**base, ENTRY: _skill_md("demo", "Intro.\n\n" + index + f"- [{new}]({new})　适用场景：修订\n"),
+               new: b"# Added"}
+    edits = [{"title": "对照", "text": "在同一视角下比较前后结果。", "ids": [1, 2]}]
+    files, links = insert_edits(pending, [{}, {}], report_id="research:one", session_ids=["s1"], edits=edits)
+    detail = reconcile({"research_links": links}, files)
+    groups = link_review_points(candidate_review_groups(detail, base, files), detail)
+    changes = [g for g in groups if g.get("research")]
+    assert len(changes) == 1 and changes[0]["research"][0]["ids"] == [1, 2]
+    assert changes[0]["fragments"][0]["sources"] == [{"session_id": "s1"}]
+    original, _ = prepare(base, files, [g["id"] for g in groups if not g.get("research")], detail=detail)
+    assert original == pending
+    assert not reconcile({}, original, detail)["research_summary"]
