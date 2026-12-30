@@ -2,8 +2,9 @@ import { api } from "@/api/client";
 import UnifiedDiffView from "@/components/UnifiedDiffView";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, ChevronDown, PencilLine, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, MessageSquareText, PencilLine, RotateCcw, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import CandidatePointReader from "./CandidatePointReader";
 import type { BundleDiff, Candidate, CandidateChangeGroup } from "../api/client";
 import { readableExperienceLinks } from "../experiencePaths";
 
@@ -27,7 +28,11 @@ type Vote = "accept" | "reject" | "edit";
 type Draft = { vote: Vote; reason?: string; texts?: Record<string, string> };
 type Changes = Record<string, Draft>;
 
-function PointCard({ group, index, draft, onChange }: {
+function PointCard({ group, index, draft, onChange, activePoint, onSelect, disabled, readOnly }: {
+  activePoint: boolean;
+  onSelect: () => void;
+  disabled: boolean;
+  readOnly: boolean;
   group: CandidateChangeGroup;
   index: number;
   draft: Draft;
@@ -47,20 +52,32 @@ function PointCard({ group, index, draft, onChange }: {
   const option = "inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium " +
     "focus-within:ring-2 focus-within:ring-blue-400 hover:bg-white disabled:cursor-not-allowed";
   const active = "bg-white shadow-sm ring-1 ring-border";
-  return <article className={`min-w-0 rounded-xl border p-3 ${tone}`} aria-label={group.title}>
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="flex min-w-0 flex-[1_1_240px] items-start gap-2">
-        <span className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+  const sources = new Set(fragments.flatMap(f => (f.sources ?? []).map(r => r.session_id)));
+  const direct = fragments.some(f => f.source_scope === "point" || f.source_scope === "experience");
+  return <article className={`review-point ${tone}`} aria-label={group.title} data-active={activePoint}
+    onClick={() => { if (!activePoint) onSelect(); }}>
+    <button type="button" className="point-jump" aria-current={activePoint ? "true" : undefined}
+      aria-label={`定位第 ${index + 1} 项 · ${group.title}`} onClick={e => { e.stopPropagation(); onSelect(); }}>
+      <span className="flex min-w-0 flex-1 items-start gap-2">
+        <span className="point-number">
           {String(index + 1).padStart(2, "0")}
         </span>
-        <div className="min-w-0">
-          <h4 className="text-sm font-semibold leading-5 [overflow-wrap:anywhere]">{group.title}</h4>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {action}{type}{modified && vote !== "reject" && <span className="ml-2 text-blue-700">已修改</span>}
-            {group.reason && <span className="ml-2 [overflow-wrap:anywhere]">{group.reason}</span>}
-          </p>
-        </div>
-      </div>
+        <span className="min-w-0">
+          <strong className="block text-[13px] leading-5 [overflow-wrap:anywhere]">{group.title}</strong>
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span>{action}{type}</span>
+            {modified && vote !== "reject" && <span className="text-blue-700">已修改</span>}
+            {sources.size > 0 && <span className="inline-flex items-center gap-1">
+              <MessageSquareText size={12} />{sources.size} {direct ? "条来源" : "条修订参考"}
+            </span>}
+          </span>
+          {group.reason && <span className="mt-1 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {group.reason}
+          </span>}
+        </span>
+      </span>
+    </button>
+    {!readOnly && <fieldset className="min-w-0" disabled={disabled}>
       <div className="inline-flex shrink-0 gap-1 rounded-lg bg-surface-subtle p-1 text-muted-foreground"
         role="group" aria-label={`处理第 ${index + 1} 项`}>
         <button type="button" aria-pressed={vote === "accept"}
@@ -75,7 +92,6 @@ function PointCard({ group, index, draft, onChange }: {
           className={`${option} ${vote === "edit" ? active + " text-blue-700" : ""}`}
           onClick={() => onChange({ ...draft, vote: "edit" })}><PencilLine size={13} />修改</button>}
       </div>
-    </div>
     {modified && vote === "accept" && <div className="mt-2 space-y-1">
       {editable.filter(f => draft.texts?.[f.id] !== undefined).map(f =>
         <p key={f.id} className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 [overflow-wrap:anywhere]">
@@ -104,20 +120,16 @@ function PointCard({ group, index, draft, onChange }: {
         aria-label={`驳回原因 · ${group.title}`} placeholder="说明这条为什么不适用，供下一轮进化参考"
         onChange={e => onChange({ ...draft, reason: e.target.value })} />
     </label>}
-    <details className="group mt-2 text-xs">
-      <summary className="flex cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground">
-        <ChevronDown size={14} className="-rotate-90 group-open:rotate-0" />
-        查看原始差异 · {group.paths.length} 个文件
-      </summary>
-      <div className="mt-2"><ChangeDiff diff={group.diff} /></div>
-    </details>
+    </fieldset>}
   </article>;
 }
 
 export default function CandidateChangeSelection({
-  jobId, revision, groups, disabled, onDirtyChange, onApplied, onRejectAll,
+  jobId, revision, groups, disabled, onDirtyChange, onApplied, onRejectAll, candidate, readOnly = false,
 }: {
   jobId: string;
+  candidate?: Candidate;
+  readOnly?: boolean;
   revision: number;
   groups: CandidateChangeGroup[];
   disabled: boolean;
@@ -130,6 +142,34 @@ export default function CandidateChangeSelection({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [onlyChanged, setOnlyChanged] = useState(false);
+  const [cursor, setCursor] = useState({ id: groups[0]?.id, visit: 0 });
+  const list = useRef<HTMLDivElement>(null);
+  const visible = groups.filter(group => !onlyChanged || drafts[group.id]);
+  const activeIndex = Math.max(0, visible.findIndex(group => group.id === cursor.id));
+  const current = visible[activeIndex];
+  const fallback = [...new Set([...(candidate?.session_ids ?? []),
+    ...(candidate?.execution_provenance ?? []).flatMap(row => row.session_id ? [row.session_id] : [])])];
+  function select(id: string) {
+    setCursor(prev => ({ id, visit: prev.visit + 1 }));
+  }
+  useLayoutEffect(() => {
+    const box = list.current;
+    const item = box?.querySelector<HTMLElement>('[data-active="true"]');
+    if (!item || !box) return;
+    const reveal = () => {
+      const parent = box.getBoundingClientRect();
+      const child = item.getBoundingClientRect();
+      if (child.top < parent.top || child.bottom > parent.bottom) {
+        box.scrollTop += child.top - parent.top - 6;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(reveal);
+      observer.observe(box);
+      return () => observer.disconnect();
+    }
+  }, [current?.id, onlyChanged]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -204,11 +244,14 @@ export default function CandidateChangeSelection({
     }
   }
 
-  return <fieldset className="mb-4 min-w-0 space-y-3" disabled={disabled || working}>
-    <legend className="text-sm font-semibold">逐项审阅 · {groups.length} 项</legend>
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-      <p>默认保留全部要点。驳回会还原对应的原文，关联文件一起处理。</p>
-      {groups.length > 1 && selected.length > 0 && <button type="button" className="underline"
+  if (!current) return null;
+  return <div className="review-workspace">
+    <div className="point-workspace-bar">
+      <strong>改动要点 · {groups.length}</strong>
+      <span className="hidden text-xs text-muted-foreground lg:inline">↑ ↓ 切换要点</span>
+      {!readOnly && <span className="text-xs text-muted-foreground">默认保留全部要点，关联文件一起处理。</span>}
+      <fieldset disabled={disabled || working} className="ml-auto flex flex-wrap items-center gap-3 text-xs">
+      {!readOnly && groups.length > 1 && selected.length > 0 && <button type="button" className="text-muted-foreground hover:text-foreground"
         onClick={() => update(Object.fromEntries(groups.map(g => [g.id, { ...drafts[g.id], vote: "reject" }])))}>
         全部标为驳回
       </button>}
@@ -216,12 +259,30 @@ export default function CandidateChangeSelection({
         <input type="checkbox" checked={onlyChanged} onChange={e => setOnlyChanged(e.target.checked)} />
         只看已调整
       </label>}
+      </fieldset>
     </div>
-    <div className="max-h-[min(60vh,680px)] space-y-2 overflow-auto pr-1">
-      {groups.map((group, index) => onlyChanged && !drafts[group.id] ? null :
-        <PointCard key={group.id} group={group} index={index} draft={drafts[group.id] ?? { vote: "accept" }}
-          onChange={value => update({ ...drafts, [group.id]: value })} />)}
+    <div className="point-columns">
+      <div ref={list} className="point-list" role="region" aria-label="改动要点"
+        onKeyDown={event => {
+          if (!(event.target instanceof Element) || !event.target.closest(".point-jump")) return;
+          const delta = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+          if (!delta || !visible[activeIndex + delta]) return;
+          event.preventDefault();
+          select(visible[activeIndex + delta].id);
+          list.current?.querySelectorAll<HTMLButtonElement>(".point-jump")[activeIndex + delta]?.focus({ preventScroll: true });
+        }}>
+        {groups.map((group, index) => onlyChanged && !drafts[group.id] ? null :
+          <PointCard key={group.id} group={group} index={index} draft={drafts[group.id] ?? { vote: "accept" }}
+            activePoint={group.id === current.id} onSelect={() => select(group.id)}
+            disabled={disabled || working} readOnly={readOnly}
+            onChange={value => update({ ...drafts, [group.id]: value })} />)}
+      </div>
+      <CandidatePointReader key={current.id + ":" + cursor.visit} candidate={candidate} group={current}
+        fallback={fallback} edits={edits} index={groups.indexOf(current)}
+        first={activeIndex === 0} last={activeIndex === visible.length - 1}
+        onMove={delta => select(visible[activeIndex + delta].id)} />
     </div>
+    {!readOnly && <fieldset disabled={disabled || working} className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-subtle px-3 py-2.5">
       <p aria-live="polite" className="flex flex-wrap gap-3 text-xs font-medium tabular-nums">
         <span className="text-emerald-700">采纳 {selected.length - edited.size}</span>
@@ -255,5 +316,6 @@ export default function CandidateChangeSelection({
     </div>}
     {working && <p role="status" className="text-xs text-muted-foreground">正在处理所选改动…</p>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-  </fieldset>;
+    </fieldset>}
+  </div>;
 }

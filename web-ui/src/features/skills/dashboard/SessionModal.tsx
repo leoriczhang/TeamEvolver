@@ -20,7 +20,7 @@ import {
 } from "@/features/sessions/api/client";
 import { type EvidenceClassification } from "@/features/skills/api/client";
 import { fmtTime } from "@/lib/format";
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import SessionToolCalls from "./SessionToolCalls";
 import SessionStages from "./SessionStages";
 import SessionSkillVersions from "./SessionSkillVersions";
@@ -184,12 +184,16 @@ function EvidenceRouting({ value }: { value?: EvidenceClassification }) {
 export default function SessionModal({
   sid,
   initialTab,
+  initialTurn,
+  fromReview = false,
   open,
   onClose,
   canDistill = false,
 }: {
   sid: string | null;
   initialTab: SessTab;
+  initialTurn?: number;
+  fromReview?: boolean;
   open: boolean;
   onClose: () => void;
   canDistill?: boolean;
@@ -238,13 +242,15 @@ export default function SessionModal({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[92vh] w-[calc(100vw-24px)] min-w-0 !max-w-[1280px] overflow-x-hidden overflow-y-auto p-4 sm:p-5">
+      <DialogContent onEscapeKeyDown={fromReview ? onClose : undefined} className="max-h-[92vh] w-[calc(100vw-24px)] min-w-0 !max-w-[1280px] overflow-x-hidden overflow-y-auto p-4 sm:p-5">
         <DialogHeader>
           <DialogTitle>{tab === "detail" ? title : "会话详情"}</DialogTitle>
         </DialogHeader>
 
         {/* tabs */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className={`flex flex-wrap gap-1.5 ${fromReview ? "sticky -top-5 z-10 bg-popover py-2" : ""}`}>
+          {fromReview && <button type="button" onClick={onClose}
+            className="rounded-md border border-border bg-accent-soft px-3 text-xs font-medium">返回审阅</button>}
           {(["detail", "process"] as SessTab[]).map((t) => (
             <button
               key={t}
@@ -266,7 +272,7 @@ export default function SessionModal({
         ) : error ? (
           <ErrorText>加载失败：{error}</ErrorText>
         ) : tab === "detail" ? (
-          <DetailBody d={detail} archiveId={sid || ""} />
+          <DetailBody d={detail} archiveId={sid || ""} initialTurn={initialTurn} />
         ) : (
           <ProcessBody p={process} sid={sid || ""} />
         )}
@@ -275,12 +281,33 @@ export default function SessionModal({
   );
 }
 
-function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: string }) {
+function DetailBody({ d, archiveId, initialTurn }: {
+  d: SessionDetail | null; archiveId: string; initialTurn?: number;
+}) {
   const summary = d?.summary || {};
   const meta = d?.meta || {};
   const metrics = d?.metrics || {};
   const turns = d?.turns || [];
   const turnsPager = usePagedItems(turns);
+  const target = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  // Evidence uses one-based archive positions, which can differ from
+  // display turn numbers on imported or split conversations.
+  const focus = initialTurn && initialTurn > 0 && initialTurn <= turns.length ? initialTurn - 1 : -1;
+  useEffect(() => {
+    if (focus < 0 || focused.current) return;
+    const page = Math.floor(focus / turnsPager.pageSize) + 1;
+    if (turnsPager.page !== page) {
+      turnsPager.setPage(page);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (!target.current) return;
+      target.current.scrollIntoView?.({ block: "start" });
+      focused.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus, turnsPager.page, turnsPager.pageSize, turnsPager.setPage]);
   if (!d) return null;
   const sourceId = meta.ma_parent_session_id || d.runtime_context?.source_session_id;
   const references = {
@@ -364,6 +391,7 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
             <div className="flex items-center gap-2">
               <span className="font-semibold">会话原文</span>
               <Pill tone="blue">{turns.length} 轮</Pill>
+              {initialTurn && focus < 0 && <span>未找到引用的第 {initialTurn} 轮</span>}
             </div>
             <span className="text-muted-foreground">
               {d.turns_source === "archive" ? "来自归档快照" : "来自 Session payload"}
@@ -373,14 +401,17 @@ function DetailBody({ d, archiveId }: { d: SessionDetail | null; archiveId: stri
             {turnsPager.items.map((t, i) => (
               <div
                 key={`${t.turn_num ?? "turn"}-${turnsPager.start + i}`}
-                className="relative min-w-0 rounded-lg border border-border bg-background p-4 pl-5"
+                ref={turnsPager.start + i === focus ? target : undefined}
+                className={`relative min-w-0 rounded-lg border p-4 pl-5 ${turnsPager.start + i === focus
+                  ? "scroll-mt-16 border-violet-400 bg-violet-50/60 ring-1 ring-violet-300" : "border-border bg-background"}`}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent">
                       {t.turn_num != null ? t.turn_num : "?"}
                     </span>
-                    <span className="text-xs font-semibold">第 {t.turn_num != null ? t.turn_num : "?"} 轮</span>
+                    <span className="text-xs font-semibold">第 {t.turn_num ?? turnsPager.start + i + 1} 轮</span>
+                    {turnsPager.start + i === focus && <Pill tone="blue">要点引用</Pill>}
                     <span className="break-all text-xs text-muted-foreground">调用模型：{t.models?.join("、") || "未记录"}</span>
                     {t.archive_sources?.map((ref, j) => <a key={`${ref.session_id}:${ref.turn_num}`}
                       href={`?${new URLSearchParams({view:"dashboard",tenant:getActiveTenantId(),session_ref:ref.session_id})}`}

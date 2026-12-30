@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 
+from session_ingestion.queries import SessionQueries
 from team_replay.datasets.repository import DatasetRepository
 from team_replay.repository import ReplayRepository
+from team_skills.candidates.point_context import review_session_ids
 from team_skills.candidates.repository import CandidateRepository
 from team_skills.evolution.change_review import candidate_review_groups
 from team_skills.evolution.kernel.helpers import parse_skill_content
@@ -287,8 +289,18 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
              "actor": event["actor"], "at": event["created_at"].isoformat()}
             for event in events if event["detail"].get("change_selection")
         ]
-        if item["status"] == "open" and not detail.get("routing_merge"):
-            payload["change_groups"] = await asyncio.to_thread(candidate_review_groups, detail, baseline, bundle)
+        if not detail.get("routing_merge"):
+            groups = await asyncio.to_thread(candidate_review_groups, detail, baseline, bundle, events)
+            payload["change_groups"] = groups
+            if groups:
+                # Resolve titles and MA references once per detail read. The
+                # archive body is fetched only when a reviewer opens a Session.
+                ids = review_session_ids(groups, detail)
+                sources = await SessionQueries(tx).report_sources(conn, ids)
+                payload["review_sessions"] = {
+                    sid: {k: row[k] for k in ("session_id", "native_session_id", "title") if row.get(k)}
+                    for sid, row in sources.items()
+                }
     if disabled_replay is not None:
         paths = (item.get("validation_paths") or payload.get("changed_paths") or []) if compact else [
             f["path"] for f in diff["files"] if f["status"] != "unchanged"]

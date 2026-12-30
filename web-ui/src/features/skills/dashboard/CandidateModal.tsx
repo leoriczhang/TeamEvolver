@@ -536,11 +536,15 @@ export default function CandidateModal({
           <div className="text-xs text-muted-foreground">双方全部 Checklist 满足后才比较效率指标。</div>
         )}
     </>;
-    const changes = <>
-        {!readOnly && jobId && activeCand?.candidate_revision && changeGroups.length > 0 && (
+    const linked = !!(jobId && activeCand?.candidate_revision && changeGroups.length);
+    const points = <>
+        {linked && activeCand?.latest_base_version && <p className="point-stale">
+          线上已到 v{activeCand.latest_base_version}。请先重新评估以更新基线，再保存逐项选择。
+        </p>}
+        {jobId && activeCand?.candidate_revision && changeGroups.length > 0 && (
           <CandidateChangeSelection key={`${jobId}:${activeCand.candidate_revision}`} jobId={jobId}
             revision={activeCand.candidate_revision} groups={changeGroups} onDirtyChange={setSelectingChanges}
-            onRejectAll={onReject}
+            onRejectAll={onReject} candidate={activeCand} readOnly={readOnly}
             disabled={editing || saving || rejecting || evaluationRunning || publicationPending || !!activeCand.latest_base_version}
             onApplied={detail => {
               setSelectingChanges(false);
@@ -566,6 +570,8 @@ export default function CandidateModal({
             </li>)}
           </ul>
         </details>}
+    </>;
+    const changes = <>
         <SecTitle>
           技能包变更
           <InfoTip term="bundle" />
@@ -728,9 +734,20 @@ export default function CandidateModal({
         </details>}
     </>;
     bodyInner = <div className="candidate-steps">
-      <ReviewStep number="01" title="来源">{source}</ReviewStep>
-      <ReviewStep number="02" title="改动">{changes}</ReviewStep>
-      <ReviewStep number="03" title="验证">{validation}</ReviewStep>
+      <ReviewStep number="01" title="改动与来源">
+        {points}
+        {linked ? <>
+          <details className="point-more">
+            <summary>进化理由与全部来源</summary>
+            <div>{source}</div>
+          </details>
+          <details className="point-more">
+            <summary>完整技能包与正文对比</summary>
+            <div>{changes}</div>
+          </details>
+        </> : <>{source}{changes}</>}
+      </ReviewStep>
+      <ReviewStep number="02" title="验证">{validation}</ReviewStep>
     </div>;
   }
 
@@ -742,7 +759,7 @@ export default function CandidateModal({
     ? new Date(decidedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "";
   const content = <>
         {bodyInner}
-        {loaded && <ReviewStep number="04" title="发布">
+        {loaded && <ReviewStep number="03" title="发布">
           <div className="candidate-release-state">
             {decisionStatus === "published" ? <Pill tone="green">{publishedVersion == null ? "已发布 · 版本未记录" : `已发布 · v${publishedVersion}`}</Pill>
               : decisionStatus === "rejected" ? <Pill tone="red">已驳回</Pill>
@@ -819,7 +836,7 @@ export default function CandidateModal({
           : <Pill tone="amber">{activeEv ? "待评审" : "待验证"}</Pill>}
       </div>}
       {loaded && <nav className="candidate-detail-index" aria-label="候选详情目录">
-        {["来源", "改动", "验证", "发布"].map((label, idx) => <button key={label} type="button"
+        {["改动与来源", "验证", "发布"].map((label, idx) => <button key={label} type="button"
           onClick={() => document.getElementById(`candidate-step-0${idx + 1}`)?.scrollIntoView({ block: "start" })}>
           <span aria-hidden="true">0{idx + 1}</span>{label}
         </button>)}

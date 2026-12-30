@@ -14,6 +14,7 @@ from team_skills.candidates.change_selection import (
     recompose,
     resolve_groups,
 )
+from team_skills.candidates.point_context import fragment_locations
 from team_skills.library.bundle import diff_skill_bundles
 from team_skills.library.experience_index import HEADING, experience_link_target, sync_experience_index
 from team_skills.library.publication_policy import changed_paths, experience_path, safe_experience_markdown
@@ -276,13 +277,14 @@ class ReviewPlan:
 
     def review(self):
         rows = []
+        locations = fragment_locations(self)
         for group, row in zip(self.groups, projected_groups(self.groups), strict=True):
             fragments = []
-            for ident, _, part in self.fragments(group):
+            for ident, key, part in self.fragments(group):
                 if part.path == ENTRY and (part.old or b"").strip() == (part.new or b"").strip():
                     continue
                 text = _text(part)
-                fragments.append({"id": ident, "path": part.path,
+                fragments.append({"id": ident, "path": part.path, **locations.get(key, {}),
                                   "status": "added" if not part.old else "deleted" if not part.new else "modified",
                                   **({"text": text} if text is not None else {})})
             paths = row["paths"]

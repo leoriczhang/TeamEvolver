@@ -183,10 +183,12 @@ EVOLVE_FINAL_SCHEMA = """{"type": "final", "decision": {
 没有跨会话方法时，methodology_reviews 可为空。
 
 修订已发布 Skill 时，在 skill.change_groups 中标注用户可独立采纳的业务改动，格式：
-[{"title":"给数字补来源","reason":"会话中反复追问数字出处","changes":[
+[{"title":"给数字补来源","reason":"会话中反复追问数字出处","supporting_session_ids":["<来源会话 ID>"],"changes":[
   {"path":"SKILL.md","excerpt":"<该处实际新增或删除的、唯一的一小段原文>"},
   {"path":"references/source-template.md"}
 ]}]
+每组 supporting_session_ids 只列本轮 team_skill 依据里直接支持这项改动的原始归档 Session ID。
+无法核实对应关系就留空，不把整个候选的会话列表复制给每一项。
 从已发布版本到最终候选的每处差异都必须且只能属于一组。SKILL.md 中不同组用真实的新增或删除文本标记各处，
 不要引用未改动的标题或上下文；整份文件只属于一组时可省略 excerpt。其他文件按整文件归组。
 同一目的、互相引用或单独应用会破坏流程的改动归在同一组；无法安全拆分时用一组。"""

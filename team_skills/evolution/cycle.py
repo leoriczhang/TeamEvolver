@@ -825,7 +825,8 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                         }
                 groups = await plan_change_groups(
                     conn, library, head=head, base=published if material["name"] == name else None,
-                    bundle=candidate_bundle, proposal=result.get("skill") or {})
+                    bundle=candidate_bundle, proposal=result.get("skill"), provenance=record["execution_provenance"],
+                    claims=(result.get("evidence_classification") or {}).get("team_skill") or [])
                 candidate = await cands.create(
                     conn, tenant_id=task.tenant_id, skill_name=material["name"],
                     bundle=candidate_bundle, limits=config.bundle_limits,

@@ -68,9 +68,33 @@ export interface CandidateChangeSummary {
   paths: string[];
 }
 
+export interface PointSource {
+  session_id: string;
+  turn?: number;
+}
+
+export interface ReviewSession {
+  session_id: string;
+  native_session_id?: string;
+  title?: string;
+}
+
+export interface ReviewFragment {
+  id: string;
+  path: string;
+  status: BundleFileDiff["status"];
+  text?: string;
+  candidate_lines?: [number, number];
+  baseline_lines?: [number, number];
+  index_line?: number;
+  source_scope?: "point" | "experience" | "revision";
+  source_revision?: number;
+  sources?: PointSource[];
+}
+
 export interface CandidateChangeGroup extends CandidateChangeSummary {
   diff: BundleDiff;
-  fragments?: { id: string; path: string; status: BundleFileDiff["status"]; text?: string }[];
+  fragments?: ReviewFragment[];
 }
 
 export interface CandidateChangeSelection {
@@ -192,6 +216,7 @@ export interface Candidate {
   file_changes?: NonNullable<Candidate["candidate_skill"]>["file_changes"];
   bundle_diff?: BundleDiff;
   change_groups?: CandidateChangeGroup[];
+  review_sessions?: Record<string, ReviewSession>;
   change_selections?: CandidateChangeSelection[];
   changed_paths?: string[];
   static_validation?: StaticValidation;

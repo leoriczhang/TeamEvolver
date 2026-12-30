@@ -10,6 +10,7 @@ from team_skills.candidates.change_selection import (
     projected_groups,
     resolve_groups,
 )
+from team_skills.candidates.point_context import bind_group_sources, link_sources
 from team_skills.candidates.repository import CandidateStateError
 from team_skills.candidates.review_points import review_plan
 from team_skills.evolution.experience.notes import experience_title
@@ -18,16 +19,18 @@ from team_skills.library.publication_policy import changed_paths, experience_dir
 from team_skills.library.repository import SkillLibraryError, validate_bundle
 
 
-async def plan_change_groups(conn, library, *, head, base, bundle, proposal):
-    declarations = proposal.get("change_groups")
+async def plan_change_groups(conn, library, *, head, base, bundle, proposal, claims=(), provenance=()):
+    declarations = (proposal or {}).get("change_groups")
     if not head or not declarations:
         return {}
     if base is None:
         base = await library.read_version_bundle(conn, head["name"], head["version"])
-    # Promotions can delete notes and transfer their source attribution.
-    if any(map(experience_directory, changed_paths(base, bundle))):
-        return {}
-    return await asyncio.to_thread(compile_groups, base, bundle, declarations)
+    # Promotions can transfer note attribution. Keep the existing automatic
+    # partition for mixed packages, but retain verified point citations.
+    manifest = {}
+    if not any(map(experience_directory, changed_paths(base, bundle))):
+        manifest = await asyncio.to_thread(compile_groups, base, bundle, declarations)
+    return await asyncio.to_thread(bind_group_sources, manifest, declarations, claims, provenance, base, bundle)
 
 
 def candidate_group_manifest(detail, baseline, candidate):
@@ -40,9 +43,9 @@ def candidate_group_manifest(detail, baseline, candidate):
     return experience_addition_groups(baseline, candidate, titles) if titles else {}
 
 
-def candidate_review_groups(detail, baseline, candidate):
+def candidate_review_groups(detail, baseline, candidate, events=()):
     plan = review_plan(baseline, candidate, candidate_group_manifest(detail, baseline, candidate))
-    return plan.review() if plan else []
+    return link_sources(plan.review(), plan, detail, events) if plan else []
 
 
 def prepare_selection(item, baseline, candidate, selected_ids, limits, edits=None, rejection_reasons=None):
@@ -83,6 +86,11 @@ def prepare_selection(item, baseline, candidate, selected_ids, limits, edits=Non
                 "title": "关联改动", "reason": "重新编辑后需一起审阅",
                 "changes": [{"path": p} for p in sorted(paths)],
             }])
+    elif links := (detail.get("change_group_manifest") or {}).get("point_sources"):
+        # Do not attach an earlier citation to a different, edited paragraph.
+        keys = {part.key for g in selected for ident, _, part in plan.fragments(g) if ident not in edits}
+        manifest = {**manifest_for(baseline, bundle, []),
+                    "point_sources": [link for link in links if tuple(link["key"]) in keys]}
     edited = [g for g in selected if any(ident in edits for ident, _, _ in plan.fragments(g))]
     rejected = projected_groups(excluded)
     for group, row in zip(excluded, rejected, strict=True):

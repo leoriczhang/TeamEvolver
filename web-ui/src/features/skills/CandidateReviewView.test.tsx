@@ -244,9 +244,9 @@ describe("candidate replay state", () => {
     const navigate = vi.fn();
     render(<CandidateReviewView active canManage initialCandidateId="editing-case" onSelectCandidate={navigate} />);
     expect(await screen.findByRole("heading", { name: "film-production" })).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "来源" })).getByRole("link", { name: "候选来源 r4" })
+    expect(within(screen.getByRole("region", { name: "改动与来源" })).getByRole("link", { name: "候选来源 r4" })
       .getAttribute("href")).toContain("dataset=source-4");
-    expect(within(screen.getByRole("region", { name: "改动" })).getByText("with new delivery rules")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "改动与来源" })).getByText("with new delivery rules")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "验证" })).getByRole("button", { name: "开始验证" })).toBeTruthy();
     expect(mocks.api.mock.calls.some(([path]) => path.endsWith("/evaluate"))).toBe(false);
     const publication = within(screen.getByRole("region", { name: "发布" }));
