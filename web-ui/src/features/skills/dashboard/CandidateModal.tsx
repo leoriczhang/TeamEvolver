@@ -4,12 +4,7 @@ import { EntityReferences, SessionReference } from "@/components/EntityReference
 import { Empty,InfoTip,ListViewport,PaginationControls,Pill,usePagedItems } from "@/components/common";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-Dialog,
-DialogContent,
-DialogHeader,
-DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import CandidateTargets from "@/features/ma/CandidateTargets";
