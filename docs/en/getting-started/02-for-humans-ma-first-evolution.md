@@ -11,7 +11,7 @@ Say your teammates use MA to write weekly reports and twice have to ask which ta
 ## Generate and validate a Candidate
 
 1. Start with recent versions and recent Sessions for the same Skill. Verify the actual versions, when the Sessions happened and how many qualify. Use the tenant's configured evidence range and minimum independent Session and user counts.
-2. Open **Evolution Settings → Run Policy**, review the batch preview, and click **Run Evolution Now**. If no Candidate appears, check grouping and skip reasons in **Operations and Audit → Evolution Audit**.
+2. Open **Evolution Settings → Run Policy**, review the batch preview, and click **Run Evolution Now**. If no Candidate appears, check grouping and skip reasons in **Operations and Audit → Evolution History**.
 3. Open the change in **Evolution → Candidates** and check that the Session evidence supports citing a source for each key figure. Select [reference note checks or Replay](../concepts/04-true-replay.md) based on the files changed. You can keep publication manual for the first run.
 
 ## Publish and verify the version

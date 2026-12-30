@@ -51,14 +51,16 @@ const states: Record<string, [string, PillTone, string]> = {
   cancelled: ["已取消", "gray", "任务已取消"],
 };
 const outcomes: Record<string, string> = {
+  failed: "处理失败", partial: "部分完成", completed: "已完成", candidate: "已生成候选",
+  no_merge: "未归并", skipped: "已跳过", stopped: "已停止", empty: "没有可用结果", ready: "已就绪",
   already_staged: "已并入候选",
-  no_new_experience: "没有新增经验",
+  no_new_experience: "无新增经验",
   baseline_changed: "基线已变化",
   baseline_unavailable: "暂时无法读取基线",
   skill_unavailable: "Skill 不可用",
   skill_unmounted: "Skill 未挂载",
   stale: "候选已变更，当前任务已结束",
-  blocked: "验证受阻",
+  blocked: "处理受阻",
   evaluated: "已完成评估",
 };
 const errors: Record<string, string> = {
@@ -81,8 +83,31 @@ const stamp = new Intl.DateTimeFormat("zh-CN", {
   second: "2-digit", hour12: false,
 });
 const jobTime = (value?: string) => value && Number.isFinite(Date.parse(value)) ? stamp.format(new Date(value)) : "未记录";
-export const jobState = (job: Job) => states[job.status] || ["状态待确认", "gray", "等待状态同步"] as const;
-export const taskTitle = (job: Job) => titles[job.kind] || categories[job.category];
+export function jobState(job: Job): [string, PillTone, string] {
+  // The Worker can finish successfully while a business operation reports failure.
+  if (job.status === "succeeded" && job.outcome && outcomes[job.outcome]) {
+    const label = outcomes[job.outcome];
+    const tone = ["blocked", "failed", "baseline_unavailable", "skill_unavailable"].includes(job.outcome) ? "red"
+      : job.outcome === "partial" ? "amber"
+      : ["no_merge", "no_new_experience", "skipped", "stopped", "empty", "stale", "baseline_changed",
+         "skill_unmounted"].includes(job.outcome) ? "gray" : "green";
+    return [label, tone, label];
+  }
+  return states[job.status] || ["状态待确认", "gray", "等待状态同步"];
+}
+
+export function taskTitle(job: Pick<Job, "job_id" | "kind"> & Partial<Pick<Job, "category">>) {
+  if (job.kind === "skill.evolve") {
+    if (job.job_id.startsWith("routing:peers:")) return "归并联动检查";
+    if (job.job_id.startsWith("routing:auto:")) return "自动归并";
+    if (job.job_id.startsWith("routing:")) return "手动归并";
+    if (job.job_id.startsWith("research:")) return "外部研究";
+    if (job.job_id.startsWith("model-test:")) return "模型测试";
+    if (job.job_id.startsWith("evolve:auto:")) return "自动进化";
+    if (job.job_id.startsWith("evolve:retry:")) return "进化重试";
+  }
+  return titles[job.kind] || (job.category && categories[job.category]) || "后台任务";
+}
 const jobIcon = { experience: Sparkles, skill: Layers, replay: Beaker };
 
 function useJobPoll<T>(path: string, refresh: number, delay: number, until?: (value: T) => boolean) {
@@ -226,16 +251,17 @@ function TaskDrawer({ open, title, description, eyebrow, onClose, onRefresh, res
   </Dialog.Root>;
 }
 
-export function HistoricalTaskDrawer({ job, onClose, restoreFocus }: {
-  job: Job | null; onClose: () => void; restoreFocus: () => void;
+export function HistoricalTaskDrawer({ job, onClose, restoreFocus, children }: {
+  job: Job | null; onClose: () => void; restoreFocus: () => void; children?: ReactNode;
 }) {
   const [refresh, setRefresh] = useState(0);
   const detail = useJobPoll<Job>(job ? `/api/jobs/${encodeURIComponent(job.job_id)}/activity` : "", refresh, 4_000, jobFinished);
-  const current = detail?.value || job;
+  const current = detail?.value && job ? { ...job, ...detail.value } : job;
   return <TaskDrawer open={!!job} title={current ? taskTitle(current) : "运行历史"}
     description={current?.subject || (current ? categories[current.category] : "历史任务的执行记录")}
     eyebrow="运行历史" onClose={onClose} restoreFocus={restoreFocus} onRefresh={() => setRefresh(n => n + 1)}>
-    {detail?.error && <p className="running-notice" role="status">暂未取得最新状态，已保留日历上的任务记录。</p>}
+    {children}
+    {detail?.error && <p className="running-notice" role="status">暂未取得最新状态，已保留上次读取的任务记录。</p>}
     {current && <JobDetail key={current.job_id} job={current} pending={!detail?.value && !detail?.error} openProcess />}
   </TaskDrawer>;
 }
@@ -276,7 +302,7 @@ function JobDetail({ job, pending, openProcess = false }: { job: Job; pending: b
       </span>
       {quantitative ? <progress max={job.total} value={completed} aria-label="已处理回放用例" />
         : animated ? <progress aria-label="任务执行中，暂无法量化" />
-        : <span className={`running-progress-track${job.status === "succeeded" ? " running-progress-ended" : ""}`} aria-hidden="true" />}
+        : <span className={`running-progress-track${tone === "green" ? " running-progress-ended" : ""}`} aria-hidden="true" />}
       <span className="running-progress-caption">{pending ? "正在读取当前任务的运行详情…"
         : quantitative ? (full ? "用例已处理完，执行状态与验证结论分别记录。" : "按已保存的用例结果更新，未返回的用例不计入。")
         : done ? "状态来自任务的最终回执。" : "当前没有可量化的完成比例，按实际执行状态更新。"}</span>

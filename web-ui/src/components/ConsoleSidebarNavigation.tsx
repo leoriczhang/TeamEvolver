@@ -1,4 +1,4 @@
-import { ChevronDown, Settings } from "lucide-react";
+import { Activity, ChevronDown, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { navSections, type ViewKey } from "@/consoleNavigation";
@@ -24,6 +24,18 @@ export default function ConsoleSidebarNavigation({ view, onSelect, canView, open
   function section(group: Section) {
     const items = visible(group);
     if (!items.length) return null;
+    if (group.id === "operations") {
+      const current = items.some(item => item.key === view);
+      return <section key={group.id} className="sidebar-nav-section mb-1.5">
+        <button type="button" aria-label={group.label} title={group.label} aria-current={current ? "page" : undefined}
+          onClick={() => onSelect(items[0].key)}
+          className={cn("sidebar-nav-item flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-[13px] font-semibold",
+            current ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent")}>
+          <Activity className="size-4 shrink-0" aria-hidden="true" />
+          <span className="sidebar-item-label">{group.label}</span>
+        </button>
+      </section>;
+    }
     const GroupIcon = items[0].icon;
     return <section key={group.id} className="sidebar-nav-section mb-1.5" aria-label={group.label}>
       {group.collapsible ? <button type="button" className="sidebar-nav-item flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-[13px] font-semibold text-sidebar-foreground hover:bg-sidebar-accent"
@@ -39,7 +51,7 @@ export default function ConsoleSidebarNavigation({ view, onSelect, canView, open
         const missing = requiresOpenViking && openVikingMissing;
         return <button key={key} type="button" aria-current={view === key ? "page" : undefined}
           aria-label={missing ? `${label}（未配置 OpenViking）` : label}
-          title={missing ? `${label}：需先在运行状态中配置 OpenViking` : label}
+          title={missing ? `${label}：需先在运行总览中配置 OpenViking` : label}
           onClick={() => onSelect(key)}
           className={cn("sidebar-nav-item flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-[13px] font-semibold",
             view === key ? "bg-sidebar-primary text-sidebar-primary-foreground"

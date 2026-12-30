@@ -39,8 +39,8 @@ export default function EvolutionBatch({ active, revision, pendingSettings = fal
         const { status } = await api<{ status: string }>(`/api/jobs/${encodeURIComponent(job)}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         if (["succeeded", "failed", "cancelled"].includes(status)) {
-          setNotice(status === "succeeded" ? "上一轮已完成。结果可在「运行总览 → 进化审计」查看。" :
-            "上一轮未完成，请在「运行总览 → 进化审计」查看原因。");
+          setNotice(status === "succeeded" ? "上一轮已完成。结果可在「运行与审计 → 进化记录」查看。" :
+            "上一轮未完成，请在「运行与审计 → 进化记录」查看原因。");
           setPreview(null);
           setJob("");
           setReload(v => v + 1);
@@ -49,7 +49,7 @@ export default function EvolutionBatch({ active, revision, pendingSettings = fal
         setNotice("本轮已提交，正在等待结果。完成后会重新统计剩余会话。");
       } catch {
         if (controller.signal.aborted) return;
-        setNotice("暂时无法读取任务状态，正在重试。可在「运行总览 → 进化审计」查看。");
+        setNotice("暂时无法读取任务状态，正在重试。可在「运行与审计 → 进化记录」查看。");
       }
       timer = setTimeout(check, 5000);
     }

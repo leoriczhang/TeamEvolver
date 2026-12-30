@@ -1,13 +1,8 @@
 import { api } from "@/api/client";
 import { runSkillCommand } from "@/features/skills/api/skillJobs";
-import {
-Dot,
-ListViewport,
-PaginationControls,
-Panel,
-StatCard,
-usePagedItems,
-} from "@/components/common";
+import { Dot, Panel } from "@/components/common";
+import type { Navigate } from "@/consoleNavigation";
+import TaskActivity from "./TaskActivity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type UserProfile,type UsersListResp } from "@/features/admin/api/client";
@@ -16,7 +11,7 @@ import { type ReplayAdapterInfo } from "@/features/replay/api/client";
 import { type EvolveModelSettings,type SkillListResp,type StatusResp } from "@/features/skills/api/client";
 import { toastErr,toastOk } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { RefreshCw } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ChevronDown, CircleAlert, CircleHelp, RefreshCw } from "lucide-react";
 import { useCallback,useEffect,useRef,useState,type ReactNode } from "react";
 
 type LoggingStatus = {
@@ -29,9 +24,10 @@ type LoggingStatus = {
 
 type Check = {
   name: string;
-  ok: boolean;
+  ok: boolean | null;
   detail: string;
   action?: string;
+  configure?: () => void;
 };
 
 type SharingUpdate = {
@@ -48,11 +44,15 @@ export default function HealthView({
   user,
   onSharingConfigChange,
   activeTenantId,
+  navigate,
+  onOpenTaskLogs,
 }: {
   active: boolean;
   user?: UserProfile | null;
   onSharingConfigChange?: (config: SharingConfig) => void;
   activeTenantId?: string;
+  navigate?: Navigate;
+  onOpenTaskLogs?: (id: string) => void;
 }) {
   const [status, setStatus] = useState<StatusResp | null>(null);
   const [storage, setStorage] = useState<StorageStatus | null>(null);
@@ -65,10 +65,14 @@ export default function HealthView({
   const [sharing, setSharing] = useState<SharingConfig | null>(null);
   const [replay, setReplay] = useState<ReplayAdapterInfo | null>(null);
   const [logs, setLogs] = useState<LoggingStatus | null>(null);
-  const [loading, setLoading] = useState(false);
-  const loaded = useRef(false);
+  const [loading, setLoading] = useState(true);
+  const [checked, setChecked] = useState<Date>();
+  const [missing, setMissing] = useState<string[]>([]);
+  const [taskRefresh, setTaskRefresh] = useState(0);
+  const sequence = useRef(0);
 
   const refresh = useCallback(async () => {
+    const id = ++sequence.current;
     setLoading(true);
     try {
       const [h, st, sto, mdl, us, sk, sess, cands, shr, replayInfo, logInfo] = await Promise.allSettled([
@@ -78,7 +82,7 @@ export default function HealthView({
         api<EvolveModelSettings>("/api/model-settings"),
         api<UsersListResp>("/api/users"),
         api<SkillListResp>("/api/skills"),
-        api<{ sessions: any[]; total?: number }>("/api/sessions/page?limit=1&offset=0"),
+        api<{ sessions: any[]; total?: number }>("/api/sessions/page?grouped=true&limit=1&offset=0"),
         api<{ candidates: any[]; total?: number }>(
           "/api/skill-candidates?compact=true&limit=1&offset=0"
         ),
@@ -86,155 +90,96 @@ export default function HealthView({
         api<ReplayAdapterInfo>("/api/replay-adapter"),
         user?.platform_role === "platform_admin" ? api<LoggingStatus>("/api/logging/status") : Promise.resolve(null),
       ]);
-      setHealth(h.status === "fulfilled" ? h.value : health);
-      setStatus(st.status === "fulfilled" ? st.value : status);
-      // Keep the last good payload on per-check failure: under evolution load
-      // an individual probe may time out; that must not flip a healthy check
-      // to "无法读取" (false alarm).
-      setStorage(sto.status === "fulfilled" ? sto.value : storage);
-      setModel(mdl.status === "fulfilled" ? mdl.value : model);
-      setUsers(us.status === "fulfilled" ? us.value.users || [] : users);
-      setSkills(sk.status === "fulfilled" ? sk.value : skills);
+      if (id !== sequence.current) return;
+      const results = { "控制台服务": h, "服务就绪": st, "对象存储": sto, "进化模型": mdl, "租户成员": us,
+        "团队技能库": sk, "会话": sess, "候选": cands, "OpenViking": shr, "回放配置": replayInfo, "服务日志": logInfo };
+      setMissing(Object.entries(results).filter(([, result]) => result.status === "rejected").map(([label]) => label));
+      if (h.status === "fulfilled") setHealth(h.value);
+      if (st.status === "fulfilled") setStatus(st.value);
+      if (sto.status === "fulfilled") setStorage(sto.value);
+      if (mdl.status === "fulfilled") setModel(mdl.value);
+      if (us.status === "fulfilled") setUsers(us.value.users || []);
+      if (sk.status === "fulfilled") setSkills(sk.value);
       if (shr.status === "fulfilled") {
         setSharing(shr.value);
         onSharingConfigChange?.(shr.value);
       }
       if (replayInfo.status === "fulfilled") setReplay(replayInfo.value);
-      setLogs(logInfo.status === "fulfilled" ? logInfo.value : null);
-      setArchivedSessionCount(
-        sess.status === "fulfilled"
-          ? sess.value.total ?? null
-          : archivedSessionCount
-      );
-      setCandidateCount(
-        cands.status === "fulfilled"
-          ? Number(cands.value.total ?? (cands.value.candidates || []).length)
-          : candidateCount
-      );
+      if (logInfo.status === "fulfilled") setLogs(logInfo.value);
+      if (sess.status === "fulfilled") setArchivedSessionCount(sess.value.total ?? null);
+      if (cands.status === "fulfilled") setCandidateCount(cands.value.total ?? null);
+      setChecked(new Date());
     } catch (e: any) {
       toastErr("健康检查失败", e.message);
     } finally {
-      setLoading(false);
+      if (id === sequence.current) setLoading(false);
     }
-  }, [
-    user?.role,
-    user?.platform_role,
-    candidateCount,
-    health,
-    model,
-    onSharingConfigChange,
-    archivedSessionCount,
-    sharing,
-    skills,
-    status,
-    storage,
-    users,
-  ]);
+  }, [user?.platform_role, onSharingConfigChange]);
 
   useEffect(() => {
-    if (!active) {
-      loaded.current = false;
-      return;
-    }
-    if (!loaded.current) {
-      loaded.current = true;
-      refresh();
-    }
+    if (active) void refresh();
+    return () => { sequence.current++; };
   }, [active, activeTenantId, refresh]);
 
-  // Force a reload when the tenant changes (the view stays mounted).
-  useEffect(() => {
-    loaded.current = false;
-    if (active) {
-      loaded.current = true;
-      refresh();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTenantId]);
-
-  const skillBackend =
-    skills?.skill_backend === "postgres"
-      ? "PostgreSQL"
-      : skills?.skill_backend === "viking"
-        ? "OpenViking"
-        : skills?.skill_backend === "local"
-          ? "本地对象存储"
-          : "未知";
-  const skillDelivery = "Agent 拉取";
-
+  const skillBackend = skills?.skill_backend === "postgres" ? "PostgreSQL"
+    : skills?.skill_backend === "managed-agents" ? "方舟 MA"
+    : skills?.skill_backend === "viking" ? "OpenViking" : skills?.skill_backend === "local" ? "本地对象存储" : "未知";
+  const skillDelivery = skills?.delivery_mode === "cloud" ? "云端管理" : "Agent 拉取";
+  const alive = health?.status === "ok" || health?.ok === true;
+  const pg = storage?.effective_backend === "postgres" || storage?.backend === "postgres";
+  const storageLabel = !storage ? "未读取" : pg ? "PostgreSQL" : storage.fallback_active ? "已回退到本地存储"
+    : storage.effective_backend === "local" ? "内置本地存储" : "OpenViking";
   const checks: Check[] = [
-    ...(user?.platform_role === "platform_admin" ? [{
-      name: "服务日志",
-      ok: logs?.file_state === "active" || logs?.file_state === "disabled",
-      detail: logs ? (logs.file_state === "active"
-        ? `${logs.path} · 队列丢弃 ${logs.dropped_count} · 未落盘 ${logs.file_missed_count ?? 0}`
-        : logs.file_state === "degraded" ? `已降级为平台日志 · ${logs.last_write_error || "文件不可写"}`
-        : logs.file_state === "disabled" ? "文件输出已关闭，请查看平台日志" : "日志组件未初始化")
-        : "无法读取日志状态",
-      action: "日志配置为服务级；目录、轮转参数修改后重启生效",
-    } satisfies Check] : []),
     {
       name: "控制台服务",
-      ok: health?.status === "ok" || health?.ok === true,
-      detail: (health?.status === "ok" || health?.ok === true) ? "52127 服务正常响应" : "无法确认 /healthz 状态",
+      ok: health && status?.ready !== undefined ? alive && status.ready : null,
+      detail: !health ? "无法确认服务状态" : !alive ? "服务未响应" : status?.ready === false
+        ? "服务暂未就绪" : status?.ready ? "可接收请求" : "服务有响应，就绪状态未知",
+      action: "刷新后仍未就绪，请检查 API 服务。",
     },
     {
       name: "对象存储",
-      ok: !!storage?.reachable,
-      detail: storage
-        ? storage.effective_backend === "postgres" || storage.backend === "postgres"
-          ? `PostgreSQL · ${storage.reachable ? "可达" : "不可达"}`
-          : storage.fallback_active
-          ? `内置本地存储（回退）· OpenViking ${storage.deployment === "local" ? "自建" : "火山云"}不可达`
-          : storage.effective_backend === "local"
-            ? `内置本地存储 · ${storage.mirror_enabled ? `技能镜像到 OpenViking${storage.mirror?.backlog ? `（积压 ${storage.mirror.backlog}）` : ""}` : "OpenViking 仅作技能镜像目标"}`
-            : `OpenViking · ${storage.deployment === "local" ? "自建" : "火山云"} · ${storage.reachable ? "可达" : "不可达"}`
-        : "无法读取 /storage/status",
-      action: storage?.fallback_active
-        ? `OpenViking 暂不可用，数据正写入本地存储${storage.local_root ? `（${storage.local_root}）` : ""}；恢复后新数据自动回到 OpenViking，停机期间的本地数据不会自动回传`
-        : storage?.reachable
-          ? undefined
-          : storage?.effective_backend === "postgres" || storage?.backend === "postgres"
-            ? "检查 PostgreSQL 连接与存储池状态"
-          : storage?.deployment === "local"
-            ? "确认自建 openviking-server 已启动且网络可达（Endpoint 覆盖地址是否正确）"
-            : "检查火山云 OpenViking Key 与网络连通",
+      ok: storage ? !!storage.reachable && !storage.fallback_active && (!storage.pg || !!storage.pg.reachable) : null,
+      detail: storage ? storageLabel + (storage.fallback_active ? "" : storage.reachable ? " · 可达" : " · 不可达")
+        : "无法读取存储状态",
+      action: pg ? "检查数据库连接和存储池状态。" : storage?.fallback_active
+        ? "检查 OpenViking 连接。停机期间的本地数据不会自动回传。" : "请检查存储配置与网络。",
     },
     {
       name: "进化模型",
-      ok: !!model?.model && !!model?.base_url && !!model?.api_key_present,
-      detail: model ? `${model.model || "未配置模型"} · ${model.api_key_present ? "Key 已配置" : "Key 未配置"}` : "无法读取模型配置",
-      action: user?.role === "admin" ? "到模型配置页补齐模型名、Base URL 和 API Key" : "联系管理员检查模型配置",
-    },
-    ...(storage?.pg
-      ? [
-          {
-            name: "PostgreSQL 存储池",
-            ok: !!storage.pg.reachable,
-            detail:
-              `${storage.pg.reachable ? "可达" : "不可达"} · 延迟 ${storage.pg.ping_ms ?? "—"}ms · 连接 ${storage.pg.pool_idle ?? 0}/${storage.pg.pool_size ?? 0} 空闲 · 池上限 ${storage.pg.pool_max ?? "—"} · 租户 ${storage.pg.tenant_id || "default"}`,
-            action: storage.pg.reachable
-              ? undefined
-              : "PG 不可达：检查数据库网络与连接配置",
-          } satisfies Check,
-        ]
-      : []),
-    {
-      name: "用户注册表",
-      ok: users.length > 0,
-      detail: `${users.length} 个可见用户`,
-      action: users.length ? undefined : "请检查当前租户的成员关系",
+      ok: model ? !!model.model && !!model.base_url && !!model.api_key_present : null,
+      detail: model ? model.model || "尚未选择模型" : "无法读取模型配置",
+      action: "请核对模型、服务地址及密钥。",
+      configure: () => navigate?.("evolution-settings", { settingsTab: "models" }),
     },
     {
-      name: "团队技能库",
-      ok: !!skills,
-      detail: skills ? `${skills.skills.length} 个团队技能 · ${skillBackend} · ${skillDelivery}` : "无法读取技能列表",
+      name: "租户成员", ok: checked ? users.length > 0 : null, detail: `${users.length} 个可见用户`,
+      action: "请检查当前租户的成员关系。", configure: () => navigate?.("tenant-settings"),
     },
-
+    {
+      name: "团队技能库", ok: skills?.skills ? true : null,
+      detail: skills ? skillBackend + " · " + skillDelivery : "无法读取技能列表",
+      action: "请检查技能库连接。", configure: () => navigate?.("skills"),
+    },
   ];
-
-  const okCount = checks.filter((c) => c.ok).length;
-  const checksPager = usePagedItems(checks);
+  if (user?.platform_role === "platform_admin") {
+    checks.push({
+      name: "服务日志", ok: logs?.file_state ? ["active", "disabled"].includes(logs.file_state) : null,
+      detail: logs?.file_state === "active" ? "正在写入文件" : logs?.file_state === "disabled" ? "仅写入平台日志"
+        : logs?.file_state === "degraded" ? "文件写入已降级" : "无法确认日志状态",
+      action: "请检查日志目录和写入权限。",
+    });
+  }
+  for (const check of checks) {
+    if (missing.includes(check.name) || (check.name === "控制台服务" && missing.includes("服务就绪"))) {
+      check.ok = null;
+    }
+  }
+  const issues = checks.filter(check => check.ok === false);
+  const unknown = checks.filter(check => check.ok === null);
+  const heading = !checked ? "正在检查服务" : issues.length ? `${issues.length} 项检查需处理`
+    : unknown.length ? `${unknown.length} 项状态待确认` : "服务检查通过";
+  const Signal = !checked ? CircleHelp : issues.length ? CircleAlert : unknown.length ? CircleHelp : CheckCircle2;
 
   const isAdmin = user?.role === "admin";
 
@@ -254,96 +199,73 @@ export default function HealthView({
     [refresh]
   );
 
-  return (
-    <div className="mx-auto max-w-[1120px] px-[22px] py-[22px]">
-      <div className="mb-5 flex justify-end">
-        <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
-          <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
-          {loading ? "检查中…" : "刷新"}
+  return <div className="ops-overview">
+    <div className="ops-summary">
+      <div className="ops-check-result" data-status={!checked ? "loading" : issues.length ? "error" : unknown.length ? "unknown" : "ok"}>
+        <Signal aria-hidden size={19} />
+        <strong role="status">{heading}</strong>
+        {checked && <span>{checks.length - issues.length - unknown.length} / {checks.length} 项</span>}
+      </div>
+      <div className="ops-refresh">
+        {checked && <span>检查于 {checked.toLocaleTimeString("zh-CN", { hour12: false })}</span>}
+        <Button variant="outline" size="sm" disabled={loading} onClick={() => { setTaskRefresh(n => n + 1); void refresh(); }}>
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} />刷新
         </Button>
       </div>
-
-      <div className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3.5">
-        <StatCard label="健康项" value={`${okCount}/${checks.length}`} />
-        <StatCard label="运行状态" value={status ? (status.running ? "进化中" : "空闲") : "不可达"} />
-        <StatCard label="已归档会话" value={archivedSessionCount ?? "—"} />
-        <StatCard label="待评审候选" value={candidateCount ?? "—"} />
-        <StatCard label="注册技能" value={status?.registered_skills ?? "—"} />
-      </div>
-
-      <Panel title="健康检查" count={`${checks.length} 项`}>
-        <ListViewport>
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                {["状态", "检查项", "详情", "建议动作"].map((h) => (
-                  <th key={h} className="border-b border-line px-4 py-2.5 text-left text-xs font-semibold text-muted-foreground">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {checksPager.items.map((c) => (
-                <tr key={c.name}>
-                  <Td><Dot state={c.ok ? "on" : "err"} /></Td>
-                  <Td><span className="font-semibold">{c.name}</span></Td>
-                  <Td>{c.detail}</Td>
-                  <Td>{c.action || <span className="text-muted-foreground">—</span>}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ListViewport>
-        <PaginationControls {...checksPager} onPageChange={checksPager.setPage} />
-      </Panel>
-
-      {replay && <Panel title="Replay 运行环境">
-        <div className="space-y-2 p-4 text-sm">
-          <p>{replay.configured && replay.enabled ? `已绑定：${replay.file}` : "尚未绑定可用的运行环境。"}</p>
-          <a className="text-xs text-accent underline" href="?view=evolution-settings&settings_tab=replay">在进化设置管理回放</a>
-        </div>
-      </Panel>}
-
-      <DeploymentPanel
-        sharing={sharing}
-        isAdmin={isAdmin && user?.platform_role === "platform_admin"}
-        onSave={saveDeployment}
-      />
-
-      <Panel title="关键配置概览">
-        <div className="grid gap-3 p-4 md:grid-cols-2">
-          <Info
-            label="存储后端"
-            value={
-              storage?.effective_backend === "postgres" || storage?.backend === "postgres"
-                ? "PostgreSQL"
-                : storage?.fallback_active
-                ? "内置存储 · 回退中"
-                : storage?.effective_backend === "local"
-                  ? "内置本地存储"
-                  : `OpenViking · ${storage?.deployment === "local" ? "自建" : "火山云"}`
-            }
-            state={storage?.reachable ? "on" : "err"}
-          />
-          <Info
-            label="技能镜像"
-            value={
-              storage?.mirror_enabled
-                ? `开启 → OpenViking${storage.mirror?.backlog ? `（积压 ${storage.mirror.backlog}）` : ""}`
-                : "关闭"
-            }
-            state={storage?.mirror_enabled ? "on" : "off"}
-          />
-          <Info label="存储命名空间" value={storage?.namespace || "未返回"} />
-          <Info label="模型" value={model?.model || "未配置"} state={model?.model ? "on" : "err"} />
-          <Info label="模型 Base URL" value={model?.base_url || "未配置"} />
-          <Info label="团队 Skill 注册表" value={`${skillBackend} · ${skillDelivery}`} state={skills ? "on" : "err"} />
-          <Info label="当前登录角色" value={user?.platform_role === "platform_admin" ? "平台超级管理员" : isAdmin ? "租户管理员" : "普通成员"} state={isAdmin ? "on" : "off"} />
-        </div>
-      </Panel>
     </div>
-  );
+    {!!missing.length && <p className="ops-warning" role="alert">
+      {missing.join("、")}未能更新，已有数据保留上次结果。
+    </p>}
+    <div className="ops-columns" data-problem={issues.length > 0}>
+      {navigate && <TaskActivity activeView={active} refresh={taskRefresh} navigate={navigate} onOpenTaskLogs={onOpenTaskLogs} />}
+      <div className="ops-side">
+        <section className="ops-panel" aria-label="服务检查">
+          <header><h2>服务检查</h2></header>
+          {!checked ? <p className="ops-empty">正在读取状态…</p> :
+          <table className="ops-checks"><tbody>
+            {[...issues, ...unknown, ...checks.filter(check => check.ok)].map(check => (
+              <tr key={check.name}>
+                <td><strong>{check.name}</strong><small>{check.ok === null && check.name === "对象存储" && storage ? "上次记录 · " : ""}{check.detail}</small>
+                  {check.ok === false && <small className="ops-advice">{check.action}
+                    {navigate && check.configure && <button onClick={check.configure} className="ops-link">去配置 <ArrowUpRight size={12} /></button>}
+                  </small>}
+                </td>
+                <td><span className="ops-state" data-tone={check.ok === null ? "gray" : check.ok ? "green" : "red"}>
+                  {check.ok === null ? "待确认" : !check.ok ? "需处理" : check.name === "进化模型" ? "已配置" : "正常"}
+                </span></td>
+              </tr>
+            ))}
+          </tbody></table>}
+        </section>
+        <section className="ops-panel ops-resources" aria-label="租户数据">
+          <header><h2>租户数据</h2></header>
+          {([["已归档会话", archivedSessionCount, "dashboard"], ["待审候选", candidateCount, "candidates"],
+            ["团队技能", skills?.skills?.length, "skills"]] as const).map(([label, count, key]) =>
+            <button key={key} onClick={() => navigate?.(key)}>{label}<strong>{count?.toLocaleString() ?? "—"}</strong>
+              <ArrowUpRight size={13} aria-hidden /></button>)}
+        </section>
+      </div>
+    </div>
+    <details className="ops-disclosure">
+      <summary><ChevronDown size={15} />系统配置与连接详情</summary>
+      <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Info label="存储后端" value={storageLabel} />
+        <Info label="存储命名空间" value={storage?.namespace || "未返回"} />
+        {storage?.pg && <Info label="PostgreSQL 存储池" value={`${storage.pg.reachable ? "可达" : "不可达"} · 延迟 ${storage.pg.ping_ms ?? "—"} ms · ${storage.pg.pool_idle ?? "—"}/${storage.pg.pool_size ?? "—"} 空闲 · 上限 ${storage.pg.pool_max ?? "—"}`} />}
+        <Info label="技能镜像" value={storage?.mirror_enabled ? `OpenViking · 积压 ${storage.mirror?.backlog ?? 0}` : "关闭"} />
+        <Info label="模型服务地址" value={model?.base_url || "未配置"} />
+        <Info label="模型密钥" value={model ? model.api_key_present ? "已配置" : "未配置" : "未读取"} />
+        <Info label="当前登录角色" value={user?.platform_role === "platform_admin" ? "平台管理员" : isAdmin ? "租户管理员" : "普通成员"} />
+        {logs?.file_state && <Info label="服务日志" value={`${logs.last_write_error || logs.path || "平台日志"} · 队列丢弃 ${logs.dropped_count ?? 0} · 未落盘 ${logs.file_missed_count ?? 0}`} />}
+        {replay && <Info label="回放环境" value={<>{replay.configured && replay.enabled ? replay.file : "未绑定"}
+          <button className="ops-link ml-2" onClick={() => navigate?.("evolution-settings", { settingsTab: "replay" })}>管理回放</button></>} />}
+      </div>
+    </details>
+    <details className="ops-disclosure">
+      <summary><ChevronDown size={15} />OpenViking 部署与目录检查</summary>
+      <DeploymentPanel sharing={sharing} isAdmin={isAdmin && user?.platform_role === "platform_admin"} onSave={saveDeployment} />
+    </details>
+  </div>;
 }
 
 function Info({ label, value, state }: { label: string; value: ReactNode; state?: "on" | "off" | "err" }) {
@@ -356,10 +278,6 @@ function Info({ label, value, state }: { label: string; value: ReactNode; state?
       <div className="break-all text-sm font-semibold">{value}</div>
     </div>
   );
-}
-
-function Td({ children }: { children: ReactNode }) {
-  return <td className="border-b border-line px-4 py-2.5 align-top text-sm">{children}</td>;
 }
 
 function DeploymentPanel({

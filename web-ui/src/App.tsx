@@ -2,22 +2,16 @@ import { api,getActiveTenantId,setActiveTenantId,setTenantHeaderAllowed } from "
 import { PageHeader } from "@/components/common";
 import ConsoleSearch from "@/components/ConsoleSearch";
 import ConsoleSidebarNavigation from "@/components/ConsoleSidebarNavigation";
-import { canViewSettingsTab, navSections, useConsoleLocation, type ViewKey } from "@/consoleNavigation";
+import OperationsWorkspace from "@/features/operations/OperationsWorkspace";
+import { isOperation, type OperationView, canViewSettingsTab, navSections, useConsoleLocation, type ViewKey } from "@/consoleNavigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { type AuthStatus,type UserProfile } from "@/features/admin/api/client";
-import IdentityAuditView from "@/features/admin/IdentityAuditView";
 import { LoginGate } from "@/features/admin/LoginGate";
 import { type SharingConfig } from "@/features/operations/api/client";
-import HealthView from "@/features/operations/HealthView";
-import ObservabilityView from "@/features/operations/ObservabilityView";
-import TaskLogsView from "@/features/operations/TaskLogsView";
 import OpenVikingWorkspaceView from "@/features/platform-docs/OpenVikingWorkspaceShell";
-import PlatformAssetsView from "@/features/platform-docs/PlatformAssetsView";
 import DatasetsView from "@/features/replay/DatasetsView";
-import SessionFilterView from "@/features/sessions/SessionFilterView";
-import AuditView from "@/features/skills/AuditView";
 import CandidateReviewView from "@/features/skills/CandidateReviewView";
 import CandidateReplayHistory from "@/features/replay/CandidateReplayHistory";
 import ConsoleHome from "@/features/skills/ConsoleHome";
@@ -42,8 +36,8 @@ import { useCallback,useEffect,useRef,useState,type ReactNode } from "react";
 
 type MiningViewKey = "mine-overview" | "mine-sources" | "mine-jobs";
 type StandaloneViewKey = Exclude<ViewKey, MiningViewKey | "home" | "dashboard" | "skills" | "evolution-calendar"
-  | "candidates" | "publications" | "replay-history" | "evolution-audit" | "filter-audit"
-  | "session-settings" | "evolution-settings" | "tenant-settings" | "task-logs">;
+  | "candidates" | "publications" | "replay-history" | OperationView
+  | "session-settings" | "evolution-settings" | "tenant-settings">;
 const MINE_PAGES: { key: MiningViewKey; page: MinePage }[] = [
   { key: "mine-overview", page: "overview" },
   { key: "mine-sources", page: "sources" },
@@ -62,7 +56,6 @@ type StandalonePageConfig = {
     user?: UserProfile | null;
     openVikingConfigured: boolean;
     openVikingConfigChecked: boolean;
-    onSharingConfigChange: (config: SharingConfig) => void;
     onNavigate: (view: ViewKey) => void;
     activeTenantId?: string;
   }) => ReactNode;
@@ -86,11 +79,6 @@ const STANDALONE_PAGES: StandalonePageConfig[] = [
     render: ({ activeTenantId }) => <DailyEvolutionReportView tenantId={activeTenantId || ""} />,
   },
   {
-    key: "identity-audit", title: "权限审计", description: "查看平台访问、成员和身份变更记录。",
-    badge: "平台治理", scope: "global",
-    render: ({ active }) => <IdentityAuditView active={active} />,
-  },
-  {
     key: "mine-knowledge-base",
     title: "知识库挖掘",
     description: null,
@@ -111,14 +99,6 @@ const STANDALONE_PAGES: StandalonePageConfig[] = [
     badge: "重回放验证",
     scope: "tenant",
     render: ({ active }) => <DatasetsView active={active} />,
-  },
-  {
-    key: "observability",
-    title: "链路观测",
-    description: "",
-    badge: "全局",
-    scope: "global",
-    render: ({ active, user }) => <ObservabilityView active={active} user={user} />,
   },
   {
     key: "memory-library",
@@ -144,29 +124,6 @@ const STANDALONE_PAGES: StandalonePageConfig[] = [
     badge: "OpenViking",
     scope: "tenant",
     render: ({ active, user }) => <OpenVikingWorkspaceView active={active} user={user} library="resources" />,
-  },
-  {
-    key: "platform",
-    title: "平台资产",
-    description: "自进化平台自己的存储：会话队列、候选技能、验证任务、记忆变更与 Skill Lab 等中间产物，Agent 无法引用，仅供平台运行与排查。",
-    badge: "平台内部",
-    scope: "tenant",
-    render: ({ active }) => <PlatformAssetsView active={active} />,
-  },
-  {
-    key: "health",
-    title: "运行状态",
-    description: "汇总服务、存储、模型、Agent、用户和技能状态，定位平台运行问题。",
-    badge: "平台治理",
-    scope: "tenant",
-    render: ({ active, user, onSharingConfigChange, activeTenantId }) => (
-      <HealthView
-        active={active}
-        user={user}
-        onSharingConfigChange={onSharingConfigChange}
-        activeTenantId={activeTenantId}
-      />
-    ),
   },
 ];
 
@@ -309,7 +266,7 @@ export default function App() {
     if (tenantId === activeTenantId) return;
     setActiveTenantId(tenantId);
     const url = new URL(window.location.href);
-    for (const key of ["candidate", "candidate_scope", "replay_run", "session_ref", "skill_ref", "skill_version", "skill_connection", "dataset", "replay"]) {
+    for (const key of ["candidate", "candidate_scope", "replay_run", "task_log_id", "session_ref", "skill_ref", "skill_version", "skill_connection", "dataset", "replay"]) {
       url.searchParams.delete(key);
     }
     window.location.assign(url.toString());
@@ -497,13 +454,9 @@ export default function App() {
           <div className="console-page-shortcut"><Button size="sm" variant="outline" onClick={() => navigate("candidates")}>返回候选</Button></div>
           <CandidateReplayHistory key={`${activeTenantId}:${replayRun ?? ""}`} initialRunId={replayRun} active />
         </>}
-        {canView(view) && view === "evolution-audit" && <AuditView key={activeTenantId} active
-          onOpenTaskLogs={canView("task-logs") ? id => navigate("task-logs", { taskLogId: id }) : undefined} />}
-        {canView(view) && view === "task-logs" && <>
-          <PageHeader title="日志查询" description="查询当前租户的任务执行、重试和模型校验记录。" badge="运行与审计" scope="tenant" />
-          <TaskLogsView key={`${activeTenantId}:${taskLogId ?? ""}`} initialTaskId={taskLogId} />
-        </>}
-        {canView(view) && view === "filter-audit" && <SessionFilterView key={activeTenantId} active />}
+        {isOperation(view) && <OperationsWorkspace key={`${activeTenantId}:${auth.user?.id}:${isAdmin}:${isPlatform}`}
+          view={view} canView={canView} navigate={navigate} user={auth.user} tenantId={activeTenantId}
+          onSharingConfigChange={applySharingConfig} taskLogId={taskLogId} />}
         {canView(view) && (view === "session-settings" || view === "evolution-settings" || view === "tenant-settings") && <>
           <PageHeader title={navItem?.label || "设置"} description={
             view === "session-settings" ? "选择会话来源，在本页完成连接和入库核对。" :
@@ -525,7 +478,6 @@ export default function App() {
                 user: auth.user,
                 openVikingConfigured,
                 openVikingConfigChecked,
-                onSharingConfigChange: applySharingConfig,
                 onNavigate: navigate,
                 activeTenantId,
               })}
@@ -549,12 +501,12 @@ function OpenVikingRequiredNotice({ onConfigure }: { onConfigure: () => void }) 
           当前尚未配置 OpenViking 服务凭据，或连接暂不可用。
         </p>
         <ol className="mt-3 list-decimal space-y-1 pl-5 text-[12.5px] leading-relaxed text-amber-800">
-          <li>前往「设置 → 运行状态」的 OpenViking 部署区域；</li>
+          <li>前往「运行与审计 → 运行总览」的 OpenViking 部署区域；</li>
           <li>选择部署方式（火山云 / 自建）并填写 Endpoint、Service Key；</li>
           <li>保存后返回本页，即可浏览与编辑资产。</li>
         </ol>
         <Button className="mt-4" size="sm" onClick={onConfigure}>
-          前往运行状态配置
+          前往运行总览配置
         </Button>
       </div>
     </div>

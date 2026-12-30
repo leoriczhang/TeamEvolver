@@ -16,10 +16,15 @@ Select your tenant after signing in. Platform administrators manage users and te
 | Connect Sessions | **Settings → Integration Center** for MA Collection, Data Source Pull, and Runtime Push |
 | Configure evolution | **Settings → Evolution Settings** for run policy, pipeline, models, Replay, and publication |
 | Manage tenants and users | **Settings → Tenants and Users** for membership and capacity, with platform accounts and tenants shown according to permissions |
-| Check jobs and skip reasons | **Operations and Audit → Runtime Status, Evolution Audit, Filter Audit**. Administrators can use **Task Logs** for failures and retries in the selected tenant. Platform administrators can also view Permission Audit and Tracing. |
+| Check jobs and skip reasons | Open **Operations and Audit → Evolution History**. Administrators can also use Overview, Session Filtering and Execution Logs. |
 | Turn materials into Skills or a knowledge base | **Skill Mining**, after configuring OpenViking |
 
-In **Evolution Audit**, open the task's logs to filter by its ID. The console keeps key Worker events for 14 days without requiring Langfuse or storing prompts or response text. Expand an evidence extraction error to see the model, batch, finish reason and validation result. Logs from before this feature was enabled are unavailable.
+## Operations and Audit
+
+- **Failed or waiting tasks.** Open **Overview** and filter for active tasks or those needing attention. Select a task to see its progress or open its logs. The list combines up to 50 active jobs with the latest 100 evolution, experience and validation records from the last seven days, deduplicated by task ID. A healthy service can still have failed jobs.
+- **Missing Candidates.** Search **Evolution History** by Skill, job or reason. Expand a row to inspect groups, thresholds and source Sessions. **Session Filtering** shows the original conversation and the reason for its classification. A valuable Session still needs to meet the evolution requirements.
+- **Investigating errors.** Expand an event in **Execution Logs** for details and suggested checks. Focus on one task or follow a retry, then return to the previous query. Logs are retained for 14 days without Langfuse. They exclude model inputs and outputs and do not cover jobs from before logging was enabled.
+- **Connections and access.** Expand the system and OpenViking settings at the bottom of **Overview**. **More Tools** includes platform assets. Platform administrators can also inspect permissions and configure tracing.
 
 ## Evolution prompt versions
 

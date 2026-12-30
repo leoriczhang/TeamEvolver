@@ -25,6 +25,7 @@ function endpointStatus() {
 
 async function renderHealth() {
   render(<HealthView active user={{ id: "admin", role: "admin", platform_role: "platform_admin" }} />);
+  fireEvent.click(screen.getByText("OpenViking 部署与目录检查"));
   await waitFor(() => expect(screen.getByLabelText("OpenViking Endpoint")).toHaveValue(
     sharing.endpoint ?? sharing.endpoint_override ?? "",
   ));
@@ -54,7 +55,7 @@ describe("HealthView OpenViking deployment", () => {
         return { backend: "postgres", effective_backend: "postgres", reachable: true, pg: { reachable: true } };
       }
       if (path === "/healthz") return { status: "ok" };
-      if (path === "/status") return { running: false };
+      if (path === "/status") return { role: "api", ready: true };
       if (path === "/api/model-settings") return { model: "test", base_url: "http://model", api_key_present: true };
       if (path === "/api/users") return { users: [{ id: "admin" }] };
       if (path === "/api/skills") return { skills: [], skill_backend: "postgres" };
@@ -64,6 +65,18 @@ describe("HealthView OpenViking deployment", () => {
     mockedCommand.mockResolvedValue({ openviking_dirs: report() });
   });
   afterEach(cleanup);
+
+  it("uses actual readiness and marks cached checks as unconfirmed when a refresh fails", async () => {
+    render(<HealthView active user={{ id: "admin", role: "admin" }} />);
+    expect(await screen.findByText("服务检查通过")).toBeVisible();
+    expect(screen.queryByText("空闲")).toBeNull();
+    expect(screen.queryByText(/52127/)).toBeNull();
+    storageFails = true;
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    expect(await screen.findByText("1 项状态待确认")).toBeVisible();
+    expect(screen.getByText("对象存储").closest("tr")).toHaveTextContent("待确认");
+    expect(screen.getByText("对象存储").closest("tr")).toHaveTextContent("PostgreSQL · 可达");
+  });
 
   it("loads the saved endpoint and keeps PostgreSQL health separate from unchecked OpenViking", async () => {
     await renderHealth();

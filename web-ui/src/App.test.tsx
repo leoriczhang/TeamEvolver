@@ -212,7 +212,7 @@ it("only lists accessible feature entries for ordinary members", async () => {
   const dialog = screen.getByRole("dialog", { name: "全局搜索" });
   const search = within(dialog).getByRole("combobox", { name: "搜索功能" });
   expect(within(dialog).getByRole("option", { name: /我的 Agent/ })).toBeVisible();
-  expect(within(dialog).queryByRole("option", { name: /日志查询|接入中心|技能挖掘/ })).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("option", { name: /执行日志|接入中心|技能挖掘/ })).not.toBeInTheDocument();
   fireEvent.change(search, { target: { value: "任务日志" } });
   expect(within(dialog).getByText(/没找到相关功能/)).toBeVisible();
   fireEvent.change(search, { target: { value: "个人 Key" } });
@@ -394,7 +394,7 @@ describe("original console functionality", () => {
     expect(await screen.findByText("model-body")).toBeVisible();
 
     openGroup(await nav(), "运行与审计");
-    fireEvent.click(within(await nav()).getByRole("button", { name: "进化审计" }));
+    fireEvent.click(operationsNav().getByRole("button", { name: "进化记录" }));
     app.unmount();
     render(<App />);
     expect(await screen.findByText("audit-body")).toBeVisible();
@@ -464,7 +464,7 @@ describe("original console functionality", () => {
     fireEvent.click(within(navigation).getByRole("button", { name: "资源库" }));
     expect(await screen.findByText("resources-library-body")).toBeVisible();
     openGroup(navigation, "运行与审计");
-    fireEvent.click(within(navigation).getByRole("button", { name: "平台资产" }));
+    fireEvent.click(await platformTools("平台资产"));
     expect(await screen.findByText("platform-assets-body")).toBeVisible();
   });
 
@@ -507,12 +507,9 @@ describe("original console functionality", () => {
     ).toBeVisible();
     openSettings(navigation);
     openGroup(navigation, "运行与审计");
-    expect(
-      within(navigation).getByRole("button", { name: "平台资产" }),
-    ).toBeVisible();
-    fireEvent.click(within(navigation).getByRole("button", { name: "平台资产" }));
+    fireEvent.click(await platformTools("平台资产"));
     expect(await screen.findByText("platform-assets-body")).toBeVisible();
-    expect(within(navigation).getByRole("button", { name: "运行状态" })).toBeVisible();
+    expect(operationsNav().getByRole("button", { name: "运行总览" })).toBeVisible();
     fireEvent.click(within(navigation).getByRole("button", { name: "进化设置" }));
     fireEvent.click(screen.getByRole("button", { name: "进化链路" }));
     expect(await screen.findByText("evolution-body-false")).toBeVisible();
@@ -539,14 +536,14 @@ describe("original console functionality", () => {
     await within(navigation).findByRole("button", { name: "Skills" });
     openGroup(navigation, "运行与审计");
 
-    fireEvent.click(within(navigation).getByRole("button", { name: "运行状态" }));
+    fireEvent.click(operationsNav().getByRole("button", { name: "运行总览" }));
     fireEvent.click(await screen.findByRole("button", { name: "configure-openviking" }));
 
     expect(
       await within(navigation).findByRole("button", { name: "Skills" }),
     ).toBeVisible();
-    expect(within(navigation).getByRole("button", { name: "平台资产" })).toBeVisible();
     expect(within(navigation).queryByText("未配置")).toBeNull();
+    expect(await platformTools("平台资产")).toBeVisible();
   });
 
   it("keeps every admin entry visible outside the default tenant", async () => {
@@ -555,15 +552,14 @@ describe("original console functionality", () => {
     const navigation = await screen.findByRole("navigation", { name: "主导航" });
     openSettings(navigation);
     openGroup(navigation, "运行与审计");
-    for (const name of [
-      "链路观测",
-      "租户与用户",
-      "进化设置",
-      "接入中心",
-      "运行状态", "日志查询",
-    ]) {
+    for (const name of ["租户与用户", "进化设置", "接入中心"]) {
       expect(within(navigation).getByRole("button", { name })).toBeVisible();
     }
+    for (const name of ["运行总览", "进化记录", "会话过滤", "执行日志"]) {
+      expect(operationsNav().getByRole("button", { name })).toBeVisible();
+    }
+    expect(await platformTools("链路设置")).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "权限审计" })).toBeVisible();
   });
 
   it("retains member tools and hides both platform and tenant governance", async () => {
@@ -584,6 +580,16 @@ describe("original console functionality", () => {
     for (const name of ["链路观测", "租户与用户", "进化设置", "接入中心", "运行状态", "日志查询"]) {
       expect(within(navigation).queryByRole("button", { name })).not.toBeInTheDocument();
     }
+  });
+
+  it("opens only the evolution history for members and keeps restricted tools out of their navigation", async () => {
+    state.role = "user";
+    state.platform = false;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "运行与审计" }));
+    expect(operationsNav().getAllByRole("button")).toHaveLength(1);
+    expect(operationsNav().getByRole("button", { name: "进化记录" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("button", { name: "查执行日志" })).toBeNull();
   });
 
   it("shows platform controls without granting tenant governance", async () => {
@@ -676,6 +682,15 @@ describe("separate Skill and knowledge mining navigation", () => {
     expect(await screen.findByText("skill-miner-jobs")).toBeVisible();
   });
 });
+
+function operationsNav() {
+  return within(screen.getByRole("navigation", { name: "运行与审计页面" }));
+}
+
+async function platformTools(name: string) {
+  fireEvent.keyDown(operationsNav().getByRole("button", { name: "更多工具" }), { key: "Enter" });
+  return screen.findByRole("menuitem", { name });
+}
 
 function openSettings(navigation: HTMLElement) {
   openGroup(navigation, "设置");

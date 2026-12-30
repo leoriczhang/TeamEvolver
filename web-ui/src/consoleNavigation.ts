@@ -1,7 +1,7 @@
 import {
   Activity, BookOpenText, CalendarDays, ClipboardCheck, Database, DownloadCloud,
   FileDiff, FileText, Filter, FolderTree, HardDrive, History, LayoutDashboard, ListChecks, MessageSquare,
-  SlidersHorizontal, Users, type LucideIcon,
+  ShieldCheck, SlidersHorizontal, Users, type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -42,14 +42,14 @@ export const NAV_SECTIONS = [
     { key: "evolution-settings", label: "进化设置", icon: SlidersHorizontal, adminOnly: true },
     { key: "tenant-settings", label: "租户与用户", icon: Users, adminOnly: true },
   ] },
-  { id: "operations", label: "运行与审计", collapsible: true, items: [
-    { key: "health", label: "运行状态", icon: Activity, adminOnly: true },
-    { key: "task-logs", label: "日志查询", icon: FileText, adminOnly: true },
-    { key: "evolution-audit", label: "进化审计", icon: History },
-    { key: "filter-audit", label: "过滤审计", icon: Filter },
+  { id: "operations", label: "运行与审计", items: [
+    { key: "health", label: "运行总览", icon: Activity, adminOnly: true },
+    { key: "evolution-audit", label: "进化记录", icon: History },
+    { key: "filter-audit", label: "会话过滤", icon: Filter, adminOnly: true },
+    { key: "task-logs", label: "执行日志", icon: FileText, adminOnly: true },
     { key: "platform", label: "平台资产", icon: HardDrive, adminOnly: true },
-    { key: "identity-audit", label: "权限审计", icon: History, platformOnly: true },
-    { key: "observability", label: "链路观测", icon: Activity, platformOnly: true },
+    { key: "identity-audit", label: "权限审计", icon: ShieldCheck, platformOnly: true },
+    { key: "observability", label: "链路设置", icon: SlidersHorizontal, platformOnly: true },
   ] },
   { id: "mining", label: "技能挖掘", collapsible: true, items: [
     { key: "mine-overview", label: "挖掘总览", icon: LayoutDashboard, requiresOpenViking: true },
@@ -58,6 +58,12 @@ export const NAV_SECTIONS = [
     { key: "mine-knowledge-base", label: "知识库挖掘", icon: BookOpenText, requiresOpenViking: true },
   ] },
 ] as const satisfies readonly { id: string; label: string; settings?: boolean; collapsible?: boolean; items: readonly (NavItem & { shortcut?: boolean })[] }[];
+
+export const operations = NAV_SECTIONS.find(group => group.id === "operations")!;
+export type OperationView = (typeof operations.items)[number]["key"];
+export function isOperation(view: ViewKey): view is OperationView {
+  return operations.items.some(item => item.key === view);
+}
 
 export type ViewKey = (typeof NAV_SECTIONS)[number]["items"][number]["key"];
 export const navSections: readonly {
