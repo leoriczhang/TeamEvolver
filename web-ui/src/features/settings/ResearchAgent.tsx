@@ -176,7 +176,7 @@ export default function ResearchAgent({ value, onChange, saved, dirty, onRecheck
     {issue && <p className="text-xs text-muted-foreground">{issue}</p>}
     <p className="text-xs leading-relaxed text-muted-foreground">
       {!auto && "请使用研究专用 Agent 和环境，启用网页搜索与读取工具，移除业务凭证和写入权限。"}
-      TE 会将必要的脱敏会话片段、目标与补充要求发送至云端。方舟调用可能产生费用。
+      TE 会将必要的脱敏会话片段、Skill 结构、目标与补充要求发送至云端。方舟调用可能产生费用。
     </p>
   </fieldset>;
 }

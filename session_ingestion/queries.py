@@ -61,6 +61,20 @@ class SessionQueries:
         )
         return {row["session_id"]: dict(row) for row in rows}
 
+    async def research_sources(self, conn: Any, session_ids: list[str]) -> dict[str, dict]:
+        """Recheck a whole research grant in one read, without loading archives or analyses."""
+        if not session_ids:
+            return {}
+        rows = await conn.fetch(
+            "SELECT session_id,decision,content_ref,content_hash,business_time,"
+            " jsonb_build_object('ma_connection_id',meta->'ma_connection_id','purpose',meta->'purpose',"
+            " 'analysis_owner',meta->'analysis_owner','analysis_pending',meta->'analysis_pending',"
+            " 'evolution_eligible',meta->'evolution_eligible',"
+            " 'used_skill_versions',meta->'used_skill_versions') AS meta"
+            f" FROM {self._schema}.sessions WHERE session_id=ANY($1::text[])", session_ids,
+        )
+        return {row["session_id"]: {**dict(row), "meta": _loads(row["meta"])} for row in rows}
+
     async def report_sources(self, conn: Any, session_ids: list[str]) -> dict[str, dict]:
         if not session_ids:
             return {}

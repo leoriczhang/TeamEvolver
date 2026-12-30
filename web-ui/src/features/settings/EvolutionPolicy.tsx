@@ -193,7 +193,7 @@ export default function EvolutionPolicy({ section = "run" }: { section?: "run" |
         </div>
       </form>
     </Panel>
-    {run && saved && revision !== undefined && <ResearchReports revision={revision}
+    {run && saved && revision !== undefined && <ResearchReports revision={revision} deep={saved.evolve?.research_depth === "deep"}
       enabled={saved.evolve?.research_enabled === true && (!saved.research_setup || saved.research_setup.status === "ready")} dirty={busy || researchDirty} />}
     {run && saved && <EvolutionBatch active revision={revision ?? 0} pendingSettings={researchDirty || busy} />}
   </div>;

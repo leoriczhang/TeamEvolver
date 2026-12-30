@@ -218,6 +218,10 @@ def create_router(services):
             validation_allowed = {"auto_evaluate", "publish_mode", "assessment_timeout_seconds"}
             evolve = raw.get("evolve", {})
             validation = raw.get("validation", {})
+            # A full GET/PUT round trip may echo this display-only flag. It can never set a secret.
+            if isinstance(evolve, dict) and "research_api_key_configured" in evolve:
+                if evolve.pop("research_api_key_configured") is not bool(row.config.get("research_secret_ref")):
+                    raise HTTPException(400, "research_api_key_configured is read-only")
             if (
                 not isinstance(evolve, dict) or set(evolve) - evolve_allowed
                 or not isinstance(validation, dict) or set(validation) - validation_allowed

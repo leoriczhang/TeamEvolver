@@ -26,6 +26,8 @@ class Cloud:
         self.lost = set()
         self.running = False
         self.method = "lead"
+        self.interrupts = []
+        self.study = None
 
     def client(self, base, key):
         assert base == "https://ark.cn-beijing.volces.com/api/v3"
@@ -53,6 +55,10 @@ class Cloud:
                 sid = path[1]
                 assert path[2] == "events"
                 event, = data["events"]
+                if event.get("type") == "user.interrupt":
+                    assert event["scope"] == "turn"
+                    self.interrupts.append(sid)
+                    return httpx.Response(200, json={})
                 prompt = event["content"][0]["text"]
                 assert "TE_RESEARCH_TURN_" in prompt
                 assert REFERENCE in prompt and CLOUD["research_api_key"] not in prompt
@@ -63,13 +69,14 @@ class Cloud:
                     "procedure": f"先展示对比第{n}版", "comparison": "旧版先列功能，参考页先对照",
                     "test": "换一份材料核对首屏", "limit": "需要有可比版本", "methodology_id": self.method,
                 }
+                output = self.study(prompt, finding) if self.study else {"findings": [finding]}
                 self.history[sid].extend([
                     {**event, "id": f"u{n}"},
                     {"type": "agent.message", "id": f"p{n}", "content": "progress"},
                     {"type": "agent.tool_use", "id": f"t{n}", "name": "web_fetch", "input": {"url": REFERENCE}},
                     {"type": "agent.tool_result", "id": f"r{n}", "tool_use_id": f"t{n}",
                      "content": [{"type": "text", "text": QUOTE}]},
-                    {"type": "agent.message", "id": f"a{n}", "content": json.dumps({"findings": [finding]})},
+                    {"type": "agent.message", "id": f"a{n}", "content": json.dumps(output)},
                     {"type": "session.status_idle", "id": f"i{n}", "stop_reason": {"type": "end_turn"}},
                 ])
                 body = {}
@@ -85,8 +92,8 @@ class Cloud:
         assert request.url.params["order"] == "desc"
         events = list(reversed(self.history[path[1]]))
         if request.url.params.get("types"):
-            return httpx.Response(200, json={"data": [e for e in events if e["type"] in {
-                "agent.tool_use", "user.message",
-            }]})
+            kinds = request.url.params.get_list("types")
+            filtered = [e for e in events if e["type"] in kinds]
+            return httpx.Response(200, json={"data": filtered[:int(request.url.params["limit"])]})
         page = {"data": events[2:]} if "page" in request.url.params else {"data": events[:2], "next_page": "p2"}
         return httpx.Response(200, json=page)

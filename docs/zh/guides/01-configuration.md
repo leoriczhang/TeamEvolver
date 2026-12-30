@@ -55,13 +55,19 @@ API 和 Worker 启动时读取环境变量；可用 `TEAMEVOLVER_CONFIG_FILE` �
 2. 自动模式下，Worker 查询本租户专用的研究 Agent 和云环境，缺少时创建并回读。页面显示准备进度与结果。TE 通过租户随机标识、名称、用途和权限核对资源，不接管无关的业务 Agent。新 Agent 只启用方舟网页搜索和读取工具，云沙箱使用 limited 网络策略，不挂载业务凭证。保存配置不发起模型研究。如准备失败，核对授权或资源后使用「重新检查」。停用不删除云端资源。
 3. 「研究模型」可选填支持的方舟模型 ID 或接入点 ID。自动模式留空默认使用 doubao-seed-evolving，手动模式留空沿用原 Agent 模型。切换模型仅影响之后创建的研究 Session，不改写基础 Agent。候选模型不等于当前 Key 已授权。参见[模型列表](https://ark.volcengine.com/region:cn-beijing/docs/model-parameter-support)与[创建会话](https://ark.volcengine.com/region:cn-beijing/docs/create-session-api)。
 4. 「目标与验收标准」支持 1000 字以内的自然语言。例如「客户看完前 10 秒就能说出新旧方案的差异，换一组素材后也能看懂」。留空时按会话反馈推导。MA 自主拆分检索问题，报告围绕实际差距、改进办法和可观察的达标条件展开。Skill 规划也会参考该目标，目标本身不计入团队证据。更改目标或模型后请启动新研究，原报告保留旧版本的设置。
-5. 可选公开网页、开源项目、论文和会话参考链接。标准模式最多保留三条建议，深入模式要求补查和对照，最多保留五条。覆盖范围受工具和配额限制。目标或追问中可直接贴公开的 HTTP 和 HTTPS 链接，MA 会优先参考。开启「会话参考链接」后，MA 还可使用会话中用户提供的公开网址。请勿提供内网、带登录凭证或签名的链接。系统自动把已授权的常见图片和视频直链作为方舟多模态输入，按需分析。普通网页链接仍按网页处理。能否读取画面取决于所选模型和素材是否可访问。
-6. 资源就绪后，可先保持自动 Skill 进化关闭，在「研究报告」中选择同一连接的 1–10 个合规历史会话，点击「开始研究」。开启自动进化后，单条纠正或参考案例即可触发独立研究。研究和追问可能产生费用。
+5. 可选公开网页、开源项目、论文和会话参考链接。标准模式快速提炼，最多保留三条建议。深入模式逐题查证并复核，TE 不设研究总时长、轮数、工具调用量、建议数或费用上限。目标或追问中可直接贴公开的 HTTP 和 HTTPS 链接，MA 会优先参考。开启「会话参考链接」后，MA 还可使用会话中用户提供的公开网址。请勿提供内网、带登录凭证或签名的链接。系统自动把已授权的常见图片和视频直链作为方舟多模态输入，按需分析。普通网页链接仍按网页处理。能否读取画面取决于所选模型和素材是否可访问。
+6. 资源就绪后，可先保持自动 Skill 进化关闭，在「研究报告」中选择同一连接的合规历史会话（标准模式最多 10 个），点击「开始研究」。开启自动进化后，单条纠正或参考案例即可触发独立研究。研究和追问可能产生费用。
 
-TE 向 MA 发送有限的脱敏任务和回复片段、目标与验收标准、Skill 名称、可复用方法、追问及已授权的参考链接。不会转发原始会话、工具日志、本地文件或附件内容。脱敏无法保证识别所有敏感业务信息，请按数据授权选择合规会话。链接只做本地格式检查，网络隔离和工具许可依赖云端配置。
+**深入模式怎样判断研究已经完成？**
+
+1. 研究 MA 在主 Session 中诊断差距，为每个问题给出验收方式和另一种可能解释。TE 让它逐题查看指定案例、检索原始资料，搜索摘要只能用来定位来源。
+2. 每次复核都由同一研究 Agent 另开一个独立 Session，重新读取来源并指出反例。TE 核对两次取证的工具回执。开放检索时还要求不同主机名、不同引文及明确的佐证关系。主机名不同不能保证作者独立，仍需审阅。只选择「会话参考链接」时允许单一指定来源，并标明证据范围。
+3. 证据不足会带着具体缺口补查。有结论、资料耗尽或重复补查没有新证据时结束该问题，未解决的缺口保留在报告中。主 Session 最后仅从通过复核的建议中选择并排序，说明取舍。文字小样仅检查顺序、包含与缺失，不代表实际执行或独立回放结果。
+
+TE 向 MA 发送有限的脱敏任务和回复片段、目标与验收标准、Skill 名称、可复用方法、追问及已授权的参考链接。正式进化的深入研究还会传入 Skill 的脱敏章节标题和文件数量。不会转发完整 Skill 包、原始会话、工具日志、本地文件或附件内容。脱敏无法保证识别所有敏感业务信息，请按数据授权选择合规会话。链接只做本地格式检查，网络隔离和工具许可依赖云端配置。
 
 Worker 在短任务中提交和核对状态，等待时让出执行名额。TE 只在确认本轮结束后读取结果，以本轮工具回执核对出处与文字引文。视觉观察须对应本轮媒体输入或工具画面回执，仍需人工核对描述准确性。研究 Agent 应在主线程完成关键取证，按每轮请求返回结构化 JSON。工具未暴露相应回执、输出缺字段或无法取证时，可能没有可用建议。可以在最新独立报告中点击「继续研究」，沿用同一个 MA Session 并保留每一轮结果。手动试跑不消费会话、不发布 Skill。正式进化仍需独立会话共证，外部资料不参与回放出题，使用研究建议的候选本轮保留人工发布。
 
-关闭或修改授权后，旧任务在后续检查时停止提交或采纳结果。已经送达的请求无法撤回，云端可能继续运行并计费。需要停止时请在方舟核对并处理对应 Session。标准与深入模式的本地等待上限分别约为 15 与 30 分钟。方舟不可用时不回退到本地搜索、网页渲染或抽帧。
+**费用与停止**　深入模式按方舟实际使用计费，平台配额、模型上下文、请求格式和单次传输保护仍然适用。标准模式每轮约等待 15 分钟。在「研究报告」展开任务，点击「停止研究」。Worker 停止后续工作，核实当前轮次归属后请求方舟中断该轮。关闭或修改授权后旧任务停止提交或采纳结果，已送达的请求仍可能计费。中断未确认时请在方舟核对。方舟不可用时不回退到本地搜索、网页渲染或抽帧。
 
-管理员通过 `GET /api/skill-evolution/settings` 获取版本，再以 `PUT /api/skill-evolution/settings` 提交 `revision` 和 `evolve` 补丁。字段包括 `research_enabled`、`research_agent_id`、`research_environment_id`、`research_connection_id`、仅写入的 `research_api_key`、`research_sources`（web、projects、papers、references）、`research_binding`（auto、manual）、`research_model_id`、`research_goal`、`research_depth`（standard、deep）。自动模式不需提交 Agent 和环境 ID。返回 202 时，轮询设置中的 `research_setup.status`（pending、ready 或 failed），可用 `research_recheck: true` 重新检查。凭证省略保留、空字符串清除。服务器需配置加密密钥。用 `POST /api/skill-evolution/research` 提交 `revision`、`session_ids` 和可选 `target_skill`，或提交 `revision`、`previous_job_id`、`instruction` 发起追问。重试同一提交时复用 Idempotency-Key。用 `GET /api/skill-evolution/research` 查看结果。
+管理员通过 `GET /api/skill-evolution/settings` 获取版本，再以 `PUT /api/skill-evolution/settings` 提交 `revision` 和 `evolve` 补丁。字段包括 `research_enabled`、`research_agent_id`、`research_environment_id`、`research_connection_id`、仅写入的 `research_api_key`、`research_sources`（web、projects、papers、references）、`research_binding`（auto、manual）、`research_model_id`、`research_goal`、`research_depth`（standard、deep）。自动模式不需提交 Agent 和环境 ID。返回 202 时，轮询设置中的 `research_setup.status`（pending、ready 或 failed），可用 `research_recheck: true` 重新检查。凭证省略保留、空字符串清除。服务器需配置加密密钥。用 `POST /api/skill-evolution/research` 提交 `revision`、`session_ids` 和可选 `target_skill`，或提交 `revision`、`previous_job_id`、`instruction` 发起追问。重试同一提交时复用 Idempotency-Key。向同一接口单独提交 `stop_job_id` 可停止指定研究。用 `GET /api/skill-evolution/research` 查看阶段、诊断、各问题的复核情况及最终取舍。

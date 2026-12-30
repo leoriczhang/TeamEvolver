@@ -12,7 +12,7 @@ from teamevolver.managed_agents.events import PREVIEW, TOOL_USES, root_thread_id
 _MAX_EVENTS = 4096
 _MAX_DOCUMENT = 65536
 _MAX_RESULT = 32768
-_MAX_RECEIPTS = 48
+_MAX_RECEIPTS = 256
 _TOOL_RESULTS = {"agent.tool_result", "agent.mcp_tool_result", "agent.custom_tool_result"}
 _SEARCH = {"search", "websearch", "searchweb", "searchengine", "bravesearch", "githubsearch", "papersearch"}
 _FETCH = {"webfetch", "fetch", "fetchurl", "openurl", "webread", "readurl", "read", "readwebpage", "open"}
@@ -57,8 +57,8 @@ def _unique_object(items):
     return obj
 
 
-def _decode(text):
-    if not isinstance(text, str) or len(text) > _MAX_DOCUMENT:
+def _decode(text, *, bounded_page=False):
+    if not isinstance(text, str) or (not bounded_page and len(text) > _MAX_DOCUMENT):
         return None
     text = text.strip()
     if text.startswith("```") and text.endswith("```"):
@@ -118,6 +118,36 @@ def _search_hits(value, depth=0):
                     yield url, value[key]
 
 
+def requested_urls(args):
+    targets = [args.get("url") or args.get("uri") or args.get("href")]
+    if isinstance(args.get("urls"), list):
+        targets.extend(args["urls"])
+    if isinstance(args.get("fetch_request_list"), list):
+        targets.extend(item.get("url") or item.get("uri") for item in args["fetch_request_list"]
+                       if isinstance(item, dict))
+    return {url for item in targets if (url := public_url(item))}
+
+
+def native_results(body):
+    """Ark renders several fetches in one result. Never attribute a sibling's quote or metadata."""
+    text = body.lstrip()
+    if not text.startswith(("Fetch results:", "Search results:")):
+        return None
+    marker = "Content" if text.startswith("Fetch results:") else "Snippet"
+    matches = []
+    for block in re.split(r"(?m)^Result[ \t]+\d+(?::|[ \t]*\r?$)", text)[1:]:
+        parts = re.split(r"(?m)^" + marker + r":[ \t]*", block, maxsplit=1)
+        if len(parts) != 2:
+            continue
+        links = re.findall(r"(?m)^URL:[ \t]*(\S+)[ \t]*\r?$", parts[0])
+        if len(links) != 1 or not (link := public_url(links[0])):
+            continue
+        content = re.split(r"(?m)^Response[ \t]+\d+:[ \t]*\r?$", parts[1], maxsplit=1)[0].strip()
+        if content and not re.match(r"(?i)^(?:error:|failed:|http(?:/\S+)? [45]\d{2}\b)", content):
+            matches.append((link, " ".join(content.split())))
+    return matches
+
+
 def _search_text(text):
     if text.lstrip().startswith(("{", "[", "```")):
         decoded = _decode(text)
@@ -136,6 +166,13 @@ def _receipts(call, result):
         return
     if call["type"].removesuffix("use") != result["type"].removesuffix("result"):
         return
+    full = _body(result, 512 * 1024, prefix=True)
+    if (blocks := native_results(full)) is not None:
+        requested = requested_urls(_arguments(call))
+        for link, excerpt in blocks:
+            if tool in _SEARCH or (tool in _FETCH and link in requested):
+                yield link, excerpt[:_MAX_RESULT], False
+        return
     output = _body(result, _MAX_RESULT, prefix=tool not in _SEARCH)
     if re.match(r"(?i)^\s*(?:error:|failed:|http(?:/\S+)? [45]\d{2}\b)", output):
         return
@@ -143,13 +180,10 @@ def _receipts(call, result):
         for url, excerpt in _search_text(output):
             yield url, " ".join(excerpt.split()), False
         return
-    args = _arguments(call)
-    target = args.get("url") or args.get("uri") or args.get("href")
-    if not target and isinstance(args.get("urls"), list) and len(args["urls"]) == 1:
-        target = args["urls"][0]
-    url = public_url(target)
-    if not url:
+    requested = requested_urls(_arguments(call))
+    if len(requested) != 1:
         return
+    url, = requested
     if output.lstrip().startswith("{"):
         document = _decode(output)
         if isinstance(document, dict) and (_failed(document) or
@@ -290,16 +324,29 @@ def _field(row, key, limit):
 
 def parse_findings(observation: dict, *, allowed_methods: set[str], sources: list[str],
                    urls: list[str], deep: bool) -> list[dict]:
-    """Only expose permitted, attributable findings for the marked complete turn."""
+    rows = proposed_findings(observation, allowed_methods=allowed_methods, sources=sources, urls=urls, deep=deep)
+    if deep:
+        return [row for row in rows if attributed(row, observation.get("_evidence", []))]
+    return rows[:3]
+
+
+def attributed(row, evidence):
+    return any(link == row["url"] and (observed if row["kind"] == "visual" else row["quote"] in excerpt)
+               for link, excerpt, observed in evidence)
+
+
+def proposed_findings(observation: dict, *, allowed_methods: set[str], sources: list[str],
+                      urls: list[str], deep: bool) -> list[dict]:
+    """Validate fields and permissions. Callers must still match each claim against actual receipts."""
     if observation.get("status") != "idle":
         return []
-    report = _decode(observation.get("content"))
+    report = _decode(observation.get("content"), bounded_page=deep)
     rows = report.get("findings") if isinstance(report, dict) else None
     if not isinstance(rows, list):
         return []
     approved = {public_url(url) for url in urls}
     results, seen = [], set()
-    for row in rows[:16]:
+    for row in (rows if deep else rows[:16]):
         if not isinstance(row, dict):
             continue
         kind = _field(row, "kind", 16)
@@ -314,15 +361,11 @@ def parse_findings(observation: dict, *, allowed_methods: set[str], sources: lis
         )}
         if not all(fields.values()) or len(fields["quote"]) < 16 or fields["methodology_id"] not in allowed_methods:
             continue
-        if not any(
-            link == url and (observed if kind == "visual" else fields["quote"] in excerpt)
-            for link, excerpt, observed in observation.get("_evidence", [])
-        ):
+        if not deep and not attributed({"url": url, "kind": kind, **fields}, observation.get("_evidence", [])):
             continue
-        if (url, kind) in seen:
+        key = (url, kind, fields["methodology_id"], fields["quote"]) if deep else (url, kind)
+        if key in seen:
             continue
-        seen.add((url, kind))
+        seen.add(key)
         results.append({"kind": kind, "url": url, **fields, "retrieved_at": datetime.now(timezone.utc).isoformat()})
-        if len(results) >= (5 if deep else 3):
-            break
     return results

@@ -49,7 +49,12 @@ function mockServer(initial: Record<string, unknown> = {}) {
         job_id: "study-1", created_at: "2026-12-01", skill_name: "demo", session_ids: ["a"], status: "completed",
         ma_session_id: "sesn-mock", tool_names: ["web_search", "read"], version: 2,
         can_continue: true, root_job_id: "first",
-        findings: [{ ...finding, url: "https://example.org/slide", kind: "web" },
+        diagnosis: "展示次序不明确", decision: "先做对照",
+        questions: [{ question: "怎样观察变化", acceptance: "用户复述差异", alternative: "字号太小",
+          rounds: 2, accepted: 1, review_sessions: ["sesn-review"] }],
+        findings: [{ ...finding, url: "https://example.org/slide", kind: "web",
+          review: "有独立案例", counterexample: "没有对照输入", rationale: "便于复述变化",
+          corroboration: { title: "第二个案例", url: "https://example.net/source", quote: "另一个案例的原文" } },
           { ...finding, url: "javascript:alert(1)", kind: "visual" }, { ...finding, url: "", kind: "attachment" }],
       }, {
         job_id: "first", created_at: "2026-11-30", skill_name: "demo", version: 1, session_ids: ["a"],
@@ -226,6 +231,10 @@ it("tracks cloud phases, supports only the latest follow-up and exports a local 
   fireEvent.click(screen.getByText("V1"));
   fireEvent.click(screen.getByText("V2"));
   expect(screen.getByText("web_search")).toBeTruthy();
+  expect(screen.getByText("sesn-review")).toBeTruthy();
+  expect(screen.getByText("第二个案例").getAttribute("href")).toBe("https://example.net/source");
+  expect(screen.getByText("研究结论")).toBeTruthy();
+  expect(screen.getByText("反例")).toBeTruthy();
   expect(screen.getAllByText("sesn-mock")).toHaveLength(2);
   expect(screen.getAllByText("继续研究")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "导出本版 TXT" }));
@@ -315,4 +324,14 @@ it("renders public HTTP sources while rejecting unsafe schemes and credentials",
   for (const url of ["http://127.0.0.1/foo", "http://company.internal/x", "javascript:x", "http://a:b@site.org"]) {
     expect(safeLink(url)).toBeUndefined();
   }
+});
+
+it("shows cost exposure in deep mode and stops only the selected MA research", async () => {
+  const { jobs } = mockServer({ ...cloud, research_enabled: true, research_depth: "deep" });
+  render(<EvolutionPolicy />);
+  expect(await screen.findByText(/不限制研究时长/)).toBeTruthy();
+  const stage = await screen.findByText("方舟正在检索");
+  fireEvent.click(stage.closest("summary")!);
+  fireEvent.click(screen.getByRole("button", { name: "停止研究" }));
+  await waitFor(() => expect(jobs).toEqual([{ stop_job_id: "more" }]));
 });

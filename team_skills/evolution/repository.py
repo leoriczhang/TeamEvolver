@@ -369,6 +369,15 @@ class EvolutionRepository:
                 })
         return drafts
 
+    async def checkpoint_study(self, conn, *, tenant_id, command_id, key, state):
+        """Only the current, fenced Worker may replace a research cursor."""
+        await conn.execute(
+            f"INSERT INTO {self.schema}.skill_evolution_branches "
+            "(tenant_id,command_id,branch_key,session_ids,result) VALUES ($1,$2,$3,'{}',$4::jsonb) "
+            "ON CONFLICT (tenant_id,command_id,branch_key) DO UPDATE SET result=EXCLUDED.result",
+            tenant_id, command_id, key, canonical(state),
+        )
+
     async def save_branch(self, conn, *, tenant_id: str, command_id: str, key: str,
                           session_ids: list[str], result: dict) -> None:
         await conn.execute(

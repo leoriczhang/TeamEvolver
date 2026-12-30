@@ -8,11 +8,13 @@ from datetime import datetime, timezone
 
 import httpx
 
-from team_skills.evolution.repository import EvolutionRepository, digest
+from team_skills.evolution.repository import EvolutionRepository, digest, lock_key
 from team_skills.evolution.research_events import inspect_turn, parse_findings
 from team_skills.evolution.research_inputs import media_blocks
+from team_skills.evolution.research_scan import latest_user, read_stage
 from team_skills.evolution.research_settings import DEFAULT_MODEL, MA_BASE_URL, research_token, still_allowed
 from team_skills.evolution.research_setup import SYSTEM, SetupError, specs, verify
+from team_skills.evolution.research_study import SAFETY, STOP, STUDY, stage_prompt, transition
 from teamevolver.managed_agents import MAClient, MAError
 from teamevolver.managed_agents.client import _bounded
 from teamevolver.managed_agents.events import tag_values, text
@@ -107,12 +109,18 @@ def phase(done):
     return "等待提交"
 
 
-async def advance(task, services, config, payload, done, prepare, *, resources=None):
+class StopRequested(Exception):
+    """Discard a new side effect if stop was requested during preparation."""
+
+
+async def advance(task, services, config, payload, done, prepare, *, resources=None, study=None, stop=False):
     """Return a result dict, or defer to release the worker lane between polls."""
     tenant, job = task.tenant_id, task.task_id
     root = payload["root_job_id"]
-    owner = digest([tenant, root])[:32]
-    token = marker(tenant, job)
+    reviewing = study and study["stage"] == "review"
+    turn = [job, study["step"]] if study else job
+    owner = digest([tenant, turn if reviewing else root])[:32]
+    token = marker(tenant, turn)
     repo = EvolutionRepository(services.tx)
     agent = resources["agent_id"] if resources else config.get("research_agent_id")
     environment = resources["environment_id"] if resources else config.get("research_environment_id")
@@ -122,16 +130,26 @@ async def advance(task, services, config, payload, done, prepare, *, resources=N
         agent_ref.update(type="agent_with_overrides", model={"id": model})
     if resources:
         agent_ref["version"] = resources["agent_version"]
-        if not resources.get("public_http"):
+        if study:
+            agent_ref["system"] = SAFETY
+        elif not resources.get("public_http"):
             agent_ref["system"] = SYSTEM
-    sid = (done.get(SESSION) or {}).get("id") or payload.get("ma_session_id", "")
+    main = study["main"] if study else payload.get("ma_session_id", "")
+    sid = (done.get(SESSION) or {}).get("id") or ("" if reviewing else main)
 
-    async def save(step, **data):
+    async def save(step=None, **data):
         async with services.tx.tenant_tx(tenant) as conn:
             await services.tasks.require_current(conn, task)
-            data["at"] = datetime.now(timezone.utc).timestamp()
-            await repo.save_branch(conn, tenant_id=tenant, command_id=job, key=step, session_ids=[], result=data)
-        done[step] = data
+            await lock_key(conn, tenant, f"command:{job}")
+            if await repo.branch(conn, job, STOP):
+                raise StopRequested()
+            if step:
+                data["at"] = datetime.now(timezone.utc).timestamp()
+                done[step] = data
+            if study:
+                await repo.checkpoint_study(conn, tenant_id=tenant, command_id=job, key=STUDY, state=study)
+            else:
+                await repo.save_branch(conn, tenant_id=tenant, command_id=job, key=step, session_ids=[], result=data)
 
     def age(step):
         return datetime.now(timezone.utc).timestamp() - done[step]["at"]
@@ -145,13 +163,29 @@ async def advance(task, services, config, payload, done, prepare, *, resources=N
 
     async def visit(client):
         nonlocal sid
+        if stop:
+            if sid and SEND in done:
+                current = await client.request("GET", f"sessions/{sid}")
+                if current.get("status") == "running":
+                    if (_sid(current) != sid or not _owned(current, owner)
+                            or not await latest_user(client, sid, token)
+                            or not await still_allowed(services, tenant, config)):
+                        return result("stopped", "本地已停止。无法确认当前轮次，请在方舟核对。")
+                    await client.request("POST", f"sessions/{sid}/events",
+                                         json={"events": [{"type": "user.interrupt", "scope": "turn"}]})
+                    return result("stopped", "已停止后续研究并向方舟发送本轮中断请求。")
+            return result("stopped", "已停止研究，未采纳未完成的结果。")
         # Source archives and their potentially large attachments are not
         # deserialized again during polling. Only authorized public links leave TE.
         if SEND not in done:
-            prepared = await prepare()
-            if not prepared:
-                return result("skipped", "没有可用的用户反馈或符合设置的公开参考链接。")
-            prompt, urls = prepared
+            if study:
+                urls = study["urls"]
+                prompt = stage_prompt(study, token)
+            else:
+                prepared = await prepare()
+                if not prepared:
+                    return result("skipped", "没有可用的用户反馈或符合设置的公开参考链接。")
+                prompt, urls = prepared
             if not sid:
                 if CREATE in done:
                     sid = await _recover(client, agent, owner)
@@ -172,12 +206,16 @@ async def advance(task, services, config, payload, done, prepare, *, resources=N
                     sid = _sid(response)
             elif SESSION not in done:
                 # Follow-up: reject an active, changed or externally continued Session.
-                previous = marker(tenant, payload["previous_job_id"])
+                previous = (study and study["previous"]) or marker(tenant, payload["previous_job_id"])
                 current = await client.request("GET", f"sessions/{sid}")
                 if _sid(current) != sid or not _owned(current, owner) or current.get("status") != "idle":
                     return result("failed", "上一轮未空闲或会话归属已变化，未发送追问。")
-                events = await client.turn_events(sid, previous)
-                if inspect_turn(events, "idle", previous)["status"] != "idle":
+                if study:
+                    valid = await latest_user(client, sid, previous)
+                else:
+                    events = await client.turn_events(sid, previous)
+                    valid = inspect_turn(events, "idle", previous)["status"] == "idle"
+                if not valid:
                     return result("failed", "云端已出现其他轮次，未追加追问。")
             if SESSION not in done:
                 await save(SESSION, id=sid)
@@ -204,6 +242,42 @@ async def advance(task, services, config, payload, done, prepare, *, resources=N
             return later()
         if status in ("terminated", "failed", "cancelled", "expired"):
             return result("failed", "云端会话已终止或失效。")
+        if study:
+            if status != "idle":
+                return later()
+            if "scan" not in study and not await latest_user(client, sid, token):
+                if age(SEND) < 120:
+                    return later()
+                return result("failed", "当前消息未确认或已有其他轮次，未自动重发。")
+            try:
+                state = await read_stage(client, sid, token, study, save)
+            except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                return result("failed", "无法核对当前阶段的结构化输出或事件，未采用研究建议。")
+            if state == "paging":
+                return HandlerResult.defer("ma_research_paging", backoff_seconds=1)
+            if state == "pending" and age(SEND) < 120:
+                return later()
+            if state != "idle":
+                return result("failed", "本轮未确认、已被追加消息或没有完整交付物，未自动重发。")
+            if not await still_allowed(services, tenant, config):
+                return result("skipped", "研究授权已变化，未采用本轮结果。")
+            if reviewing:
+                study.setdefault("review_sessions", []).append(sid)
+            else:
+                study.update(main=sid, previous=token)
+            scan = study["scan"]
+            if not transition(study, scan["output"], set(scan["verified"])):
+                await save()
+                return HandlerResult.defer("ma_research_next_stage", backoff_seconds=1)
+            findings = study["findings"]
+            reason = ("建议已在独立会话中复核，效果仍需回放验证。" if findings else
+                      "综合评估后没有选用建议，请查看取舍理由。" if study.get("decision") else
+                      "没有通过独立复核的建议。请查看各子问题的证据缺口。")
+            final = result("completed" if findings else "empty", reason, findings=findings, tools=study["tool_names"])
+            return {**final,
+                    "ma_session_id": study["main"], "last_marker": study["previous"],
+                    "diagnosis": study["diagnosis"], "questions": study["answers"], "turns": study["step"],
+                    "decision": study.get("decision", "")}
         observed = inspect_turn(await client.turn_events(sid, token), status, token)
         state = observed["status"]
         if state == "pending":
@@ -226,16 +300,25 @@ async def advance(task, services, config, payload, done, prepare, *, resources=N
                   "MA 已结束，但没有可核对的建议。请检查工具授权、引文、返回格式或追加研究要求。")
         return result("completed" if findings else "empty", reason, findings=findings, tools=observed["tool_names"])
 
-    if CREATE in done and SESSION not in done and age(CREATE) > 120:
+    if not stop and CREATE in done and SESSION not in done and age(CREATE) > 120:
         return result("failed", "未能核实创建结果，请在方舟核对研究标签 te-research:" + owner)
-    if SEND in done and age(SEND) > (1800 if config.get("research_depth") == "deep" else 900):
+    if not stop and config.get("research_depth") != "deep" and SEND in done and age(SEND) > 900:
         return result("failed", "已停止等待超时的研究任务。云端可能仍在运行，请到方舟核对。")
     try:
+        if study and not stop and "brief" not in study:
+            prepared = await prepare()
+            if not prepared:
+                return result("skipped", "没有可用的用户反馈或符合设置的公开参考链接。")
+            prompt, urls = prepared
+            channels = set(config.get("research_sources")) | ({"references"} if urls else set())
+            study.update(brief=prompt, urls=urls, channels=sorted(channels))
         async with asyncio.timeout(32):
             api_key = await research_token(services, tenant, config)
             factory = services.extras.get("ma_research_client_factory") or ResearchClient
             async with factory(MA_BASE_URL, api_key) as client:
                 return await visit(client)
+    except StopRequested:
+        return HandlerResult.defer("ma_research_stop", backoff_seconds=1)
     except SetupError as exc:
         return result("failed", str(exc))
     except MAError as exc:

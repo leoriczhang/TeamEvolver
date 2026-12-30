@@ -23,6 +23,7 @@ export default function ResearchFindings({ rows, inline = false, cloud = false }
     </p>
     {rows.map((source, index) => {
       const link = safeLink(source.url);
+      const second = source.corroboration && safeLink(source.corroboration.url);
       const title = source.title || link?.hostname || "参考材料";
       return <article key={index} className="mt-3 space-y-2 break-words border-t pt-3 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-baseline gap-2">
@@ -40,6 +41,14 @@ export default function ResearchFindings({ rows, inline = false, cloud = false }
         <p><strong>建议步骤</strong>　{source.procedure}</p>
         <p><strong>适用限制</strong>　{source.limit}</p>
         <p><strong>对照检查</strong>　{source.test}</p>
+        {source.rationale && <p><strong>采用理由</strong>　{source.rationale}</p>}
+        {source.review && <p><strong>独立复核</strong>　{source.review}</p>}
+        {source.counterexample && <p><strong>反例</strong>　{source.counterexample}</p>}
+        {source.corroboration && second ? <div>
+          <strong>交叉佐证</strong>　<a className="text-accent underline underline-offset-2"
+            href={second.href} target="_blank" rel="noopener noreferrer">{source.corroboration.title}</a>
+          <blockquote className="mt-1 border-l-2 pl-3 text-xs text-muted-foreground">{source.corroboration.quote}</blockquote>
+        </div> : source.review && <p className="text-xs text-muted-foreground">仅基于指定资料，尚无独立来源佐证。</p>}
         {source.trial && <details className="rounded-md border bg-muted/25 p-3">
           <summary className="cursor-pointer font-semibold">合成小样对照 · 仅检查文字内容与顺序</summary>
           <p className="mt-2">{source.trial.task}</p>

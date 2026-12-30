@@ -71,7 +71,10 @@ def _allowed_environment(row):
     network = env.get("networking") or {}
     return (env.get("type") == "cloud" and network.get("type") == "limited"
             and not network.get("allowed_hosts") and not network.get("allow_package_managers")
-            and not any(env.get(k) for k in ("env", "build_script", "tos", "template_id"))
+            # Ark adds the public base template and default shape to newly
+            # created environments even when the request omits them.
+            and env.get("template_id") in (None, "", "base")
+            and not any(env.get(k) for k in ("env", "build_script", "tos"))
             and not any(v for k, v in (env.get("packages") or {}).items() if k != "type"))
 
 

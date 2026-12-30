@@ -718,7 +718,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                     task, services, repo, guard, handle, key="__external_research__" + (":" + topic if topic else ""),
                     planning=relevant, field="findings", identity=digest(methods), stage_timeout=stage_timeout,
                     run=lambda: research(services, task.tenant_id, config, methods,
-                                         task=task, sessions=relevant, skill=topic),
+                                         task=task, sessions=relevant, skill=topic, bundle=working_bundle),
                 )
                 if findings:
                     context["external_research"] = findings

@@ -166,7 +166,7 @@ def test_paged_history_can_start_at_tagged_user_message_without_thread_preamble(
     assert parse(inspect_turn(history, "idle", MARKER))[0]["quote"] == QUOTE
 
 
-def test_result_limits_bound_standard_and_deep_reviews():
+def test_only_standard_limits_number_of_suggestions():
     events, rows = [], []
     for index in range(8):
         url, ident = f"{URL}/{index}", f"fetch-{index}"
@@ -175,7 +175,7 @@ def test_result_limits_bound_standard_and_deep_reviews():
         rows.append({**ITEM, "kind": "web", "url": url})
     obs = completed(*events, body=json.dumps({"findings": rows}))
     assert len(parse(obs, sources=["web"])) == 3
-    assert len(parse(obs, sources=["web"], deep=True)) == 5
+    assert len(parse(obs, sources=["web"], deep=True)) == 8
 
 
 def test_http_demo_matches_actual_receipt_without_mixing_protocols():
@@ -202,3 +202,27 @@ def test_visual_findings_require_current_turn_media_input_not_a_text_mention(kin
     assert not parse(output, urls=[url], sources=["papers"])
     stale = {**turn, "id": "old", "content": [{"type": "text", "text": "old"}, *blocks]}
     assert not parse(inspect_turn([stale, IDLE, USER, answer, IDLE], "idle", MARKER), urls=[url])
+
+
+def test_native_multi_result_blocks_keep_quote_with_its_own_url():
+    call = {**CALL, "name": "web_search", "input": {"query": "design examples"}}
+    other = URL + "/other"
+    text = (
+        "Search results:\n\nResult 1: Other\nURL: " + other + "\nSnippet:\nOther text.\n\n"
+        "Result 2: Guide\nURL: " + URL + "\nSnippet:\n" + QUOTE + "\n"
+    )
+    result = {**RESULT, "content": text}
+    body = json.dumps({"findings": [{**ITEM, "kind": "web"}]})
+    assert parse(completed(call, result, body=body), sources=["web"])
+
+    fetch = {**CALL, "name": "web_fetch",
+             "input": {"fetch_request_list": [{"url": URL}, {"url": other}]}}
+    fetch_text = (
+        "Fetch results:\n\nResult 1: Guide\nURL: " + URL + "\nContent:\nOther text.\n\n"
+        "Result 2: Other\nURL: " + other + "\nContent:\n" + QUOTE + "\n"
+    )
+    finding = {**ITEM, "url": other}
+    assert not parse(completed(fetch, {**RESULT, "content": fetch_text},
+                               body=json.dumps({"findings": [ITEM]})))
+    assert parse(completed(fetch, {**RESULT, "content": fetch_text},
+                           body=json.dumps({"findings": [finding]})), urls=[URL, other])

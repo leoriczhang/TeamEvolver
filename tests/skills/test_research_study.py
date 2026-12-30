@@ -1,0 +1,154 @@
+"""Deterministic stress and grounding checks for an open-ended cloud research job."""
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from team_skills.config import SkillsModuleConfig
+from team_skills.evolution import research_scan
+from team_skills.evolution.research import ResearchClient
+from team_skills.evolution.research_inputs import brief
+from team_skills.evolution.research_study import decode_output, initial, skill_outline, stage_prompt, transition
+from tests.support.ma_research import CLOUD, QUOTE, REFERENCE
+
+TOKEN = "TE_RESEARCH_TURN_one"
+SECOND = "https://example.net/independent"
+ROW = {"kind": "web", "methodology_id": "lead", "url": REFERENCE, "title": "Study", "quote": QUOTE,
+       "procedure": "先展示结果", "topic": "对照", "test": "换材料后能否复述", "limit": "前后可比",
+       "comparison": "原先没有明确对照"}
+QUESTION = {"methodology_id": "lead", "question": "如何展示变化", "acceptance": "能复述变化", "alternative": "检查文案"}
+ONE = {"id": 1, "partner": 2, "verdict": "keep", "reason": "明确给出了适用的对照步骤", "counterexample": "缺少基线"}
+TWO = {**ONE, "id": 2, "partner": 1}
+
+
+def active():
+    study = initial({})
+    study.update(channels=["web"], urls=[], brief={"policy": "read only", "goal": {"methods": [QUESTION]}})
+    transition(study, {"diagnosis": "缺少对比", "questions": [QUESTION]}, set())
+    return study
+
+
+def step(study, verified=(), **response):
+    return transition(study, decode_output(study, json.dumps(response)), set(verified))
+
+
+def test_deep_study_reopens_missing_evidence_then_synthesizes_only_verified_ids():
+    study = active()
+    assert not step(study, [1], findings=[ROW])
+    assert not step(study, [1], reviews=[ONE], gap="再查独立佐证")
+    assert study["round"] == 2 and "再查独立佐证" in stage_prompt(study, TOKEN)
+    other = {**ROW, "url": SECOND, "quote": "A different independent source that agrees with the reference."}
+    assert not step(study, [1], findings=[other])
+    assert not step(study, [1, 2], reviews=[ONE, TWO])
+    assert study["stage"] == "synthesize" and len(study["findings"]) == 2
+    with pytest.raises(ValueError):
+        step(study, decision="不接受无效编号", selection=[{"id": 99, "rationale": "无效"}])
+    assert step(study, decision="先优化顺序", selection=[{"id": 1, "rationale": "有两种材料共证", "procedure": "篡改"}])
+    accepted, = study["findings"]
+    assert accepted["corroboration"]["url"] == SECOND
+    assert accepted["procedure"] == ROW["procedure"] and accepted["counterexample"] == ONE["counterexample"]
+
+
+@pytest.mark.parametrize("url,quote,ids,change", [
+    (REFERENCE + "/another", QUOTE + " other", [1, 2], {}),
+    (SECOND, QUOTE, [1, 2], {}),
+    (SECOND, QUOTE + " other", [1], {}),
+    (SECOND, QUOTE + " other", [1, 2], {"counterexample": ""}),
+    (SECOND, QUOTE + " other", [1, 2], {"verdict": "drop"}),
+])
+def test_republication_same_site_missing_receipt_or_counterexample_cannot_corroborate(url, quote, ids, change):
+    study = active()
+    assert not step(study, [1, 2], findings=[ROW, {**ROW, "url": url, "quote": quote}])
+    assert step(study, ids, reviews=[ONE, {**TWO, **change}], exhausted=True)
+    assert not study["findings"] and study["answers"][0]["gap"]
+
+
+def test_no_fixed_round_or_finding_quota_and_no_unbounded_retry_on_stagnation():
+    study = active()
+    for i in range(32):
+        assert not step(study, [1], findings=[{**ROW, "url": SECOND + str(i)}])
+        assert not step(study, reviews=[], gap="仍缺乏佐证")
+    assert study["round"] == 33 and len(study["candidates"]) == 32
+    assert not step(study, findings=[], gap="换种说法")
+    assert step(study, findings=[], gap="仍在换说法")
+    assert not study["findings"]
+
+
+def test_deep_case_selection_preserves_all_authorized_examples_and_references():
+    config = SkillsModuleConfig(1, {**CLOUD, "research_depth": "deep"})
+    sessions = [{"turns": [{"prompt_text": f"参考 {REFERENCE}/{i}"}]} for i in range(14)]
+    data, urls = brief(config, {"target_skill": "", "study_version": 1}, sessions, TOKEN)
+    assert len(data["goal"]["examples"]) == len(urls) == 14
+    assert "不搜索" in data["policy"]
+    headings = skill_outline({"SKILL.md": b"# A\n## Test\n```\n# CODE\n```\n# API_KEY=secret", "file": b"secret"})
+    assert headings == {"headings": ["# A", "## Test"], "files": 2}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool,expected", [("web_fetch", [1]), ("web_search", [])])
+async def test_deep_page_checkpoint_preserves_only_matches_and_rejects_search_snippets(monkeypatch, tool, expected):
+    study = active()
+    user = {"type": "user.message", "content": TOKEN}
+    answer = {"type": "agent.message", "content": json.dumps({"findings": [ROW]})}
+    result = {"type": "agent.tool_result", "tool_use_id": "call", "content": "NEVER_STORE " + QUOTE}
+    call = {"type": "agent.tool_use", "id": "call", "name": tool, "input": {"url": REFERENCE}}
+    pages = [[{"type": "session.status_idle"}, answer, result], *([[]] * 16), [call, user]]
+    cursor = []
+
+    def request(req):
+        if req.url.params.get("types"):
+            return httpx.Response(200, json={"data": [user]})
+        i = int(req.url.params.get("page", 0))
+        cursor.append(i)
+        return httpx.Response(200, json={"data": pages[i], "next_page": str(i+1)})
+
+    async def checkpoint():
+        assert "NEVER_STORE" not in json.dumps(study)
+
+    times = iter(range(0, 1000, 6))
+    monkeypatch.setattr(research_scan, "time", SimpleNamespace(monotonic=lambda: next(times)))
+    async with ResearchClient("https://example.org", "fixture", transport=httpx.MockTransport(request)) as client:
+        for _ in pages:
+            state = await research_scan.read_stage(client, "session", TOKEN, study, checkpoint)
+            study = json.loads(json.dumps(study))
+            if state != "paging":
+                break
+    assert state == "idle" and cursor == list(range(len(pages)))
+    assert study["scan"]["verified"] == expected
+    assert not study["scan"]["pending"] and "NEVER_STORE" not in json.dumps(study)
+
+
+def test_failed_trial_blocks_the_proposal_even_if_reviewer_accepts_it():
+    study = active()
+    study.update(channels=["references"], urls=[REFERENCE])
+    row = {**ROW, "kind": "reference",
+           "trial": {"task": "演示", "baseline": "结果和功能", "variant": "功能和结果",
+                     "checks": [{"op": "before", "a": "结果", "b": "功能"}]}}
+    assert not step(study, [1], findings=[row])
+    assert step(study, [1], reviews=[ONE], exhausted=True)
+    assert not study["findings"]
+
+
+def test_deep_stage_does_not_inherit_the_standard_report_length_limit():
+    rows = [{**ROW, "url": f"{SECOND}/{i}"} for i in range(300)]
+    body = json.dumps({"findings": rows})
+    assert len(body) > 65536
+    assert len(decode_output(active(), body)["rows"]) == 300
+
+
+def test_native_ark_multi_fetch_needs_the_matching_request_and_same_result_body():
+    body = (f"Fetch results:\n\nResult 1: Title\nURL: {REFERENCE}\nContent:\nSomething else\n"
+            f"Result 2: Title\nURL: {SECOND}\nFile type: webpage\nContent:\n{QUOTE}")
+    for requested, expected in (([REFERENCE, SECOND], [2]), ([REFERENCE], [])):
+        study = active()
+        scan = {"pending": {}, "verified": []}
+        events = [
+            {"type": "agent.message", "content": json.dumps({"findings": [ROW, {**ROW, "url": SECOND}]})},
+            {"type": "agent.tool_result", "tool_use_id": "fetch", "content": body},
+            {"type": "agent.tool_use", "id": "fetch", "name": "web_fetch",
+             "input": {"fetch_request_list": [{"url": u} for u in requested]}},
+            {"type": "user.message", "content": TOKEN},
+        ]
+        assert research_scan._events(study, scan, events, TOKEN) == "idle"
+        assert scan["verified"] == expected

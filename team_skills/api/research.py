@@ -12,6 +12,7 @@ from team_skills.evolution.research import NEXT
 from team_skills.evolution.research_inputs import clean
 from team_skills.evolution.research_jobs import OPERATION, eligible, enqueue_report, reports
 from team_skills.evolution.research_reader import public_links
+from team_skills.evolution.research_study import STOP
 from teamevolver.tenants.registry import current_tenant_id
 
 
@@ -30,12 +31,29 @@ def create_router(services):
 
     @router.post(
         "/api/skill-evolution/research", status_code=202, summary="提交历史会话研究",
-        description="提交 revision 和 session_ids，或提供 previous_job_id 和 instruction 在同一 MA 会话继续。",
+        description="以 revision、session_ids 发起研究，或用 previous_job_id 追问。stop_job_id 停止研究。",
     )
     async def submit(request: Request):
         reviewer = actor(request)
         tenant = current_tenant_id()
         raw = await read_json(request)
+        if "stop_job_id" in raw:
+            job = raw["stop_job_id"]
+            if (set(raw) != {"stop_job_id"} or not isinstance(job, str)
+                    or not job.startswith("research:") or len(job) > 200 or "\x00" in job):
+                raise HTTPException(400, "请指定有效的研究任务")
+            async with tx.tenant_tx(tenant) as conn:
+                await lock_key(conn, tenant, f"command:{job}")
+                repo = EvolutionRepository(tx)
+                command = await repo.command(conn, job)
+                if not command or command["payload"].get("operation") != OPERATION:
+                    raise HTTPException(404, "研究任务不存在")
+                if not await repo.branch(conn, job, STOP):
+                    if command["result"] is not None:
+                        raise HTTPException(409, "研究已结束")
+                    await repo.save_branch(conn, tenant_id=tenant, command_id=job, key=STOP,
+                                           session_ids=[], result={"actor": reviewer})
+                return accepted(command)
         previous_id, instruction = raw.get("previous_job_id"), raw.get("instruction")
         ids, target = raw.get("session_ids"), raw.get("target_skill", "")
         if previous_id is not None:
@@ -46,10 +64,10 @@ def create_router(services):
                     or not clean(instruction)):
                 raise HTTPException(400, "请选择上一版研究报告并提供 1–1000 字追问")
         elif (set(raw) - {"revision", "session_ids", "target_skill"} or type(raw.get("revision")) is not int
-                or not isinstance(ids, list) or not 1 <= len(ids) <= 10
+                or not isinstance(ids, list) or not ids
                 or any(not isinstance(i, str) or not i.strip() or len(i) > 512 or "\x00" in i for i in ids)
                 or not isinstance(target, str) or (target and (len(target) > 128 or not SLUG_RE.fullmatch(target)))):
-            raise HTTPException(400, "需要当前设置版本、1–10 条会话归档 ID 和有效的可选 Skill 名称")
+            raise HTTPException(400, "需要当前设置版本、会话归档 ID 和有效的可选 Skill 名称")
         try:
             instruction_urls = public_links(instruction or "", strict=True)
         except ValueError as exc:
@@ -59,6 +77,8 @@ def create_router(services):
             config = await load_skills_config(services.extras["config_repo"], conn)
             if config.get("research_enabled") is not True or raw["revision"] != config.revision:
                 raise HTTPException(409, "深度研究未启用或设置已更新，请重新读取运行策略")
+            if not previous_id and config.get("research_depth") != "deep" and len(ids) > 10:
+                raise HTTPException(400, "标准研究最多选择 10 条会话")
             await lock_key(conn, tenant, f"command:{job}")
             prior = await EvolutionRepository(tx).command(conn, job)
             if prior:
@@ -82,10 +102,14 @@ def create_router(services):
                 ids, target = frozen["session_ids"], frozen["target_skill"]
             query = SessionQueries(tx)
             sources = {}
-            for sid in dict.fromkeys(ids):
-                row = await query.get_session(conn, session_id=sid.strip())
+            requested = list(dict.fromkeys(sid.strip() for sid in ids))
+            rows = await query.research_sources(conn, requested)
+            owners = {r["meta"]["analysis_owner"] for r in rows.values() if r["meta"].get("analysis_owner")}
+            rows.update(await query.research_sources(conn, list(owners - rows.keys())))
+            for sid in requested:
+                row = rows.get(sid)
                 if row and (owner := row["meta"].get("analysis_owner")):
-                    row = await query.get_session(conn, session_id=owner)
+                    row = rows.get(owner)
                 if not row:
                     raise HTTPException(404, "会话归档不存在或尚未完成")
                 if not eligible(row, config, target):

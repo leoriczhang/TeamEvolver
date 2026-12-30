@@ -186,6 +186,8 @@ export interface Candidate {
   external_research?: Array<{
     title: string; url: string; quote: string; procedure: string; limit: string; test: string;
     methodology_id: string; retrieved_at: string; kind?: string; comparison?: string; topic?: string;
+    review?: string; counterexample?: string; rationale?: string;
+    corroboration?: { title: string; url: string; quote: string };
     trial?: {
       task: string; baseline: string; variant: string;
       checks: Array<{ op: string; a: string; b: string; baseline: boolean; variant: boolean }>;

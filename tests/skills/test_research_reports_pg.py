@@ -188,3 +188,135 @@ def test_research_handoff_to_evolution_is_fenced_and_resumable(setup):
     assert not e.reports()[0]["can_continue"]
     assert "prior_excerpts_to_recheck" in e.cloud.prompts[-1]
     assert _run(e.pg, "default", lambda conn: EvolutionRepository(e.pg.tx).has_command(conn, "default", job))
+
+
+def _deep(prompt, finding):
+    if "任务阶段 PLAN" in prompt:
+        return {"diagnosis": "首屏缺少结果", "questions": [
+            {"methodology_id": "lead", "question": "应该先讲什么", "acceptance": "能复述结果",
+             "alternative": "可能是字号过小"}]}
+    if "任务阶段 COLLECT" in prompt:
+        return {"findings": [{**finding, "trial": {"task": "演示新版", "baseline": "功能后看结果",
+                              "variant": "结果后看功能", "checks": [{"op": "before", "a": "结果", "b": "功能"}]}}]}
+    if "任务阶段 SYNTHESIZE" in prompt:
+        return {"decision": "先解决演示顺序", "selection": [{"id": 1, "rationale": "符合反馈"}]}
+    assert "任务阶段 REVIEW" in prompt
+    return {"reviews": [{"id": 1, "verdict": "keep", "reason": "原文先强调对比",
+                         "counterexample": "没有基线时不可对比", "partner": 0}]}
+
+
+def _start_deep(e, **settings):
+    rev = e.save(research_depth="deep", **settings)
+    e.cloud.study = _deep
+    res = e.post({**e.raw, "revision": rev})
+    assert res.status_code == 202, res.text
+    return rev, res.json()["job_id"]
+
+
+def test_deep_plans_persists_reviews_and_continues_in_main_session(setup):
+    e = setup
+    rev, job = _start_deep(e)
+    e.cloud.lost.update({"create", "send"})
+    for _ in range(4):
+        e.tick()
+    report, = e.reports()
+    assert "检索与对照" in report["phase"] and report["diagnosis"] == "首屏缺少结果"
+    assert not report["findings"] and len(e.cloud.sessions) == 1
+    e.tick()
+    assert "独立复核" in e.reports()[0]["phase"]
+    e.tick()
+    assert len(e.cloud.sessions) == 2
+    assert e.cloud.sessions["sesn-cloud-1"]["tags"] != e.cloud.sessions["sesn-cloud-2"]["tags"]
+    e.tick()
+    assert "综合取舍" in e.reports()[0]["phase"]
+    e.tick()
+    assert "sesn-cloud-2" not in e.cloud.prompts[-1]
+    e.tick()
+    report, = e.reports()
+    assert report["status"] == "completed" and report["turns"] == 4 and report["questions"][0]["accepted"] == 1
+    assert report["questions"][0]["review_sessions"] == ["sesn-cloud-2"]
+    assert report["decision"] == "先解决演示顺序" and report["findings"][0]["rationale"] == "符合反馈"
+    finding, = report["findings"]
+    assert finding["counterexample"] == "没有基线时不可对比"
+    assert finding["trial"]["checks"][0]["variant"] and not finding["trial"]["checks"][0]["baseline"]
+    assert len(e.cloud.prompts) == 4
+    assert e.post({"revision": rev, "previous_job_id": job, "instruction": "再核对首屏"}, "again").status_code == 202
+    e.tick()
+    assert e.cloud.posts[-1].endswith("/sesn-cloud-1/events")
+    assert "再核对首屏" in e.cloud.prompts[-1]
+
+
+def test_deep_unbounded_running_and_explicit_interrupt(setup):
+    e = setup
+    _, job = _start_deep(e)
+    e.tick()
+    _run(e.pg, "default", lambda conn: conn.execute(
+        "UPDATE worker_tasks SET created_at=now()-interval '4 days' WHERE task_id=$1", job))
+    _run(e.pg, "default", lambda conn: conn.execute(
+        """UPDATE skill_evolution_branches SET result=jsonb_set(result, '{done,__ma_send_intent__,at}', '1')
+        WHERE command_id=$1""", job))
+    e.cloud.running = True
+    e.tick()
+    assert e.reports()[0]["status"] == "running"
+    for _ in range(2):
+        assert e.post({"stop_job_id": job}, "stop").status_code == 202
+    assert e.reports()[0]["stopping"]
+    e.tick()
+    assert e.cloud.interrupts == ["sesn-cloud-1"]
+    assert e.reports()[0]["status"] == "stopped" and not e.reports()[0]["findings"]
+
+
+def test_deep_unverified_reviewer_and_repeated_gap_never_approve(setup):
+    e = setup
+    _start_deep(e)
+    for _ in range(5):
+        e.tick()
+    e.cloud.history["sesn-cloud-2"] = [event for event in e.cloud.history["sesn-cloud-2"]
+                                      if event["type"] != "agent.tool_result"]
+    e.tick()
+    assert "第 2 轮" in e.reports()[0]["phase"]
+    e.tick()
+    assert "需重读" not in e.cloud.prompts[-1] and "请在指定链接" in e.cloud.prompts[-1]
+    for _ in range(5):
+        if e.reports()[0]["status"] == "empty":
+            break
+        e.tick()
+    report, = e.reports()
+    assert report["status"] == "empty" and not report["findings"] and report["questions"][0]["gap"]
+
+
+def test_deep_permission_change_blocks_next_turn(setup):
+    e = setup
+    _start_deep(e)
+    e.tick()
+    e.tick()
+    e.save(research_enabled=False)
+    e.tick()
+    assert e.reports()[0]["status"] == "skipped" and len(e.cloud.prompts) == 1
+
+
+def test_deep_stop_does_not_interrupt_a_foreign_turn(setup):
+    e = setup
+    _, job = _start_deep(e)
+    e.tick()
+    e.cloud.running = True
+    e.cloud.history["sesn-cloud-1"].append({"type": "user.message", "content": "another user"})
+    assert e.post({"stop_job_id": job}, "stop").status_code == 202
+    e.tick()
+    assert e.reports()[0]["status"] == "stopped" and not e.cloud.interrupts
+
+
+def test_read_only_key_status_cannot_be_written(setup):
+    e = setup
+    raw = {"revision": e.rev, "evolve": {"research_api_key_configured": False}}
+    assert e.client.put(SETTINGS, headers=H, json=raw).status_code == 400
+    assert e.client.get(SETTINGS, headers=H).json()["evolve"]["research_api_key_configured"] is True
+
+
+def test_stopping_unsubmitted_study_does_not_start_a_billable_session(setup):
+    e = setup
+    _, job = _start_deep(e)
+    assert e.post({"stop_job_id": job}, "stop").status_code == 202
+    e.tick()
+    assert e.reports()[0]["status"] == "stopped"
+    assert e.cloud.posts == []

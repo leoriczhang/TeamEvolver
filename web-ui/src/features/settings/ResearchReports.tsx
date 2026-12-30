@@ -15,11 +15,13 @@ type Report = {
   job_id: string; created_at: string; skill_name: string; session_ids: string[];
   goal?: string; model_id?: string; ma_session_id?: string; tool_names?: string[]; phase?: string;
   version?: number; root_job_id?: string; can_continue?: boolean;
+  stopping?: boolean; active_review?: string; diagnosis?: string; decision?: string; turns?: number;
+  questions?: Array<{ question: string; alternative: string; acceptance: string; rounds: number; accepted: number; review_sessions?: string[]; gap?: string }>;
   status: string; reason?: string; findings: Candidate["external_research"];
 };
 const statuses: Record<string, [string, PillTone]> = {
   queued: ["排队中", "amber"], running: ["研究中", "blue"], retry_wait: ["等待重试", "amber"],
-  completed: ["已完成", "green"], empty: ["暂无建议", "gray"], skipped: ["已跳过", "gray"], failed: ["失败", "red"],
+  stopped: ["已停止", "gray"], cancelled: ["已取消", "gray"], completed: ["已完成", "green"], empty: ["暂无建议", "gray"], skipped: ["已跳过", "gray"], failed: ["失败", "red"],
 };
 const pending = new Set(["queued", "running", "retry_wait"]);
 
@@ -69,12 +71,23 @@ function exportReport(row: Report) {
     row.version ? "版本　V" + row.version : "",
     row.model_id ? "模型　" + row.model_id : "", row.goal ? "目标与验收标准　" + row.goal : "",
     row.tool_names?.length ? "工具　" + row.tool_names.join("、") : "",
+    row.decision ? "研究结论　" + row.decision : "",
+    row.diagnosis ? "问题诊断　" + row.diagnosis : "",
+    ...(row.questions ?? []).flatMap(q => [
+      q.question, "验收　" + q.acceptance, "另一种解释　" + q.alternative,
+      ...(q.review_sessions ?? []).map(id => "复核 Session　" + id),
+      q.rounds + " 轮 · " + q.accepted + " 条通过复核", q.gap ? "待核实　" + q.gap : "",
+    ]),
     row.reason, "", "报告中的来源和建议需独立核实。",
   ];
   for (const item of row.findings ?? []) {
     lines.push("", item.title, safeLink(item.url)?.href ?? "", item.quote ? "报告引文或观察　" + item.quote : "",
       item.comparison ? "差异分析　" + item.comparison : "", "建议步骤　" + item.procedure,
       "适用限制　" + item.limit, "对照检查　" + item.test);
+    if (item.rationale) lines.push("采用理由　" + item.rationale);
+    if (item.review) lines.push("独立复核　" + item.review, "反例　" + item.counterexample);
+    if (item.corroboration) lines.push("佐证　" + item.corroboration.title,
+      safeLink(item.corroboration.url)?.href ?? "", item.corroboration.quote);
   }
   const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a");
@@ -126,6 +139,7 @@ function ContinueResearch({ row, revision, disabled, onCreated }: SubmitProps & 
 }
 
 function ReportRow({ row, latest, enabled, ...props }: SubmitProps & { row: Report; latest: boolean; enabled: boolean }) {
+  const stop = useResearchSubmission(props.onCreated);
   const [label, tone] = statuses[row.status] ?? [row.status, "gray"];
   const tools = [...new Set(row.tool_names || [])];
   const complete = row.status === "completed" || row.status === "empty";
@@ -145,10 +159,33 @@ function ReportRow({ row, latest, enabled, ...props }: SubmitProps & { row: Repo
     <div className="mt-2 space-y-2 px-1">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 break-all text-xs text-muted-foreground">
         {row.ma_session_id && <span>MA Session　<code className="select-all">{row.ma_session_id}</code></span>}
+        {row.active_review && <span>复核 Session　<code className="select-all">{row.active_review}</code></span>}
         <span>任务 ID　<code className="select-all">{row.job_id}</code></span>
       </div>
       {row.model_id && <p className="break-all text-xs text-muted-foreground">研究模型　{row.model_id}</p>}
       {row.goal && <p className="whitespace-pre-wrap break-words"><strong>目标与验收标准</strong>　{row.goal}</p>}
+      {pending.has(row.status) && <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={stop.sending || row.stopping}
+          onClick={() => void stop.submit({ stop_job_id: row.job_id })}>
+          {stop.sending || row.stopping ? "正在停止…" : "停止研究"}
+        </Button>
+        {stop.error && <span role="alert" className="text-destructive">{stop.error}</span>}
+      </div>}
+      {row.decision && <p className="break-words"><strong>研究结论</strong>　{row.decision}</p>}
+      {row.diagnosis && <p className="break-words"><strong>问题诊断</strong>　{row.diagnosis}</p>}
+      {!!row.questions?.length && <div className="space-y-2">
+        {row.questions.map((q, i) => <div key={i} className="space-y-1 rounded-md bg-muted/40 p-3">
+          <p><strong>{i + 1}. {q.question}</strong>　<span className="text-xs text-muted-foreground">
+            {q.rounds} 轮 · {q.accepted} 条通过复核</span></p>
+          <p>验收　{q.acceptance}</p>
+          <p>另一种解释　{q.alternative}</p>
+          {!!q.review_sessions?.length && <details className="break-all text-xs text-muted-foreground">
+            <summary className="cursor-pointer">复核记录 · {q.review_sessions.length} 个 Session</summary>
+            {q.review_sessions.map(id => <code key={id} className="mt-1 block select-all">{id}</code>)}
+          </details>}
+          {q.gap && <p className="text-muted-foreground">待核实　{q.gap}</p>}
+        </div>)}
+      </div>}
       {row.reason && <p className="break-words">{row.reason}</p>}
       {!!tools.length && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>云端工具</span>
@@ -160,7 +197,7 @@ function ReportRow({ row, latest, enabled, ...props }: SubmitProps & { row: Repo
       </div>
       <ResearchFindings rows={row.findings} inline cloud={!!row.ma_session_id} />
       {complete && <div className="flex flex-wrap items-start gap-2 pt-2">
-        {!!row.findings?.length && <Button type="button" size="sm" variant="outline"
+        {(!!row.findings?.length || !!row.questions?.length) && <Button type="button" size="sm" variant="outline"
           onClick={() => exportReport(row)}>导出本版 TXT</Button>}
         {resume && <ContinueResearch row={row} {...props} />}
       </div>}
@@ -168,13 +205,13 @@ function ReportRow({ row, latest, enabled, ...props }: SubmitProps & { row: Repo
   </details>;
 }
 
-function ManualResearch({ revision, disabled, onCreated }: SubmitProps) {
+function ManualResearch({ revision, disabled, onCreated, deep }: SubmitProps & { deep: boolean }) {
   const { submit, sending, error } = useResearchSubmission(onCreated);
   const [sessions, setSessions] = useState("");
   const [target, setTarget] = useState("");
   const [browse, setBrowse] = useState(false);
   const ids = [...new Set(sessions.split(/[\s,，]+/).filter(Boolean))];
-  const valid = ids.length > 0 && ids.length <= 10;
+  const valid = ids.length > 0 && (deep || ids.length <= 10);
 
   async function start() {
     if (disabled || !valid || sending) return;
@@ -185,7 +222,7 @@ function ManualResearch({ revision, disabled, onCreated }: SubmitProps) {
 
   return <form onSubmit={event => { event.preventDefault(); void start(); }} className="space-y-2 text-sm">
     <p className="text-xs leading-relaxed text-muted-foreground">
-      选择同一连接下的 1–10 个历史会话，提交至方舟 MA。试跑可能计费，仅生成研究报告。
+      选择同一连接下的{deep ? "" : " 1–10 个"}历史会话，提交至方舟 MA。试跑可能计费，仅生成研究报告。
     </p>
     <fieldset disabled={sending || disabled} className="min-w-0 space-y-3">
       <div className="grid items-end gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
@@ -204,7 +241,7 @@ function ManualResearch({ revision, disabled, onCreated }: SubmitProps) {
         <Button type="button" size="sm" variant="outline" aria-expanded={browse} onClick={() => setBrowse(value => !value)}>
           {browse ? "收起归档" : "浏览历史归档"}
         </Button>
-        {ids.length > 10 && <p role="alert" className="text-xs text-destructive">一次最多研究 10 个独立会话。</p>}
+        {!deep && ids.length > 10 && <p role="alert" className="text-xs text-destructive">一次最多研究 10 个独立会话。</p>}
       </div>
       {browse && <HistoricalExperienceSources selected={ids} onToggle={id => {
         const next = ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
@@ -216,8 +253,8 @@ function ManualResearch({ revision, disabled, onCreated }: SubmitProps) {
   </form>;
 }
 
-export default function ResearchReports({ revision, enabled, dirty }: {
-  revision: number; enabled: boolean; dirty: boolean;
+export default function ResearchReports({ revision, enabled, dirty, deep = false }: {
+  revision: number; enabled: boolean; dirty: boolean; deep?: boolean;
 }) {
   const [viewHistory, setViewHistory] = useState(false);
   const [reports, setReports] = useState<Report[]>();
@@ -255,7 +292,7 @@ export default function ResearchReports({ revision, enabled, dirty }: {
       onClick={() => setViewHistory(value => !value)}>{viewHistory ? "收起记录" : "查看历史记录"}</Button>}
   </div>}>
     {active && <div className="space-y-3 px-4 py-3">
-      {enabled && <ManualResearch revision={revision} disabled={dirty} onCreated={onCreated} />}
+      {enabled && <ManualResearch deep={deep} revision={revision} disabled={dirty} onCreated={onCreated} />}
       {job && <p role="status" className="break-all text-xs">
         本次研究{current ? statuses[current.status]?.[0] ?? current.status : "已提交"} · {job}
       </p>}

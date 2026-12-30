@@ -130,12 +130,13 @@ export default function ResearchOptions({ settings, saved, onRecheck, dirty, onC
           {(["standard", "deep"] as const).map(depth => <label key={depth} className="flex items-center gap-2">
             <input type="radio" name="research_depth" value={depth} checked={value.research_depth === depth}
               onChange={() => onChange({ research_depth: depth })} className="accent-accent" />
-            {depth === "standard" ? "标准 · 快速提炼" : "深入 · 扩大检索和比较范围，耗时和用量更高"}
+            {depth === "standard" ? "标准 · 快速提炼" : "深入 · 逐题取证、独立复核并按需补查"}
           </label>)}
         </div>
       </fieldset>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        启用自动进化后，单条纠正也可触发云端研究。关闭研究并保存可阻止新任务，已发送到方舟的请求可能继续计费。
+        {value.research_depth === "deep" && "TE 不限制研究时长、轮数和用量，方舟按实际使用计费。"}
+        启用自动进化后，单条纠正也可触发云端研究。可在研究报告中停止任务。
       </p>
     </div>}
   </section>;
