@@ -150,10 +150,10 @@ export default function CandidateModal({
     ? cand.replay_blockers ?? activeCand?.replay_blockers : activeCand?.replay_blockers;
   const decisionStatus = activeCand?.review_status || activeCand?.decision?.status;
   const mergeBlock = !decisionStatus || decisionStatus === "open" ? activeCand?.routing_merge?.blocked_reason : undefined;
-  const replayBlocked = Boolean(blockers?.length || mergeBlock);
+  const replayBlocked = Boolean(blockers?.length || mergeBlock || activeCand?.snapshot_only);
 
   async function publish(mode: "auto" | "confirm") {
-    if (!onPublish || publishing || mergeBlock) return;
+    if (!onPublish || publishing || mergeBlock || activeCand?.snapshot_only) return;
     const request = ++publicationRequest.current;
     setPublishing(true); setPublishError("");
     try {
@@ -179,7 +179,7 @@ export default function CandidateModal({
     : [rep.checklist?.baseline, rep.checklist?.candidate]
     .every(report => report?.all_satisfied === true && report.judge !== "unavailable" && (report.total || 0) > 0);
   const runtimePassed = rep.runtime_gate?.status === "passed";
-  const canPublish = !reviewed && !evaluationRunning && !publicationPending && !activeCand?.latest_base_version
+  const canPublish = !activeCand?.snapshot_only && !reviewed && !evaluationRunning && !publicationPending && !activeCand?.latest_base_version
     && (experienceOnly || (rep.validation_method === "full_ab" && rep.ab_verdict === "accept"
         && (rep.ab_completed ?? 0) > 0 && checklistPassed && runtimePassed && !rep.error))
     && rep.verdict === "accept" && activeEv?.recommended_publish === true;
@@ -418,7 +418,7 @@ export default function CandidateModal({
         {activeCand?.research_goal && <p className="whitespace-pre-wrap break-words text-sm">
           <strong>本版目标与验收标准</strong>　{activeCand.research_goal}
         </p>}
-        <ResearchFindings rows={activeCand?.external_research} />
+        {activeCand?.research_summary ? <p>已将 {activeCand.research_summary.findings} 条建议写成 {activeCand.research_summary.changes} 项正文修改，可在各项下查看依据。</p> : <ResearchFindings rows={activeCand?.external_research} />}
         {activeCand?.evidence_classification && (
           <div>
             <div className="mb-1.5 text-xs font-semibold text-muted-foreground">证据归属</div>
@@ -815,7 +815,7 @@ export default function CandidateModal({
   </>;
   const name = candidateName(activeCand, activeEv, jobId);
   const operationError = loaded && !publicationPending && !evaluationRunning && activeCand.operation_error;
-  const operationNotice = loaded && mergeBlock ? <p className="candidate-operation-notice [overflow-wrap:anywhere]" role="alert">
+  const operationNotice = loaded && activeCand?.snapshot_only ? <p className="candidate-operation-notice" role="status">当前显示 MA 候选快照。恢复连接并核对版本后才能验证或发布。</p> : loaded && mergeBlock ? <p className="candidate-operation-notice [overflow-wrap:anywhere]" role="alert">
     <strong>此归并无法验证或发布。</strong>{mergeBlock}
   </p> : operationError && !publishError && <p className="candidate-operation-notice" role="alert">
     {operationError.phase === "publish" ? "上次发布失败" : "上次验证失败"}

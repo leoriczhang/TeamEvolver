@@ -8,6 +8,7 @@ import { createRequestId } from "@/lib/requestId";
 import { fmtTime } from "@/lib/format";
 import type { Candidate } from "@/features/skills/api/client";
 import ResearchFindings, { safeLink } from "@/features/skills/dashboard/ResearchFindings";
+import ResearchCandidate from "./ResearchCandidate";
 import HistoricalExperienceSources from "@/features/skills/HistoricalExperienceSources";
 
 const endpoint = "/api/skill-evolution/research";
@@ -17,6 +18,7 @@ type Report = {
   version?: number; root_job_id?: string; can_continue?: boolean;
   stopping?: boolean; active_review?: string; diagnosis?: string; decision?: string; turns?: number;
   questions?: Array<{ question: string; alternative: string; acceptance: string; rounds: number; accepted: number; selected?: number; deferred?: string; assessment?: string; review_sessions?: string[]; gap?: string }>;
+  can_stage?: boolean; candidate_id?: string;
   status: string; reason?: string; findings: Candidate["external_research"];
 };
 const statuses: Record<string, [string, PillTone]> = {
@@ -203,6 +205,9 @@ function ReportRow({ row, latest, enabled, ...props }: SubmitProps & { row: Repo
       {complete && <div className="flex flex-wrap items-start gap-2 pt-2">
         {(!!row.findings?.length || !!row.questions?.length) && <Button type="button" size="sm" variant="outline"
           onClick={() => exportReport(row)}>导出本版 TXT</Button>}
+        {(row.candidate_id || (latest && row.can_stage)) && <ResearchCandidate key={props.revision}
+          job={row.job_id} revision={props.revision} candidate={row.candidate_id}
+          enabled={enabled && !props.disabled} refresh={props.onCreated} />}
         {resume && <ContinueResearch row={row} {...props} />}
       </div>}
     </div>
@@ -226,7 +231,7 @@ function ManualResearch({ revision, disabled, onCreated, deep }: SubmitProps & {
 
   return <form onSubmit={event => { event.preventDefault(); void start(); }} className="space-y-2 text-sm">
     <p className="text-xs leading-relaxed text-muted-foreground">
-      选择同一连接下的{deep ? "" : " 1–10 个"}历史会话，提交至方舟 MA。试跑可能计费，仅生成研究报告。
+      选择同一连接下的{deep ? "" : " 1–10 个"}历史会话，提交至方舟 MA。研究可能计费。指定目标 Skill 后，可从报告预览修改并生成候选。
     </p>
     <fieldset disabled={sending || disabled} className="min-w-0 space-y-3">
       <div className="grid items-end gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">

@@ -35,6 +35,7 @@ from team_skills.evolution.pending import PendingCandidates, is_operator_methodo
 from team_skills.evolution.rebase import current_baseline, rebase_candidate
 from team_skills.evolution.replay_case_synthesis import CrossSessionCaseSynthesisError
 from team_skills.evolution.repository import EvolutionRepository, digest, evidence_projection
+from team_skills.evolution.research_candidate import planned_edits
 from team_skills.evolution.research_jobs import ResearchPending, research
 from team_skills.evolution.session_processing import (
     after_reset,
@@ -45,11 +46,7 @@ from team_skills.evolution.session_processing import (
     load_sessions,
 )
 from team_skills.evolution.source_datasets import single_connection
-from team_skills.library.bundle import (
-    candidate_skill_bundle,
-    diff_skill_bundles,
-    encode_bundle_payload,
-)
+from team_skills.library.bundle import candidate_skill_bundle, diff_skill_bundles, encode_bundle_payload
 from team_skills.library.publication_policy import changed_paths, experience_directory, experience_only, experience_path
 from team_skills.library.repository import SkillLibraryRepository
 from teamevolver.observability.langfuse import private_trace_content
@@ -97,9 +94,11 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
                           working_bundle, editable, config, planner, case_synthesizer, library_reader,
                           guard, handle, pending, published=None, stage_timeout=None, source_dataset=False):
     """Fork from frozen Evidence and join before any Candidate write."""
-    async def checked(result, material, files, diff):
+    async def checked(result, material, files, diff, base):
+        if context.get("external_research"):
+            material, files = planned_edits(result, material, files, base, context, planning, config.bundle_limits)
+            diff = diff_skill_bundles(base, files)
         static = await asyncio.to_thread(validate_candidate_bundle, material, verified_files=files)
-        # Private to this branch. Only the explicit Candidate fields below are persisted.
         material["_verified_files"] = files
         return result, material, diff, static
 
@@ -179,7 +178,7 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             if (head["version"] if head else 0) != target["base_version"]:
                 raise CandidateStateError("selected Candidate published baseline changed")
             material["_target_reset_at"] = head.get("evolution_reset_at") if head else None
-            return await checked(result, material, files, diff)
+            return await checked(result, material, files, diff, bundle)
         if result.get("action") == DecisionAction.SKIP or not result.get("skill"):
             return result, None, {}, {}
         proposed = dict(result["skill"])
@@ -236,7 +235,7 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             if target_head.get("backend") == "managed-agents":
                 material["_baseline_bundle"] = encode_bundle_payload(target_published)
                 material["_target_native_identity"] = _native_identity(target_head)
-        return await checked(result, material, files, diff)
+        return await checked(result, material, files, diff, target_bundle)
 
     # Hold out the proposal and all research suggestions from synthesis.
     methods = context.get("corroborated_methodologies") or []
@@ -327,7 +326,6 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
         selected_ids = {method["methodology_id"] for method in selected}
         def covered(cases):
             return {(case.get("provenance") or {}).get("methodology_id") for case in cases}
-
         try:
             try:
                 candidate_cases = copy.deepcopy(await wait(dataset_work))
@@ -831,6 +829,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                         "rationale": record["rationale"], "session_ids": record["session_ids"],
                         "evidence_classification": result.get("evidence_classification") or {},
                         "agent_audit": result.get("agent_audit") or [],
+                        "research_links": material.get("_research_links", []),
                         **({"task_boundary": result["task_boundary"]} if result.get("task_boundary") else {}),
                         "generation": {"actor": "evolution", "command_id": task.task_id},
                         "evolution_context": {k: v for k, v in context.items() if k != "_ma_current_skill_prompt"},

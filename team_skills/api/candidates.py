@@ -316,7 +316,8 @@ def create_router(services, **kwargs):
                     head = await library.get_skill(conn, item["skill_name"], include_deleted=True)
                 if item["revision"] != revision or item["status"] != "open" or item["detail"].get("routing_merge"):
                     raise CandidateStateError("候选已更新或正在处理，请重新加载后再选择")
-                if not current_baseline(item, head):
+                frozen = getattr(request.state, "frozen_candidate", None)
+                if frozen != (candidate_id, revision) and not current_baseline(item, head):
                     raise CandidateStateError("Skill 基线已变化，请先更新候选基线并核对差异")
                 config = await load_skills_config(config_repo, conn)
                 baseline = await candidate_baseline_bundle(conn, tx, item)

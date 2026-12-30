@@ -5,6 +5,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Check, MessageSquareText, PencilLine, RotateCcw, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReviewDocument from "./ReviewDocument";
+import ResearchFindings from "./ResearchFindings";
 import CandidatePointReader from "./CandidatePointReader";
 import type { BundleDiff, Candidate, CandidateChangeGroup } from "../api/client";
 import { isExperiencePath, readableExperienceLinks } from "../experiencePaths";
@@ -74,6 +75,7 @@ function PointCard({ group, index, draft, onChange, activePoint, onSelect, disab
           <strong className="block text-[13px] leading-5 [overflow-wrap:anywhere]">{group.title}</strong>
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span>{action}{type}</span>
+            {!!group.research?.length && <span className="font-semibold text-accent">深度研究</span>}
             {modified && vote !== "reject" && <span className="text-blue-700">已修改</span>}
             {sources.size > 0 && <span className="inline-flex items-center gap-1">
               <MessageSquareText size={12} />{sources.size} {direct ? "条来源" : "条修订参考"}
@@ -85,6 +87,13 @@ function PointCard({ group, index, draft, onChange, activePoint, onSelect, disab
         </span>
       </span>
     </button>
+    {!!group.research?.length && <details className="mx-3 mb-2 min-w-0 text-xs">
+      <summary className="cursor-pointer text-accent">查看这项修改的研究依据</summary>
+      {group.research.map((item, index) => <div key={index}>
+        <p className="mt-2">建议 {item.ids.join("、")} · {item.title}</p>
+        <ResearchFindings rows={item.sources} inline cloud />
+      </div>)}
+    </details>}
     {!readOnly && <fieldset className="min-w-0" disabled={disabled}>
       <div className="inline-flex shrink-0 gap-1 rounded-lg bg-surface-subtle p-1 text-muted-foreground"
         role="group" aria-label={`处理第 ${index + 1} 项`}>

@@ -144,6 +144,8 @@ async def submit_validation(conn, services, *, tenant_id: str, candidate_id: str
         await check_sources(conn, services.tx, item)
         if item["detail"]["routing_merge"].get("connection_id"):
             await check_source_drafts(conn, services.tx, item["detail"]["routing_merge"], tenant_id)
+    if mode == "auto" and item["detail"].get("research_links"):
+        raise CandidateStateError("研究改动需要人工审阅后再发布")
     selection = item["detail"].get("change_selection") or {}
     review = item["evaluation"] or {}
     if (confirmation and selection

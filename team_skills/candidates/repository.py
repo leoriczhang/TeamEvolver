@@ -36,6 +36,7 @@ from typing import Any, Mapping
 
 from team_skills.candidates.change_evidence import prompt_changes, revision_evidence
 from team_skills.candidates.experience_layout import normalize_candidate
+from team_skills.candidates.research_edits import reconcile
 from team_skills.config import BundleLimits
 from team_skills.evolution.repository import lock_key
 from team_skills.library.bundle import bundle_tree_sha256, diff_skill_bundles
@@ -166,7 +167,7 @@ class CandidateRepository:
     # candidate on every queue refresh.
     _COMPACT_COLUMNS = _COLUMNS.replace(
         "detail,",
-        "(detail - ARRAY['session_evidence', 'replay_cases', 'evolution_context', "
+        "(detail - ARRAY['session_evidence', 'replay_cases', 'evolution_context', 'research_links', "
         "'bundle_diff', 'skill_diff', 'file_changes', 'candidate_skill', 'current_skill', "
         "'candidate_skill_md', 'current_skill_md']::text[]) AS detail, "
         "CASE WHEN jsonb_typeof(detail #> '{bundle_diff,files}') = 'array' "
@@ -577,6 +578,7 @@ class CandidateRepository:
         live = await self.live_for_skill(conn, skill_name)
         clean, detail = normalize_candidate(skill_name, bundle, limits, detail, base_version=base_version,
                                             previous=live["detail"] if live else None)
+        detail = reconcile(detail, clean)
         tree = bundle_metadata(skill_name, clean)["tree_sha256"]
         if live is not None:
             return await self._revise(
@@ -636,6 +638,7 @@ class CandidateRepository:
         if item["status"] == "validating" and actor == "evolution":
             raise CandidateStateError("candidate is validating; wait for Replay to finish before revising")
         revision = int(item["revision"]) + 1
+        detail = reconcile(detail, bundle, item["detail"])
         merged = {**item["detail"], **(detail or {})}
         layout_only = merged.pop("_layout_input_tree", None) == item["tree_sha256"]
         previous = await self.read_bundle(conn, candidate_id)

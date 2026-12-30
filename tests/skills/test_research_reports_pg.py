@@ -350,3 +350,59 @@ def test_invalid_deep_output_cannot_repeat_forever_or_return_partial_evidence(se
     report, = e.reports()
     assert report["status"] == "failed" and not report["findings"] and "补正" in report["reason"]
     assert len(e.cloud.prompts) == 2 and len(e.cloud.sessions) == 1
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_report_stages_real_review_points_and_preserves_the_published_skill(setup, existing):
+    from team_skills.candidates.repository import CandidateRepository
+    from team_skills.config import BundleLimits
+    from team_skills.library.repository import SkillLibraryRepository
+    from tests.support.skills import _skill_md
+
+    e = setup
+    name = "product-page"
+    library = SkillLibraryRepository(e.pg.tx)
+    repo = CandidateRepository(e.pg.tx)
+    base = {"SKILL.md": _skill_md(name), "references/a.md": b"original"}
+
+    async def seed(conn):
+        await library.commit_bundle(conn, tenant_id="default", name=name, bundle=base, mutation_id="one",
+                                    limits=BundleLimits())
+        if existing:
+            return await repo.create(conn, tenant_id="default", skill_name=name, base_version=1,
+                                     bundle={**base, "references/a.md": b"pending"}, limits=BundleLimits(),
+                                     detail={"session_ids": ["prior"]})
+
+    live = _run(e.pg, "default", seed)
+    job = e.post({**e.raw, "target_skill": name}).json()["job_id"]
+    e.tick()
+    e.tick()
+    url = REPORT + "/candidate"
+    request = {"job_id": job, "revision": e.rev}
+    preview = e.client.post(url, headers=H, json=request)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["status"] == "preview"
+    bad = {**request, "preview": preview.json()["preview"],
+           "edits": [{"ids": [1], "title": "另一种做法", "text": "更改预览后的内容"}]}
+    assert e.client.post(url, headers=H, json=bad).status_code == 409
+    body = {**request, "preview": preview.json()["preview"]}
+    saved = e.client.post(url, headers=H, json=body)
+    assert saved.status_code == 200, saved.text
+    value = saved.json()
+    assert value["candidate_revision"] == (2 if existing else 1)
+    assert not live or live["candidate_id"] == value["candidate_id"]
+    assert e.client.post(url, headers=H, json=body).json() == value
+    row, = e.reports()
+    assert row["candidate_id"] == value["candidate_id"] and not row["can_stage"]
+    result = e.client.get("/api/skill-candidates/" + value["candidate_id"] + "/detail", headers=H)
+    assert result.status_code == 200, result.text
+    detail = result.json()
+    assert detail["research_summary"] == {"changes": 1, "findings": 1}
+    assert detail["review_status"] == "open" and detail["replay_verdict"] == ""
+    assert "先展示对比第1版" in detail["candidate_skill_md"] and REFERENCE not in detail["candidate_skill_md"]
+    assert "先展示对比第1版" in detail["skill_diff"]
+    assert any(g.get("research") for g in detail["change_groups"])
+    assert set(detail["session_ids"]) == ({"s1", "prior"} if existing else {"s1"})
+    assert _run(e.pg, "default", lambda c: library.read_current_bundle(c, name))[1] == base
+    pending = _run(e.pg, "default", lambda c: repo.read_bundle(c, value["candidate_id"]))
+    assert pending["references/a.md"] == (b"pending" if existing else b"original")

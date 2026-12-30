@@ -93,6 +93,7 @@ export interface ReviewFragment {
 }
 
 export interface CandidateChangeGroup extends CandidateChangeSummary {
+  research?: { title: string; ids: number[]; report_id: string; sources: NonNullable<Candidate["external_research"]> }[];
   diff: BundleDiff;
   fragments?: ReviewFragment[];
 }
@@ -182,6 +183,8 @@ export interface Candidate {
     environment?: { id?: string; name?: string };
     execution_fingerprint?: { agent_hash?: string; environment_hash?: string };
   }>;
+  snapshot_only?: boolean;
+  research_summary?: { changes: number; findings: number };
   research_goal?: string;
   external_research?: Array<{
     title: string; url: string; quote: string; procedure: string; limit: string; test: string;

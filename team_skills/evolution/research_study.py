@@ -74,7 +74,9 @@ SYNTHESIZE = """任务阶段 SYNTHESIZE。只使用 reviewed 中已经过复核�
 先回到首轮任务和用户纠正，逐题比较，不要让最后一个子问题淹没原始目标。每道题的 reviewed_ids
 指向已复核材料。每道有材料的题须选择至少一条有价值的建议，或在 deferred 按题号给出暂缓理由。
 去掉重复，跨题按价值排序，优先直接解决用户纠正的建议。不能引入新事实、来源或方法。禁止声称已通过回放。
-返回 {"selection":[{"id":1,"rationale":"优先采用此项的原因，换材料时怎样验证"}],
+每条入选建议另外写可直接加入 SKILL.md 的简短操作规则，明确适用场景、动作和失败检查，禁止论文介绍、
+网页原文、链接、代码和案例专有名词。多条依据支持同一操作时复用完全相同的 skill_title 和 skill_rule。
+返回 {"selection":[{"id":1,"rationale":"采用原因和验证办法","skill_title":"操作标题","skill_rule":"条件、做法和验收"}],
 "deferred":[{"question_id":2,"reason":"该题所有建议均暂缓的具体原因"}],
 "decision":"跨题概括先改什么、暂缓什么和原因，标明风险"}。id 仅引用 reviewed 编号，不要照抄示例。
 每个理由在300字内，decision 500字内。"""
@@ -204,7 +206,9 @@ def decode_output(study, message):
             index = item.get("id")
             if (type(index) is int and 1 <= index <= len(study["findings"])
                     and (why := _field(item, "rationale", 350))):
-                chosen.setdefault(index, why)
+                title, rule = _field(item, "skill_title", 80), _field(item, "skill_rule", 350)
+                edit = {"skill_title": title, "skill_rule": rule} if title and rule else {}
+                chosen.setdefault(index, {"id": index, "why": why, "edit": edit})
         if raw["selection"] and not chosen:
             raise ValueError("invalid study references")
         deferred = {}
@@ -220,7 +224,7 @@ def decode_output(study, message):
                     raise ValueError("synthesis omitted an evidence-backed question")
                 omissions[str(i)] = deferred[str(i)]
         return {"decision": decision, "deferred": omissions,
-                "selection": [{"id": i, "why": why} for i, why in chosen.items()]}
+                "selection": list(chosen.values())}
 
     result = {"gap": _field(raw, "gap", 350), "exhausted": raw.get("exhausted") is True}
     if study["stage"] == "collect":
@@ -308,7 +312,7 @@ def transition(study, output, verified):
                 answer["selected"] = len(chosen.intersection(answer.pop("reviewed_ids")))
             if why := output["deferred"].get(str(index)):
                 answer["deferred"] = why
-        study["findings"] = [{**study["findings"][item["id"] - 1], "rationale": item["why"]}
+        study["findings"] = [{**study["findings"][item["id"] - 1], "rationale": item["why"], **item.get("edit", {})}
                              for item in output["selection"]]
         return True
     if stage == "assess":

@@ -68,6 +68,10 @@ TE 向 MA 发送有限的脱敏任务和回复片段、目标与验收标准、S
 
 Worker 在短任务中提交和核对状态，等待时让出执行名额。TE 只在确认本轮结束后读取结果，以本轮工具回执核对出处与文字引文。视觉观察须对应本轮媒体输入或工具画面回执，仍需人工核对描述准确性。研究 Agent 应在主线程完成关键取证，按每轮请求返回结构化 JSON。工具未暴露相应回执、输出缺字段或无法取证时，可能没有可用建议。可以在最新独立报告中点击「继续研究」，沿用同一个 MA Session 并保留每一轮结果。手动试跑不消费会话、不发布 Skill。正式进化仍需独立会话共证，外部资料不参与回放出题，使用研究建议的候选本轮保留人工发布。
 
+**如何把研究写入候选？** 最新的独立报告如已指定现有 Skill，可点「预览 Skill 修改」，确认后生成候选或合入该 Skill 已有的待审候选。系统向 `POST /api/skill-evolution/research/candidate` 提交 `revision` 与 `job_id` 先取预览，再带上返回的 `preview` 指纹确认。同一报告只能应用一次，不重复联网。候选的 SKILL.md 包含具体做法和检查项，研究来源保留在改动要点下。合入会清除旧评估，已发布版本保持不变。仅有一个会话的报告可以人工起草候选，不能代替正式进化所需的独立会话证据。
+
+正式进化时，研究 MA 还会拟定适用条件、操作与检查方法。只有通过复核并对应团队共证方法的规则才会写入自动生成的候选。MA 暂时不可用时，已有基线快照的候选仍可审阅，恢复连接并核对云端版本后才能验证或发布。
+
 **费用与停止**　深入模式按方舟实际使用计费，平台配额、模型上下文、请求格式和单次传输保护仍然适用。标准模式每轮约等待 15 分钟。在「研究报告」展开任务，点击「停止研究」。Worker 停止后续工作，核实当前轮次归属后请求方舟中断该轮。关闭或修改授权后旧任务停止提交或采纳结果，已送达的请求仍可能计费。中断未确认时请在方舟核对。方舟不可用时不回退到本地搜索、网页渲染或抽帧。
 
 管理员通过 `GET /api/skill-evolution/settings` 获取版本，再以 `PUT /api/skill-evolution/settings` 提交 `revision` 和 `evolve` 补丁。字段包括 `research_enabled`、`research_agent_id`、`research_environment_id`、`research_connection_id`、仅写入的 `research_api_key`、`research_sources`（web、projects、papers、references）、`research_binding`（auto、manual）、`research_model_id`、`research_goal`、`research_depth`（standard、deep）。自动模式不需提交 Agent 和环境 ID。返回 202 时，轮询设置中的 `research_setup.status`（pending、ready 或 failed），可用 `research_recheck: true` 重新检查。凭证省略保留、空字符串清除。服务器需配置加密密钥。用 `POST /api/skill-evolution/research` 提交 `revision`、`session_ids` 和可选 `target_skill`，或提交 `revision`、`previous_job_id`、`instruction` 发起追问。重试同一提交时复用 Idempotency-Key。向同一接口单独提交 `stop_job_id` 可停止指定研究。用 `GET /api/skill-evolution/research` 查看阶段、诊断、各问题的复核情况及最终取舍。

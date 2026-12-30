@@ -21,6 +21,7 @@ from team_skills.evolution.research_study import STAGES, STOP, STUDY, initial, s
 from teamevolver.runtime import HandlerResult
 
 OPERATION = "external_research"
+APPLIED = "__research_candidate__"
 _TERMINAL = {"failed", "cancelled", "succeeded"}
 
 
@@ -195,7 +196,7 @@ async def research(services, tenant, config, methods, *, task, sessions, skill, 
                 available = {(s["session_id"], s.get("content_hash")) for s in sessions}
                 if any((s["session_id"], s["content_hash"]) not in available for s in frozen["sources"]):
                     return []
-                return command["result"].get("findings", [])
+                return [{**f, "report_id": job} for f in command["result"].get("findings", [])]
             child = await services.tasks.get(conn, task_id=job)
             if not child or child["status"] in _TERMINAL:
                 return []
@@ -249,7 +250,8 @@ async def reports(conn, services, limit):
         f"FROM {schema}.skill_evolution_branches b "
         "WHERE b.command_id=c.command_id AND b.branch_key=ANY($3::text[])) AS steps "
         f"FROM {schema}.skill_commands c WHERE c.kind='skill.evolve' AND c.payload->>'operation'=$1 "
-        "ORDER BY c.created_at DESC,c.command_id LIMIT $2", OPERATION, limit, [*STEPS, NEXT, STOP, STUDY], STUDY,
+        "ORDER BY c.created_at DESC,c.command_id LIMIT $2", OPERATION, limit,
+        [*STEPS, NEXT, STOP, STUDY, APPLIED], STUDY,
     )
     config = await load_skills_config(services.extras["config_repo"], conn)
     output = []
@@ -283,6 +285,11 @@ async def reports(conn, services, limit):
                        "skill_name": row["target"] or "", "session_ids": unpack(row["session_ids"]) or [],
                        "root_job_id": row["root"] or row["command_id"], "version": int(row["version"] or 1),
                        "ma_session_id": sid, "can_continue": can_continue,
+                       "candidate_id": (done.get(APPLIED) or {}).get("candidate_id", ""),
+                       "candidate_revision": (done.get(APPLIED) or {}).get("candidate_revision"),
+                       "can_stage": bool(status == "completed" and not row["parent"] and row["target"]
+                                         and NEXT not in done and APPLIED not in done and result.get("findings")
+                                         and config.get("research_enabled")),
                        "decision": result.get("decision", ""),
                        "diagnosis": result.get("diagnosis") or study.get("diagnosis", ""),
                        "questions": result.get("questions") or study.get("answers", []),

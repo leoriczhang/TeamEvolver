@@ -8,6 +8,7 @@ from team_replay.datasets.repository import DatasetRepository
 from team_replay.repository import ReplayRepository
 from team_skills.candidates.point_context import review_session_ids
 from team_skills.candidates.repository import CandidateRepository
+from team_skills.candidates.research_edits import link_review_points
 from team_skills.evolution.change_review import candidate_review_groups
 from team_skills.evolution.kernel.helpers import parse_skill_content
 from team_skills.evolution.merge_review import blocked_reason
@@ -191,6 +192,7 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
     }
     for key in ("session_evidence", "replay_cases", "evolution_context", "change_group_manifest", "change_selection"):
         payload.pop(key, None)
+    payload.pop("research_links", None)
     if item["status"] in ("open", "validating") and (plan := detail.get("routing_merge")):
         if reason := blocked_reason(plan):
             payload["routing_merge"] = {**plan, "blocked_reason": reason}
@@ -217,6 +219,8 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
             if cloud and origin:
                 head = next((entry for entry in cloud.entries if entry["name"] == item["skill_name"]
                              and same_identity(item, entry)), None)
+            elif origin and not cloud:
+                payload.update(snapshot_only=True, recommended_publish=False)
             elif not cloud or item["skill_name"] not in cloud.ambiguous:
                 head = await SkillLibraryRepository(tx).get_skill(conn, item["skill_name"], include_deleted=True)
         if (item["status"] == "open" and head and same_identity(item, head)
@@ -300,7 +304,7 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
         ]
         if not detail.get("routing_merge"):
             groups = await asyncio.to_thread(candidate_review_groups, detail, baseline, bundle, events)
-            payload["change_groups"] = groups
+            payload["change_groups"] = link_review_points(groups, detail)
             if groups:
                 # Resolve titles and MA references once per detail read. The
                 # archive body is fetched only when a reviewer opens a Session.

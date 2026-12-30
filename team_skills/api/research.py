@@ -9,10 +9,12 @@ from team_skills.config import load_skills_config
 from team_skills.evolution.kernel.enums import SLUG_RE
 from team_skills.evolution.repository import EvolutionRepository, digest, lock_key
 from team_skills.evolution.research import NEXT
+from team_skills.evolution.research_candidate import propose_report
 from team_skills.evolution.research_inputs import clean
 from team_skills.evolution.research_jobs import OPERATION, eligible, enqueue_report, reports
 from team_skills.evolution.research_reader import public_links
 from team_skills.evolution.research_study import STOP
+from team_skills.library.repository import SkillLibraryError
 from teamevolver.tenants.registry import current_tenant_id
 
 
@@ -28,6 +30,25 @@ def create_router(services):
         actor(request)
         async with tx.tenant_tx(current_tenant_id()) as conn:
             return {"reports": await reports(conn, services, max(1, min(limit, 50)))}
+
+    @router.post(
+        "/api/skill-evolution/research/candidate", summary="预览或写入研究驱动的候选正文",
+        description="只使用已完成报告和当前 Skill。携带预览指纹后写入待审候选，不发布。",
+    )
+    async def stage(request: Request):
+        reviewer = actor(request)
+        raw = await read_json(request)
+        job, revision, preview = raw.get("job_id"), raw.get("revision"), raw.get("preview")
+        if (set(raw) - {"job_id", "revision", "preview", "edits"}
+                or type(revision) is not int or not isinstance(job, str)
+                or not job.startswith("research:") or len(job) > 200 or "\x00" in job
+                or ("preview" in raw and (not isinstance(preview, str) or len(preview) != 64))):
+            raise HTTPException(400, "请提交报告编号、当前配置版本和有效的预览指纹")
+        try:
+            return await propose_report(services, current_tenant_id(), reviewer, job=job, revision=revision,
+                                        edits=raw.get("edits"), preview=preview)
+        except SkillLibraryError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from None
 
     @router.post(
         "/api/skill-evolution/research", status_code=202, summary="提交历史会话研究",

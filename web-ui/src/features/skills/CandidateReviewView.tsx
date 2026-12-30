@@ -440,6 +440,7 @@ export default function CandidateReviewView({ active, canManage = false, initial
                         <EntityReferences text={c.rationale || c.job_id} connectionId={c.baseline?.connection_id} />
                       </p>}
                       <div className="candidate-card-meta">
+                        {c.research_summary && <Pill tone="blue">深度研究 · {c.research_summary.changes} 项修改</Pill>}
                         {c.proposed_action && <Pill tone="blue">{c.proposed_action}</Pill>}
                         {candidateExperiencePaths(c).length > 0 && <Pill tone="blue">经验 Markdown</Pill>}
                         {!!c.bundle_diff?.changed_count && <Pill tone="blue">变更 {c.bundle_diff.changed_count} 个文件</Pill>}

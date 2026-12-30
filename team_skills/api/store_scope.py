@@ -43,6 +43,7 @@ def install(router, services, *, only=None):
             name, version = params.get("name"), params.get("version")
             versions = {name: [int(version)] if version is not None else []} if (
                 name and "/versions" in request.url.path) else None
+            entered = False
             try:
                 # Pin Dataset revisions before the acceptance transaction,
                 # including historical versions never viewed in the console.
@@ -72,6 +73,7 @@ def install(router, services, *, only=None):
                     selected = (origin.get("connection_id") or
                                 (candidate["detail"].get("routing_merge") or {}).get("connection_id") or selected)
                 async with skill_scope(services, tenant, versions=versions, connection_id=selected):
+                    entered = True
                     response = await endpoint(request)
                 import json
                 if response.status_code == 200 and response.media_type == "application/json":
@@ -82,6 +84,16 @@ def install(router, services, *, only=None):
             except SkillLibraryError as exc:
                 raise HTTPException(exc.status_code, str(exc)) from exc
             except MAError as exc:
+                if (not entered and params.get("candidate_id") and path.startswith("/api/skill-candidates/")
+                        and ((request.method == "GET" and path.endswith("/detail"))
+                             or (request.method in {"POST", "PUT"}
+                                 and path.endswith(("/changes", "/changes/preview"))))):
+                    async with services.tx.tenant_tx(current_tenant_id()) as conn:
+                        pinned = await CandidateRepository(services.tx).get(conn, params["candidate_id"])
+                    detail = (pinned or {}).get("detail") or {}
+                    if detail.get("baseline_identity") and detail.get("baseline_bundle"):
+                        request.state.frozen_candidate = (pinned["candidate_id"], pinned["revision"])
+                        return await endpoint(request)
                 if request.method == "GET" and path == "/api/skill-evolution/experience/drafts":
                     # Drafts are durable and readable even if MA cannot tell us
                     # which of them can be published against its current head.
