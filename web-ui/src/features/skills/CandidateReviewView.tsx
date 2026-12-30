@@ -71,6 +71,7 @@ function candidateStatusBadge(c: Candidate): ReactNode {
   if (status === "archived") return <Pill tone="gray">已归档</Pill>;
   if (status === "deleted") return <Pill tone="gray">已删除</Pill>;
   if (status === "validating") return <Pill tone="blue">{c.publication_pending ? "发布中" : "评估中"}</Pill>;
+  if (status === "open" && c.routing_merge?.blocked_reason) return <Pill tone="red">归并受阻</Pill>;
   if (status === "open") return <Pill tone="amber">待处理</Pill>;
   return <Pill tone="gray">{status || "未知"}</Pill>;
 }
@@ -347,8 +348,10 @@ export default function CandidateReviewView({ active, canManage = false, initial
     const ev = recordedCandidateEvaluation(evalCache[c.job_id] || c.evaluation);
     return ev && ev.status !== "blocked" && c.review_status !== "validating";
   }).length;
-  const recommended = cands.filter((c) => (evalCache[c.job_id] || c.evaluation)?.recommended_publish).length;
+  const recommended = cands.filter((c) => !c.routing_merge?.blocked_reason
+    && (evalCache[c.job_id] || c.evaluation)?.recommended_publish).length;
   const risky = cands.filter((c) => {
+    if (c.routing_merge?.blocked_reason) return true;
     const ev = recordedCandidateEvaluation(evalCache[c.job_id] || c.evaluation);
     return ev && ev.status !== "blocked" && c.review_status !== "validating" && !ev.recommended_publish;
   }).length;
@@ -416,6 +419,7 @@ export default function CandidateReviewView({ active, canManage = false, initial
                   const ev = recordedCandidateEvaluation(evalCache[c.job_id] || c.evaluation);
                   const busy = !!evaluating[c.job_id] || c.review_status === "validating";
                   const processed = isProcessedCandidate(c);
+                  const mergeBlock = !processed && c.routing_merge?.blocked_reason;
                   const staticValidation = recordedStaticValidation(ev?.static_validation, c.static_validation);
                   const issue = replayIssue(ev);
                   const decisionReason = c.decision_reason || c.decision?.reason || "";
@@ -431,9 +435,10 @@ export default function CandidateReviewView({ active, canManage = false, initial
                         <div className="candidate-card-status">{showPublications && (c.published_version ?? c.decision?.version) != null
                           ? <Pill tone="green">v{c.published_version ?? c.decision?.version}</Pill> : candidateStatusBadge(c)}</div>
                       </header>
+                      {mergeBlock ? <p className="text-xs text-destructive [overflow-wrap:anywhere]">{mergeBlock}</p> :
                       <p className="candidate-card-rationale" title={c.rationale || c.job_id}>
                         <EntityReferences text={c.rationale || c.job_id} connectionId={c.baseline?.connection_id} />
-                      </p>
+                      </p>}
                       <div className="candidate-card-meta">
                         {c.proposed_action && <Pill tone="blue">{c.proposed_action}</Pill>}
                         {candidateExperiencePaths(c).length > 0 && <Pill tone="blue">经验 Markdown</Pill>}
@@ -456,7 +461,7 @@ export default function CandidateReviewView({ active, canManage = false, initial
                           <Pill tone="amber">
                             {c.publication_pending ? "发布中…" : `评估中${c.replay_progress ? ` ${c.replay_progress.completed}/${c.replay_progress.total}` : "…"}`}
                           </Pill>
-                        ) : ev ? <Pill tone={issue ? "amber" : "blue"}>
+                        ) : mergeBlock ? null : ev ? <Pill tone={issue ? "amber" : "blue"}>
                           {ev.status === "blocked" ? "评估受阻" : issue
                             ? ev.replay?.validation_method === "candidate_execution" ? "候选执行失败" : "回放失败"
                             : "评估结束"}
@@ -465,7 +470,7 @@ export default function CandidateReviewView({ active, canManage = false, initial
                           {staticValidation ? `静态检查${staticValidation.passed ? "通过" : "失败"}` : "未记录静态检查"}
                         </Pill>
                         {!busy && issue && <div className="mt-1 max-w-[220px] truncate text-[11px] text-destructive" title={issue}>{issue}</div>}
-                        {!busy && ev && verificationResult(ev)}
+                        {!busy && !mergeBlock && ev && verificationResult(ev)}
                         </div>}
                       </div>
                       {!onSelectCandidate && <div className="candidate-card-feedback">
@@ -483,10 +488,10 @@ export default function CandidateReviewView({ active, canManage = false, initial
                             </Button>
                           ) : (
                             <>
-                              <Button variant="outline" size="sm" disabled={busy || Boolean(c.replay_blockers?.length)} onClick={() => evaluate(c.job_id, true)}>
+                              <Button variant="outline" size="sm" disabled={busy || !!mergeBlock || Boolean(c.replay_blockers?.length)} onClick={() => evaluate(c.job_id, true)}>
                                 {busy ? "评估中…" : "重新评估"}
                               </Button>
-                              <Button size="sm" onClick={() => openCandidate(c.job_id)}>查看回放并发布</Button>
+                              <Button size="sm" onClick={() => openCandidate(c.job_id)}>{mergeBlock ? "查看详情" : "查看回放并发布"}</Button>
                               {!busy && <ReplayBlockerNotice blockers={c.replay_blockers} />}
                               <Button disabled={busy} variant="ghost" className="text-destructive" size="sm" onClick={() => setRejectTarget(c)}>驳回</Button>
                             </>

@@ -25,6 +25,18 @@ describe("candidate replay state", () => {
     vi.clearAllMocks();
   });
 
+  it("explains a blocked merge in the queue while keeping details and rejection available", async () => {
+    const candidate = { job_id: "merge", review_status: "open", routing_merge: { blocked_reason: "来源仍有独立职责" } };
+    mocks.api.mockResolvedValue({ candidates: [candidate] });
+    render(<CandidateReviewView active canManage />);
+    expect(await screen.findByText("归并受阻")).toBeTruthy();
+    expect(screen.getByText("来源仍有独立职责")).toBeTruthy();
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    expect(button("重新评估").disabled).toBe(true);
+    expect(button("查看详情").disabled).toBe(false);
+    expect(button("驳回").disabled).toBe(false);
+  });
+
   it("submits the reviewed revision and reason from the rejection dialog", async () => {
     const candidate = { job_id: "candidate", candidate_revision: 3, skill_name: "demo", review_status: "open" };
     mocks.api.mockImplementation(async (path: string) =>

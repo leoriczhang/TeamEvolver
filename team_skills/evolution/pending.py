@@ -40,7 +40,9 @@ class PendingCandidates:
                 items.extend(page)
                 if len(items) >= total or not page:
                     break
+            # An unapproved consolidation cannot stand in for its sources.
             items = [item for item in items if not (item["detail"].get("experience")
+                     or "routing_merge" in item["detail"]
                      or await is_operator_methodology_seed(repo, conn, item))]
         return cls(repo, tx, tenant_id, items, config)
 
@@ -94,6 +96,8 @@ class PendingCandidates:
         for item in items:
             if item["status"] != "open":
                 raise CandidateStateError("selected candidate is not open")
+            if "routing_merge" in item["detail"]:
+                raise CandidateStateError("routing consolidation requires separate review")
             if scopes(item["detail"].get("execution_provenance") or []) != expected_scope:
                 raise CandidateStateError("candidate belongs to a different source Agent scope")
         if any(item["base_version"] != 0 for item in items[1:]):

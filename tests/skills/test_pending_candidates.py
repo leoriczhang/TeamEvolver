@@ -105,6 +105,26 @@ async def test_merge_refuses_inflight_published_or_unrelated_sources(change):
 
 
 @pytest.mark.asyncio
+async def test_regular_planner_sees_original_draft_instead_of_unapproved_routing_merge():
+    original, proposal = candidate("first"), candidate("second")
+    proposal["detail"]["routing_merge"] = {"sources": [{"name": "first"}, {"name": "slides"}]}
+    pending = catalog([original, proposal], {"first": bundle("first"), "second": bundle("second")})
+    pending.repo.list = AsyncMock(side_effect=[([proposal], 2), ([original], 2)])
+    loaded = await PendingCandidates.load(pending.repo, pending.tx, "alpha")
+    assert [card["candidate_id"] for card in loaded.cards()] == ["first"]
+    with pytest.raises(CandidateStateError, match="outside"):
+        await loaded.read("second")
+
+    # Even a catalog supplied directly may not retire the proposed route as a duplicate.
+    with pytest.raises(CandidateStateError, match="routing consolidation"):
+        await pending.prepare(
+            merge(), context={"execution_provenance": original["detail"]["execution_provenance"]},
+            config=SkillsModuleConfig(1, {}), current=None,
+        )
+    pending.repo.read_bundle.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_catalog_reads_all_pages_and_rejects_changed_revision():
     pending = catalog([candidate("first")], {"first": bundle("first")})
     pending.repo.list = AsyncMock(side_effect=[([candidate("first")], 2), ([candidate("second")], 2)])

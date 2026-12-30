@@ -8,6 +8,7 @@ from team_skills.config import SkillsModuleConfig
 from team_skills.evolution.agent.contract import extract_json_object
 from team_skills.evolution.kernel.helpers import parse_skill_content
 from team_skills.evolution.merge_bundle import compose_project, describe, inventory
+from team_skills.evolution.merge_review import blocked_reason, require_safe_plan, review_gain, supporting_tasks
 from team_skills.evolution.repository import EvolutionRepository, digest, lock_key
 from team_skills.library.bundle import diff_skill_bundles, encode_bundle_payload
 from team_skills.library.render import build_skill_md
@@ -38,7 +39,7 @@ async def catalog(conn, tx, connection_id=""):
         "coalesce(h.description,d.detail->>'rationale','') AS description, "
         "coalesce(d.status='validating' OR d.detail ? 'routing_merge' OR "
         "d.base_version<>coalesce(h.current_version,0),false) AS busy,"
-        "coalesce(d.detail#>'{routing_merge,sources}','[]'::jsonb) AS reserved "
+        "d.detail->'routing_merge' AS reservation "
         "FROM heads h FULL JOIN drafts d ON (h.tenant_id,h.name)=(d.tenant_id,d.skill_name) "
         "WHERE NOT coalesce(d.detail->'baseline_identity'->>'backend'='managed-agents' "
         "OR jsonb_typeof(d.detail->'publication_target')='object' "
@@ -55,8 +56,12 @@ async def catalog(conn, tx, connection_id=""):
 def reserve(entries):
     indexed = {row["name"]: row for row in entries}
     for entry in entries:
-        reserved = entry.pop("reserved")
-        for source in json.loads(reserved) if isinstance(reserved, str) else reserved:
+        plan = entry.pop("reservation") or {}
+        if isinstance(plan, str):
+            plan = json.loads(plan)
+        if blocked_reason(plan):
+            continue
+        for source in plan.get("sources", []):
             if source["name"] in indexed:
                 indexed[source["name"]]["reserved_by"] = entry["name"]
     return entries
@@ -96,7 +101,7 @@ async def ma_catalog(conn, tx, cloud, connection_id):
             "revision": draft["revision"] if matches else 0, "draft_tree": draft["tree_sha256"] if matches else "",
             "busy": bool(draft and (not matches or draft["status"] != "open" or "routing_merge" in detail
                                     or draft["base_version"] != head["version"])),
-            "reserved": (detail.get("routing_merge") or {}).get("sources") or [],
+            "reservation": detail.get("routing_merge"),
         })
     # A new destination has no MA resource until publication. It already owns its sources.
     for r in await conn.fetch(
@@ -107,7 +112,7 @@ async def ma_catalog(conn, tx, cloud, connection_id):
         if not any(e["name"] == r["skill_name"] for e in entries):
             plan = json.loads(r["plan"]) if isinstance(r["plan"], str) else r["plan"]
             entries.append({**plan["target_ref"], "busy": True, "candidate_id": r["candidate_id"],
-                            "revision": r["revision"], "draft_tree": r["tree_sha256"], "reserved": plan["sources"]})
+                            "revision": r["revision"], "draft_tree": r["tree_sha256"], "reservation": plan})
     return reserve(entries)
 
 
@@ -184,20 +189,26 @@ async def read_inputs(conn, tx, rows):
         # Use original user turns already retained with evolution evidence, never generated replay queries.
         evidence = await conn.fetch(
             f"SELECT DISTINCT ON (session_id) session_id,projection->'_sop_turns' AS turns, "
+            "projection->>'user_alias' AS user_alias,projection->>'_request_key' AS request_key, "
             "projection->>'_independent_session_id' AS conversation,projection->>'_summary' AS summary "
             f"FROM {tx.pool.schema}.skill_evidence WHERE session_id=ANY($1::text[]) "
             "AND jsonb_typeof(projection->'_sop_turns')='array' ORDER BY session_id,captured_at DESC",
             sorted(source_ids))
         queries = {}
-        origins = []
+        origins, witnesses = [], {}
         for e in evidence:
+            sid = e["session_id"]
+            witnesses[sid] = {"session_id": sid, "_independent_session_id": e["conversation"],
+                              "user_alias": e["user_alias"], "_request_key": e["request_key"]}
             origins.append({"session_id": e["session_id"], "conversation": e["conversation"],
                             "outcome": redact_text(e["summary"] or "")[0][:1500]})
             for turn in json.loads(e["turns"]) if isinstance(e["turns"], str) else e["turns"]:
                 if turn.get("text"):
                     queries[f"{e['session_id']}:{turn['turn']}"] = redact_text(turn["text"])[0]
         contexts[name] = {"name": name, "entry": body["SKILL.md"].decode(), "session_ids": sorted(source_ids),
-                          "queries": queries, "origins": origins, "files": sorted(body),
+                          **({"published_entry": base["SKILL.md"].decode()}
+                             if base and base["SKILL.md"] != body["SKILL.md"] else {}),
+                          "queries": queries, "origins": origins, "witnesses": witnesses, "files": sorted(body),
                           "execution_provenance": [p for d in [detail, candidate["detail"] if candidate else {}]
                                                    for p in d.get("execution_provenance", [])]}
     return bundles, contexts
@@ -227,17 +238,22 @@ async def ask(llm, prompt, data, cfg, stage):
 async def review_catalog(llm, contexts, history, cfg, *, allow_new=True, rejected=None):
     from team_skills.prompt_studio.catalog import stage_call_options
     # Compact large inputs per route so a large library does not silently lose its tail or invent route IDs.
-    overview = {"skills": {name: await bounded_evidence(llm, evidence, call_options=stage_call_options("merge"),
-                                                        trace_name="team_skills.routing.evidence")
-                           for name, evidence in contexts.items()}, "confirmed": history,
-                "rejected": rejected or [], "allow_new_name": bool(allow_new)}
+    skills = {}
+    for name, evidence in contexts.items():
+        # User identities and request fingerprints are only for local deduplication.
+        visible = {k: v for k, v in evidence.items() if k != "witnesses"}
+        skills[name] = await bounded_evidence(llm, visible, call_options=stage_call_options("merge"),
+                                              trace_name="team_skills.routing.evidence")
+    overview = {"skills": skills, "confirmed": history, "rejected": rejected or [],
+                "allow_new_name": bool(allow_new)}
     selection = await ask(llm, routing.REVIEW, overview, cfg, "review")
-    covered = {selection.get("target"), *(selection.get("sources") or [])}
-    if contexts.keys() - covered and len(contexts) > 2:
-        selection = await ask(llm, routing.COVERAGE, {**overview, "proposal": selection}, cfg, "coverage")
-        remaining = selection.get("remaining")
+    if selection.get("sources") == []:
+        return selection
+    selection = await ask(llm, routing.COVERAGE, {**overview, "proposal": selection}, cfg, "coverage")
+    if selection.get("sources"):
+        remaining = selection.get("remaining", {})
         unrelated = contexts.keys() - {selection.get("target"), *(selection.get("sources") or [])}
-        if unrelated and (not isinstance(remaining, dict) or any(not remaining.get(n) for n in unrelated)):
+        if not isinstance(remaining, dict) or any(not remaining.get(n) for n in unrelated):
             raise ValueError("归并复核没有解释其余入口的独立用途")
     return selection
 
@@ -268,10 +284,11 @@ async def project_build(llm, names, bundles, contexts, selection, cfg):
                "external_callers": {n: [line for line in c["entry"].splitlines()
                                         if any(k in line for k in names)]
                                     for n, c in contexts.items() if n not in names}}
+    source_ids = {sid for name in names if name in contexts for sid in contexts[name].get("session_ids", [])}
     for attempt in range(3):
         written = await ask(llm, routing.COMPOSE, request, cfg, "compose")
         try:
-            output, audit = compose_project(names[0], names, bundles, written)
+            output, audit = compose_project(names[0], names, bundles, written, source_ids=source_ids)
             for k in ("external_conflicts", "excluded"):
                 if not isinstance(written.get(k, []), list) or not all(isinstance(x, str) for x in written.get(k, [])):
                     raise CandidateStateError(f"{k} 须为字符串列表")
@@ -298,6 +315,27 @@ async def rebuild_inputs(conn, tx, rows, selection, connection):
     return [{**r, "busy": False} if r["candidate_id"] == live["candidate_id"] else
             {k: v for k, v in r.items() if k != "reserved_by"} if r.get("reserved_by") == live["skill_name"]
             else r for r in rows]
+
+
+async def audit_gain(llm, cfg, names, contexts, selection, written, checks):
+    """Compare the actual proposal against keeping the original entries, including draft-only alternatives."""
+    from team_skills.prompt_studio.catalog import stage_call_options
+
+    original = {name: contexts[name]["entry"] for name in names if name in contexts}
+    published = {name: contexts[name]["published_entry"] for name in original if "published_entry" in contexts[name]}
+    refs = {ref for ids in selection["evidence"].values() for ref in ids}
+    request = {"original": original, "published": published, "retiring": names[1:], "candidate": written["content"],
+               "description": written["description"],
+               "file_plan": [{k: row.get(k) for k in ("path", "inputs", "action", "reason")}
+                             for row in written.get("file_plan", [])],
+               "excluded": written.get("excluded", []), "external_conflicts": written.get("external_conflicts", []),
+               "requests": [row for row in checks if row["id"] in refs],
+               "additional_matches": [row["query"] for row in checks if row["id"] not in refs
+                                      and not row["before"] and row["after"] == names[0]]}
+    evidence = await bounded_evidence(llm, request, call_options=stage_call_options("merge"),
+                                      trace_name="team_skills.routing.audit_evidence")
+    verdict = await ask(llm, routing.AUDIT, evidence, cfg, "audit")
+    return review_gain(verdict, names[1:], [*original.values(), *published.values()], written["content"])
 
 
 async def run(task, services, p):
@@ -333,21 +371,34 @@ async def run(task, services, p):
     picked = select(rows, selection.get("target"), selection.get("sources"))
     if not isinstance(selection.get("reason"), str) or not selection["reason"].strip():
         raise CandidateStateError("归并需要说明共同任务及理由")
+    names = [i["name"] for i in picked]
+    target = names[0]
+    plan = {"target": target, "sources": picked[1:], "reason": selection["reason"], "requested_by": p["actor"],
+            "automatic": auto_selection,
+            "command_id": task.task_id, "remaining": selection.get("remaining") or {}}
+
+    async def decline(reason):
+        async with tx.tenant_tx(tenant) as conn:
+            return await finish(conn, services, task, {"status": "no_merge", "reason": reason,
+                                                       "target": target, "sources": names[1:]})
+
     if auto_selection:
-        blocked = rejected_direction(rejected, picked[0]["name"], [item["name"] for item in picked[1:]],
-                                     target_exists=picked[0]["name"] in contexts)
+        blocked = rejected_direction(rejected, target, names[1:], target_exists=target in contexts)
         if blocked:
             feedback = blocked.get("rejection") or {}
             reason = feedback.get("reason") if isinstance(feedback, dict) else str(feedback)
-            async with tx.tenant_tx(tenant) as conn:
-                return await finish(conn, services, task, {
-                    "status": "no_merge",
-                    "reason": f"团队已驳回该归并方向（{blocked['target']} ← "
-                              f"{', '.join(blocked['sources'])}），未生成新候选"
-                              + (f"：{reason}" if reason else ""),
-                })
-    names = [i["name"] for i in picked]
-    target = names[0]
+            return await decline(f"团队已驳回该归并方向（{blocked['target']} ← "
+                                 f"{', '.join(blocked['sources'])}），未生成新候选"
+                                 + (f"：{reason}" if reason else ""))
+        if reason := blocked_reason(plan):
+            return await decline(reason)
+        support, reason = supporting_tasks(selection, contexts, p["config"])
+        if reason:
+            return await decline(reason)
+        ids = support.pop("session_ids")
+        plan.update(support)
+    else:
+        ids = sorted({sid for n in names if n in contexts for sid in contexts[n]["session_ids"]})
     new_target = target not in contexts
     if new_target and not allow_new:
         raise CandidateStateError("新入口会被发布到 MA，请选择现有团队入口")
@@ -365,13 +416,20 @@ async def run(task, services, p):
         verdict = await ask(llm, routing.ROUTE, {"queries": part, "before": before, "after": after},
                             p["config"], "route_check")
         checks.extend(check_routes(verdict, part, before, after))
-    plan = {"target": target, "sources": picked[1:], "reason": selection["reason"], "requested_by": p["actor"],
-            "excluded": excluded, "route_checks": checks, "command_id": task.task_id,
-            "remaining": selection.get("remaining") or {}, "file_plan": audit,
-            "external_conflicts": written.get("external_conflicts", [])}
+    plan.update(excluded=excluded, route_checks=checks, file_plan=audit,
+                external_conflicts=written.get("external_conflicts", []))
+    if auto_selection:
+        if reason := blocked_reason(plan):
+            return await decline(reason)
+        matched = {row["id"] for row in checks if row["after"] == target}
+        if any(not set(refs).issubset(matched) for refs in plan["evidence"].values()):
+            return await decline("归并目标未能承接用于支持本次归并的原始问题")
+        gain, reason = await audit_gain(llm, p["config"], names, contexts, selection, written, checks)
+        if reason:
+            return await decline(reason)
+        plan.update(gain)
     if anchor := selection.get("rebuild"):
         plan["rebuilt_from"] = anchor
-    ids = sorted({sid for n in names if n in contexts for sid in contexts[n]["session_ids"]})
     native_detail = {}
     if connection_id:
         plan.update(connection_id=connection_id, target_ref=picked[0])
@@ -469,6 +527,7 @@ async def finish(conn, services, task, result):
 
 async def check_sources(conn, tx, item):
     plan = item["detail"]["routing_merge"]
+    require_safe_plan(plan)
     target, sources = item["skill_name"], plan["sources"]
     current = {r["name"]: r for r in await catalog(conn, tx, plan.get("connection_id", ""))}
     if not current.get(target) or any(current.get(r["name"]) != {**r, "reserved_by": target} for r in sources):
@@ -494,6 +553,7 @@ async def retire_sources(conn, tx, tenant, item, actor, mutation_id):
 
 
 async def check_source_drafts(conn, tx, plan, tenant_id):
+    require_safe_plan(plan)
     repo = CandidateRepository(tx)
     for row in sorted(plan["sources"], key=lambda item: item["name"]):
         await lock_key(conn, tenant_id, f"candidate-skill:{row['name']}")

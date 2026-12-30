@@ -12,6 +12,9 @@ type Catalog = { entries: Entry[]; fingerprint: string; can_create_target: boole
 const available = (entry: Entry) => !entry.busy && !entry.reserved_by;
 export type MergePlan = { target: string; sources: Entry[]; reason: string; requested_by: string;
   connection_id?: string;
+  blocked_reason?: string;
+  gain?: { gap: string; method: string; verification: string };
+  evidence_tasks?: number;
   file_plan?: {action:string; reason:string; path?:string; inputs:{id:string}[]}[];
   external_conflicts?:string[];
   dependencies?: {status:string;revision:number;reason?:string;total?:number;
@@ -19,10 +22,21 @@ export type MergePlan = { target: string; sources: Entry[]; reason: string; requ
   excluded: string[]; route_checks: { id: string; query: string; before: string | null; after: string | null }[] };
 
 export function MergeSummary({ plan, edited = false }: { plan: MergePlan; edited?: boolean }) {
-  return <section className="rounded-lg border p-4 space-y-2">
+  return <section className="rounded-lg border p-4 space-y-2 [overflow-wrap:anywhere]">
     <strong>归并到 {plan.target}</strong>
     {plan.connection_id && <p>方舟 MA · {plan.connection_id}。发布后，相关成员改用主 Skill，来源 Skill 的历史版本仍可查阅。</p>}
     <p>归入入口：{plan.sources.map(s => `${s.name}${s.version ? ` v${s.version}` : ""}${s.revision ? ` · 候选 r${s.revision}` : ""}`).join("、")}</p>
+    {(plan.gain || plan.evidence_tasks != null) && <div className="rounded-lg bg-surface-subtle p-3 text-sm">
+      {plan.gain && <strong>预期能力提升</strong>}
+      {plan.evidence_tasks != null && <span className="text-xs text-muted-foreground">
+        {plan.gain && " · "}去重后有 {plan.evidence_tasks} 个独立任务支持归并
+      </span>}
+      {plan.gain && <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        <dt className="text-muted-foreground">原有不足</dt><dd>{plan.gain.gap}</dd>
+        <dt className="text-muted-foreground">新增方法</dt><dd>{plan.gain.method}</dd>
+        <dt className="text-muted-foreground">验证方式</dt><dd>{plan.gain.verification}</dd>
+      </dl>}
+    </div>}
     <p>{plan.reason}</p>
     {plan.file_plan && <details><summary>项目支持文件处理（{plan.file_plan.length} 项）</summary>
       <ul>{plan.file_plan.map((f,i)=><li key={i}><strong>{{keep:"保留",drop:"移除",write:"改写或新增"}[f.action] ?? f.action}</strong>
@@ -101,7 +115,7 @@ function MergeWorkspace({tenant,onReady}:{tenant:string;onReady:(id:string)=>voi
     finally { setBusy(false); }
   }
   async function submitRename(){
-    if(!renaming || busy)return;
+    if(!renaming || renaming.blocked_reason || busy)return;
     setBusy(true);setRenameError("");
     try {
       const scopeQuery=renaming.connection_id?`?connection_id=${encodeURIComponent(renaming.connection_id)}`:"";

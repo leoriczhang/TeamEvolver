@@ -153,10 +153,12 @@ export default function CandidateModal({
   const evaluationRunning = evaluating || activeCand?.review_status === "validating" && !publicationPending;
   const blockers = cand && activeCand?.candidate_revision === cand.candidate_revision
     ? cand.replay_blockers ?? activeCand?.replay_blockers : activeCand?.replay_blockers;
-  const replayBlocked = Boolean(blockers?.length);
+  const decisionStatus = activeCand?.review_status || activeCand?.decision?.status;
+  const mergeBlock = !decisionStatus || decisionStatus === "open" ? activeCand?.routing_merge?.blocked_reason : undefined;
+  const replayBlocked = Boolean(blockers?.length || mergeBlock);
 
   async function publish(mode: "auto" | "confirm") {
-    if (!onPublish || publishing) return;
+    if (!onPublish || publishing || mergeBlock) return;
     const request = ++publicationRequest.current;
     setPublishing(true); setPublishError("");
     try {
@@ -757,7 +759,6 @@ export default function CandidateModal({
   }
 
   const loaded = activeCand && !detailLoading && !detailError && !activeEv?.summary_only;
-  const decisionStatus = activeCand?.review_status || activeCand?.decision?.status;
   const publishedVersion = activeCand?.published_version ?? activeCand?.decision?.version;
   const decidedAt = activeCand?.decided_at || activeCand?.decision?.decided_at;
   const recordedTime = decidedAt && Number.isFinite(Date.parse(decidedAt))
@@ -775,15 +776,15 @@ export default function CandidateModal({
           </div>
           {activeCand.publication && <PublicationRecord record={activeCand.publication} />}
           {!readOnly && onPublish && <div className="candidate-release-actions">
-            <Button disabled={evaluationRunning || publicationPending || editing || rejecting || selectingChanges || !canPublish}
+            <Button disabled={evaluationRunning || publicationPending || editing || rejecting || selectingChanges || !!mergeBlock || !canPublish}
               onClick={() => publish("auto")}>
               {publicationPending ? "发布中…" : experienceOnly ? "发布参考经验" : "按验证结论发布"}
             </Button>
             <Button variant="outline"
               disabled={evaluationRunning || publicationPending || editing || rejecting || selectingChanges
-                || selectedRevisionNeedsValidation || Boolean(activeCand.latest_base_version)
+                || selectedRevisionNeedsValidation || !!mergeBlock || Boolean(activeCand.latest_base_version)
                 || !activeCand.candidate_revision}
-              title="保留实际回放结论，发布当前内容"
+              title={mergeBlock || "保留实际回放结论，发布当前内容"}
               onClick={() => publish("confirm")}>人工确认发布</Button>
             {onReject && <Button variant="ghost" className="text-destructive" disabled={evaluationRunning || publicationPending || editing || rejecting || selectingChanges}
               onClick={async () => {
@@ -793,7 +794,7 @@ export default function CandidateModal({
             {publishError && <p role="alert" className="w-full text-sm text-destructive">{publishError}</p>}
           </div>}
           {!readOnly && selectedRevisionNeedsValidation && <p className="text-xs text-muted-foreground">所选改动需完成当前修订的验证后才能发布。</p>}
-          {!readOnly && onPublish && <label className="mt-2 block text-xs text-muted-foreground">
+          {!readOnly && onPublish && !mergeBlock && <label className="mt-2 block text-xs text-muted-foreground">
             人工确认理由（选填）
             <Textarea value={confirmationReason} onChange={event => setConfirmationReason(event.target.value)}
               disabled={publicationPending || evaluationRunning} maxLength={2000}
@@ -819,7 +820,9 @@ export default function CandidateModal({
   </>;
   const name = candidateName(activeCand, activeEv, jobId);
   const operationError = loaded && !publicationPending && !evaluationRunning && activeCand.operation_error;
-  const operationNotice = operationError && !publishError && <p className="candidate-operation-notice" role="alert">
+  const operationNotice = loaded && mergeBlock ? <p className="candidate-operation-notice [overflow-wrap:anywhere]" role="alert">
+    <strong>此归并无法验证或发布。</strong>{mergeBlock}
+  </p> : operationError && !publishError && <p className="candidate-operation-notice" role="alert">
     {operationError.phase === "publish" ? "上次发布失败" : "上次验证失败"}
     {operationError.code ? `（${operationError.code}）` : "，服务未返回具体原因"}。
     {!readOnly && (operationError.phase === "publish" ? "可前往「发布」重试。" : "可前往「验证」重试。")}
@@ -836,6 +839,7 @@ export default function CandidateModal({
           : decisionStatus === "published" ? <Pill tone="green">{publishedVersion == null ? "已发布" : `正式 v${publishedVersion}`}</Pill>
           : decisionStatus === "rejected" ? <Pill tone="red">已驳回</Pill>
           : decisionStatus === "archived" ? <Pill tone="gray">已归档</Pill>
+          : mergeBlock ? <Pill tone="red">归并受阻</Pill>
           : activeEv?.status === "blocked" ? <Pill tone="amber">验证受阻</Pill>
           : canPublish ? <Pill tone="green">验证通过 · 待发布</Pill>
           : <Pill tone="amber">{activeEv ? "待评审" : "待验证"}</Pill>}

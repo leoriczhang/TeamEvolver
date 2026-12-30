@@ -64,6 +64,36 @@ describe("CandidateModal feedback placement", () => {
 });
 
 describe("candidate detail completeness", () => {
+  it("shows a merge conflict before the review, blocks all validation and publishing paths and still allows rejection", async () => {
+    const plan = { target: "delivery", requested_by: "scheduler", sources: [], reason: "同一场景",
+      excluded: [], route_checks: [], blocked_reason: "合并后有 7 条问题失去原有入口。", evidence_tasks: 2,
+      gain: { gap: "吞吐量重复换算", method: "先判断计量单位", verification: "复核单卡和整机两种输入" } };
+    const blocked = { ...candidate, review_status: "open", routing_merge: plan };
+    const onReject = vi.fn(), onEvaluate = vi.fn(), onPublish = vi.fn();
+    const view = show(blocked, null, { onReject, onEvaluate, onPublish, presentation: "page" });
+    expect(screen.getByRole("alert").textContent).toContain(plan.blocked_reason);
+    expect(screen.getByText("归并受阻")).toBeTruthy();
+    expect(screen.getByText(/2 个独立任务/)).toBeTruthy();
+    for (const text of Object.values(plan.gain)) expect(screen.getByText(text)).toBeTruthy();
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    expect(button("开始验证").disabled).toBe(true);
+    expect(button("人工确认发布").disabled).toBe(true);
+    fireEvent.click(button("驳回候选"));
+    await waitFor(() => expect(onReject).toHaveBeenCalledTimes(1));
+    view.unmount();
+    show(blocked, { recommended_publish: true, replay: {
+      validation_method: "full_ab", verdict: "accept", ab_verdict: "accept", ab_completed: 1,
+      runtime_gate: { status: "passed" }, checklist: {
+        baseline: { all_satisfied: true, total: 1 }, candidate: { all_satisfied: true, total: 1 },
+      },
+    } }, { onEvaluate, onPublish });
+    expect(screen.getByRole("alert").textContent).toContain(plan.blocked_reason);
+    expect(button("重新执行 A/B 评估").disabled).toBe(true);
+    expect(button("按验证结论发布").disabled).toBe(true);
+    expect(onEvaluate).not.toHaveBeenCalled();
+    expect(onPublish).not.toHaveBeenCalled();
+  });
+
   it("previews and applies only checked business changes, clearing the publish action until validation", async () => {
     const kept = { id: "change-1", title: "给数字补来源", reason: "", paths: ["SKILL.md", "references/source.md"] };
     const excluded = { id: "change-2", title: "调整章节顺序", reason: "", paths: ["SKILL.md"] };

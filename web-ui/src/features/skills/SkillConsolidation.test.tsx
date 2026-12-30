@@ -27,6 +27,23 @@ it("explains the empty catalog",async()=>{
   expect(screen.queryByText("生成归并候选")).toBeNull();
 });
 
+it("shows skipped proposals and stops renaming a blocked draft without hiding it", async () => {
+  server({jobs:[
+    {...job, job_id:"routing:auto:skip", worker_status:"succeeded", outcome:"no_merge", reason:"缺少独立任务证据"},
+    {...job, worker_status:"succeeded", outcome:"candidate", candidate_id:"c", candidate_status:"open",
+      blocked_reason:"仍需保留独立入口"},
+  ]});
+  const onReady = vi.fn();
+  render(<SkillConsolidation onReady={onReady}/>);
+  expect(await screen.findByText("未归并")).toBeTruthy();
+  expect(screen.getByText("缺少独立任务证据")).toBeTruthy();
+  expect(screen.getByText("归并受阻")).toBeTruthy();
+  expect(screen.getByText("仍需保留独立入口")).toBeTruthy();
+  expect((screen.getByText("更改主 Skill 名称") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByText("查看候选"));
+  expect(onReady).toHaveBeenCalledWith("c");
+});
+
 it("only offers supported destination modes",async()=>{
   server({teamOnly:true});render(<SkillConsolidation onReady={vi.fn()}/>);
   fireEvent.click(screen.getByText("归并 Skill"));

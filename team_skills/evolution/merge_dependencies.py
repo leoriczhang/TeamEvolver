@@ -15,6 +15,7 @@ from team_skills.evolution.consolidation import (
     read_inputs,
 )
 from team_skills.evolution.merge_bundle import check_output, describe
+from team_skills.evolution.merge_review import require_safe_plan
 from team_skills.evolution.model import model_for
 from team_skills.evolution.repository import digest
 from team_skills.library.bundle import diff_skill_bundles, encode_bundle_payload
@@ -34,6 +35,7 @@ async def report(conn, tx, item, data):
 
 async def enqueue(conn, services, tenant, cfg, item, *, retry=""):
     plan = item["detail"]["routing_merge"]
+    require_safe_plan(plan)
     anchor = {k: item[k] for k in ("candidate_id", "revision", "tree_sha256")}
     prev = plan.get("dependencies") or {}
     if prev.get("revision") == item["revision"] and prev.get("status") in ("queued", "running"):

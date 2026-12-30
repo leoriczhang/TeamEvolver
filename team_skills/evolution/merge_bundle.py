@@ -64,7 +64,30 @@ def check_output(bundle, *, baseline=None):
             raise CandidateStateError(f"{path} 静态检查失败：{exc}") from exc
 
 
-def compose_project(target, selected, bundles, written):
+_SESSION_NOTE = re.compile(
+    r"会话|历史状态|完成状态|回读成功|工具记录|用户验收|已验收|未验收|\bsession\b|\btranscript\b", re.I
+)
+_ROUTE_NOTE = re.compile(
+    r"本次(?:归并|合并)|(?:保持|保留|仍为|继续作为)(?:各自)?独立入口|remains? (?:a )?separate (?:skill|entry)", re.I
+)
+
+
+def _check_instructions(path, text, conversations, labels, retiring):
+    """Catch source-specific review notes, without outlawing examples or task-specific numbers."""
+    for number, line in enumerate(text.splitlines(), 1):
+        for sentence in re.split(r"[。！？；]|[.!?;]\s+", line):
+            tokens = set(re.findall(r"[a-z0-9_-]+", sentence.lower()))
+            if tokens & conversations or (tokens & labels and _SESSION_NOTE.search(sentence)):
+                raise CandidateStateError(
+                    f"{path} 第 {number} 行含来源会话记录。移除编号、历史结果和验收状态，只保留可复用的核验方法"
+                )
+            if tokens & retiring and _ROUTE_NOTE.search(sentence):
+                raise CandidateStateError(
+                    f"{path} 第 {number} 行含来源入口去留说明。将迁移审计移至 excluded 或 external_conflicts"
+                )
+
+
+def compose_project(target, selected, bundles, written, *, source_ids=()):
     blobs, files = inventory(selected, bundles)
     rows, seen, audit = written.get("file_plan", []), set(), []
     if not isinstance(rows, list) or not all(isinstance(x, dict) for x in rows):
@@ -123,5 +146,18 @@ def compose_project(target, selected, bundles, written):
         raise CandidateStateError(f"未处理输入文件：{', '.join(missing)}")
     if any(str(parent) in out for p in out for parent in PurePosixPath(p).parents):
         raise CandidateStateError("文件路径与目录重叠")
+    retiring = set(selected) - {target}
+    labels = {sid.lower() for sid in source_ids if isinstance(sid, str) and sid}
+    conversations = {sid for sid in labels if sid.startswith("conversation_")}
+    # Short references are ambiguous. Require a history marker and ignore purely numeric abbreviations.
+    for sid in conversations:
+        key = sid.removeprefix("conversation_")
+        labels.update(token for token in (key[:4], key[:8], key[-8:]) if not token.isdecimal())
+    for field in ("description", "content"):
+        _check_instructions(f"SKILL.md {field}", written[field], conversations, labels, retiring)
+    for record in audit:
+        if record["action"] == "write" and record["path"].lower().endswith(".md"):
+            path = record["path"]
+            _check_instructions(path, out[path].decode(), conversations, labels, retiring)
     check_output(out)
     return out, audit

@@ -41,8 +41,14 @@ from teamevolver.runtime import HandlerResult
 
 async def validation_evidence(conn, tx, item):
     repo = EvolutionRepository(tx)
-    evidence = await repo.evidence(conn, item["skill_name"], limit=8)
     plan = item["detail"].get("routing_merge") or {}
+    if plan.get("evidence") and (ids := item["detail"].get("session_ids")):
+        # A new route may have no history of its own. Use only the cited tasks, not all routing probes.
+        names = [item["skill_name"], *(row["name"] for row in plan["sources"]), "__no_skill__"]
+        records = [e for name in dict.fromkeys(names)
+                   for e in await repo.evidence(conn, name, limit=8, session_ids=ids)]
+        return list({e["session_id"]: e for e in records}.values())[:8]
+    evidence = await repo.evidence(conn, item["skill_name"], limit=8)
     if plan.get("connection_id") and (ids := item["detail"].get("session_ids")):
         sources = [e for row in plan["sources"]
                    for e in await repo.evidence(conn, row["name"], limit=8, session_ids=ids)]

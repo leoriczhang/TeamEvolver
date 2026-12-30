@@ -10,6 +10,7 @@ from team_skills.candidates.point_context import review_session_ids
 from team_skills.candidates.repository import CandidateRepository
 from team_skills.evolution.change_review import candidate_review_groups
 from team_skills.evolution.kernel.helpers import parse_skill_content
+from team_skills.evolution.merge_review import blocked_reason
 from team_skills.evolution.publication_records import candidate_publication, content_origin
 from team_skills.evolution.source_datasets import validation_connections
 from team_skills.library.bundle import decode_bundle_payload, diff_skill_bundles, encode_bundle_payload
@@ -190,6 +191,10 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
     }
     for key in ("session_evidence", "replay_cases", "evolution_context", "change_group_manifest", "change_selection"):
         payload.pop(key, None)
+    if item["status"] in ("open", "validating") and (plan := detail.get("routing_merge")):
+        if reason := blocked_reason(plan):
+            payload["routing_merge"] = {**plan, "blocked_reason": reason}
+            payload["recommended_publish"] = False
     if item["status"] == "published":
         payload["publication"] = await candidate_publication(conn, tx, item, events, historical=True)
         if payload["decision"].get("mode") == "force":

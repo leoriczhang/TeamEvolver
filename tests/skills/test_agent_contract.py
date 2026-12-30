@@ -8,6 +8,23 @@ from team_skills.evolution.agent.cards import build_round1_user_msg, build_sessi
 from team_skills.evolution.agent.contract import parse_turn
 from team_skills.evolution.agent.runner import run_skill_agent
 from team_skills.evolution.agent.tools import ToolContext, _tool_read_session
+from team_skills.prompt_studio.catalog import effective_prompt
+
+
+def test_planner_compares_research_to_the_existing_procedure_without_copying_source_material():
+    finding = {"methodology_id": "m1", "procedure": "identify the measurement unit",
+               "counterexample": "the number already covers the full cluster",
+               "test": "compare two independent replicas", "quote": "raw source material"}
+    for stage in ("evolve_skill", "create_skill"):
+        prompt = effective_prompt(stage, config={"prompt_overrides": {stage: "Plan"}})
+        assert "causal_link" in prompt and "换一组输入" in prompt and "task_requirement" in prompt
+        card = build_round1_user_msg(
+            stage=stage, skill_name="demo", sessions=[], current_skill=None, existing_skill_names=[],
+            evolution_context={"external_research": [finding]},
+        )
+        assert "causal_link" in card and "反例" in card
+        assert all(finding[key] in card for key in ("methodology_id", "procedure", "counterexample", "test"))
+        assert finding["quote"] not in card
 
 
 def test_planner_checks_independent_sources_before_skipping_corroborated_method():

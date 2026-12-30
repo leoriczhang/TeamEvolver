@@ -11,6 +11,7 @@ from team_skills.candidates.repository import CandidateRepository, CandidateStat
 from team_skills.config import load_skills_config
 from team_skills.evolution.consolidation import catalog, enqueue, rebuild_inputs, rename_candidate, select
 from team_skills.evolution.merge_dependencies import enqueue as enqueue_dependencies
+from team_skills.evolution.merge_review import blocked_reason
 from team_skills.evolution.repository import digest, lock_key
 from team_skills.library.repository import SkillLibraryError
 from team_skills.library.store import snapshot
@@ -24,9 +25,11 @@ def can_create_target(tx, connection_id):
 
 async def jobs(conn, tx, *, offset=0, active=False):
     cols = ("c.command_id job_id,c.created_at,coalesce(k.detail#>>'{routing_merge,target}',"
-            "c.payload#>>'{selection,target}') target,"
+            "c.payload#>>'{selection,target}',c.result->>'target') target,"
             "coalesce((SELECT jsonb_agg(src->'name') FROM jsonb_array_elements(k.detail#>'{routing_merge,sources}') "
-            "src),c.payload#>'{selection,sources}') sources,c.payload->>'connection_id' connection_id,"
+            "src),c.payload#>'{selection,sources}',c.result->'sources') sources,"
+            "c.payload->>'connection_id' connection_id,"
+            "CASE WHEN k.status IN ('open','validating') THEN k.detail->'routing_merge' END AS plan,"
             "w.status worker_status,w.error_code,c.result->>'status' outcome,c.result->>'reason' reason,"
             "coalesce(k.candidate_id,c.result->>'candidate_id') candidate_id,k.status candidate_status,"
             "k.revision candidate_revision")
@@ -37,10 +40,19 @@ async def jobs(conn, tx, *, offset=0, active=False):
         "c.result->>'candidate_id' IS NOT NULL AND (cand.candidate_id=c.result->>'candidate_id' OR "
         "cand.detail#>>'{routing_merge,command_id}'=c.command_id) ORDER BY cand.created_at DESC LIMIT 1) k ON true "
         "WHERE c.payload->>'operation'='routing_consolidation' "
-        f"AND c.payload#>>'{{selection,target}}' IS NOT NULL {pending} ORDER BY c.created_at DESC,c.command_id DESC "
+        "AND (c.payload#>>'{selection,target}' IS NOT NULL OR c.result->>'target' IS NOT NULL "
+        f"OR k.detail ? 'routing_merge') {pending} ORDER BY c.created_at DESC,c.command_id DESC "
         + ("" if active else "LIMIT 21 OFFSET $1"), *([] if active else [offset]))
-    return [{**dict(r), "sources": json.loads(r["sources"]) if isinstance(r["sources"], str) else r["sources"]}
-            for r in rows]
+    result = []
+    for row in rows:
+        job = dict(row)
+        plan = job.pop("plan") or {}
+        if reason := blocked_reason(json.loads(plan) if isinstance(plan, str) else plan):
+            job["blocked_reason"] = reason
+        if isinstance(job["sources"], str):
+            job["sources"] = json.loads(job["sources"])
+        result.append(job)
+    return result
 
 
 def create_router(services):

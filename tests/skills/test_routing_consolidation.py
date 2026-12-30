@@ -9,7 +9,7 @@ from team_skills.config import BundleLimits, load_skills_config
 from team_skills.evolution import consolidation as merge
 from team_skills.evolution.agent.runner import _task_boundary
 from team_skills.evolution.agent.tools import ToolContext
-from team_skills.evolution.candidate_pipeline import publish_candidate
+from team_skills.evolution.candidate_pipeline import publish_candidate, validation_evidence
 from team_skills.evolution.repository import EvolutionRepository
 from team_skills.library.repository import SkillLibraryRepository
 from teamevolver.config_runtime import ConfigRepository
@@ -219,14 +219,20 @@ def test_worker_stages_mixed_merge_and_publication_is_atomic(pg_env, monkeypatch
     async def prepare(conn):
         cfg = await load_skills_config(services.extras["config_repo"], conn)
         for n in names[:2]:
+            published = await repo.create(conn, tenant_id=tenant, skill_name=n, limits=BundleLimits(),
+                bundle={"SKILL.md": _skill_md(n)}, detail={"session_ids": ["s2" if n == "design" else "s1"]})
+            await repo.transition(conn, tenant_id=tenant, candidate_id=published["candidate_id"],
+                                  to_status="published", actor="admin", published_version=1)
             await lib.commit_bundle(conn, tenant_id=tenant, name=n, bundle={"SKILL.md": _skill_md(n)},
                                     limits=BundleLimits(), mutation_id=n)
         draft = await repo.create(conn, tenant_id=tenant, skill_name=names[2], proposed_action="create",
             limits=BundleLimits(), bundle={"SKILL.md": _skill_md(names[2]), "data.txt": b"retained"},
             detail={"session_ids": ["s1"], "execution_provenance": [{"type": "desktop", "connection_id": "client"}]})
-        await conn.execute(f"INSERT INTO {tx.pool.schema}.skill_evidence "
-            "(tenant_id,skill_name,session_id,content_hash,projection) VALUES ($1,$2,'s1','hash',$3::jsonb)",
-            tenant, "__no_skill__", json.dumps({"_sop_turns": [{"turn": 1, "text": "Verify my deployment"}]}))
+        for sid, text in [("s1", "Verify my deployment"), ("s2", "Design a verifiable deployment")]:
+            await conn.execute(f"INSERT INTO {tx.pool.schema}.skill_evidence "
+                "(tenant_id,skill_name,session_id,content_hash,projection) VALUES ($1,$2,$3,'hash',$4::jsonb)",
+                tenant, "__no_skill__", sid, json.dumps({
+                    "session_id": sid, "user_alias": "user-" + sid, "_sop_turns": [{"turn": 1, "text": text}]}))
         job = await merge.schedule_review(conn, services, tenant, cfg)
         assert (await merge.schedule_review(conn, services, tenant, cfg))["state"] == "catalog_review_active"
         return job["job_id"], draft["candidate_id"], cfg
@@ -234,11 +240,17 @@ def test_worker_stages_mixed_merge_and_publication_is_atomic(pg_env, monkeypatch
     key, draft_id, cfg = _run(pg_env, tenant, prepare)
     command = _run(pg_env, tenant, lambda c: history.command(c, key))
     task = SimpleNamespace(task_id=key, tenant_id=tenant)
+    selection = {"target": "delivery", "sources": names, "reason": "one completed delivery"}
     responses = [
-        {"target": "delivery", "sources": names, "reason": "one completed delivery"},
+        selection,
+        {**selection, "remaining": {}, "evidence": {"design": ["s2:1"], "verify": ["s1:1"], "inventory": ["s1:1"]}},
         {"description": "Deliver the verified integration", "content": "Prepare, implement and verify delivery.",
          "file_plan": [{"action": "keep", "inputs": ["inventory/data.txt"], "path": "data.txt", "reason": "input"}]},
-        {"routes": [{"id": "s1:1", "before": "verify", "after": "delivery"}]},
+        {"routes": [{"id": "s1:1", "before": "verify", "after": "delivery"},
+                    {"id": "s2:1", "before": "design", "after": "delivery"}]},
+        {"approved": True, "gap": "no joint verification", "method": "Prepare, implement",
+         "verification": "verify delivery", "covered": {"inventory": "Prepare", "design": "implement",
+                                                       "verify": "verify delivery"}},
     ]
     llm = SimpleNamespace(chat=AsyncMock(side_effect=[json.dumps(x) for x in responses]))
     monkeypatch.setattr("team_skills.evolution.model.model_for", AsyncMock(return_value=llm))
@@ -246,7 +258,14 @@ def test_worker_stages_mixed_merge_and_publication_is_atomic(pg_env, monkeypatch
     result = _run(pg_env, tenant, lambda c: history.command(c, key))["result"]
     cid = result["candidate_id"]
     item = _run(pg_env, tenant, lambda c: repo.require(c, cid))
-    assert item["detail"]["routing_merge"]["route_checks"][0]["query"] == "Verify my deployment"
+    plan = item["detail"]["routing_merge"]
+    assert plan["route_checks"][0]["query"] == "Verify my deployment"
+    assert plan["gain"]["method"] == "Prepare, implement"
+    assert plan["evidence_tasks"] == plan["evidence_users"] == 2
+    assert item["detail"]["session_ids"] == ["s1", "s2"]
+    evidence = _run(pg_env, tenant, lambda c: validation_evidence(c, tx, item))
+    assert {row["session_id"] for row in evidence} == {"s1", "s2"}
+    assert "user-s1" not in str(llm.chat.await_args_list)
     assert item["status"] == "open"
     assert _run(pg_env, tenant, lambda c: lib.get_skill(c, "delivery")) is None
     assert {r["name"] for r in _run(pg_env, tenant, lib.list_skills)} == set(names[:2])
@@ -262,9 +281,9 @@ def test_worker_stages_mixed_merge_and_publication_is_atomic(pg_env, monkeypatch
         second = _run(pg_env, tenant, rebuild)
         other = _run(pg_env, tenant, lambda c: history.command(c, second["job_id"]))
         llm.chat.side_effect = [json.dumps(x) for x in [
-            {**responses[1], "file_plan": [{"inputs": ["inventory/data.txt", "delivery/data.txt"], "action": "write",
+            {**responses[2], "file_plan": [{"inputs": ["inventory/data.txt", "delivery/data.txt"], "action": "write",
                                             "reason": "integrate both", "path": "data.txt", "content": "v2"}]},
-            responses[2]]]
+            responses[3]]]
         tx.pool.run(merge.run(SimpleNamespace(task_id=second["job_id"], tenant_id=tenant), services, other["payload"]))
         updated = _run(pg_env, tenant, lambda c: repo.require(c, cid))
         assert updated["revision"] == 2 and not updated["detail"].get("user_modified")
