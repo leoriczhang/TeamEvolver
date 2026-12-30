@@ -184,3 +184,32 @@ def test_ark_rendered_url_can_omit_a_trailing_slash_only_on_the_request(target, 
     ]
     assert research_scan._events(active(), scan, events, TOKEN) == "idle"
     assert bool(scan["verified"]) is ok
+
+
+@pytest.mark.parametrize("verdict", [
+    {"decision": "enough", "reason": "现有证据可以设计对照试验，剩余问题需要客户验收"},
+    {"decision": "investigate", "reason": "希望更多材料", "id": 99, "query": "扩大范围"},
+    {"decision": "investigate", "reason": "想进一步研究", "id": 1, "query": "细化",
+     "if_true": "同样", "if_false": "同样"},
+])
+def test_reviewed_methods_do_not_expand_into_unrelated_searches(verdict):
+    study = active()
+    study.update(channels=["references"], urls=[REFERENCE])
+    assert not step(study, [1], findings=[{**ROW, "kind": "reference"}])
+    assert not step(study, [1], reviews=[ONE], gap="缺少本地回放")
+    assert study["stage"] == "assess" and "任务阶段 ASSESS" in stage_prompt(study, TOKEN)
+    assert not step(study, **verdict)
+    assert study["stage"] == "synthesize" and study["answers"][0]["gap"] == "缺少本地回放"
+
+
+def test_new_decision_changing_question_reopens_research_and_duplicate_query_closes_it():
+    study = active()
+    study.update(channels=["references"], urls=[REFERENCE])
+    for i in range(2):
+        assert not step(study, [1], findings=[{**ROW, "kind": "reference", "quote": QUOTE + str(i)}])
+        assert not step(study, [1], reviews=[ONE], gap="顺序尚不确定")
+        assert not step(study, decision="investigate", reason="顺序会影响理解", id=1, query="哪种顺序更易理解",
+                        if_true="先讲结果", if_false="先给条件")
+        if not i:
+            assert study["stage"] == "collect" and "先给条件" in study["gap"]
+    assert study["stage"] == "synthesize"

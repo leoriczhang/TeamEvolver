@@ -270,7 +270,7 @@ async def reports(conn, services, limit):
         state = phase(done)
         if study:
             state = STAGES[study["stage"]]
-            if study["stage"] in ("collect", "review"):
+            if study["stage"] in ("collect", "review", "assess"):
                 state += f" · 问题 {study['index'] + 1}/{len(study['questions'])} · 第 {study['round']} 轮"
         if stopping:
             state = "正在停止"

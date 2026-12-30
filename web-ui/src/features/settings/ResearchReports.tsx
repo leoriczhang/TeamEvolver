@@ -16,7 +16,7 @@ type Report = {
   goal?: string; model_id?: string; ma_session_id?: string; tool_names?: string[]; phase?: string;
   version?: number; root_job_id?: string; can_continue?: boolean;
   stopping?: boolean; active_review?: string; diagnosis?: string; decision?: string; turns?: number;
-  questions?: Array<{ question: string; alternative: string; acceptance: string; rounds: number; accepted: number; review_sessions?: string[]; gap?: string }>;
+  questions?: Array<{ question: string; alternative: string; acceptance: string; rounds: number; accepted: number; assessment?: string; review_sessions?: string[]; gap?: string }>;
   status: string; reason?: string; findings: Candidate["external_research"];
 };
 const statuses: Record<string, [string, PillTone]> = {
@@ -76,6 +76,7 @@ function exportReport(row: Report) {
     ...(row.questions ?? []).flatMap(q => [
       q.question, "验收　" + q.acceptance, "另一种解释　" + q.alternative,
       ...(q.review_sessions ?? []).map(id => "复核 Session　" + id),
+      q.assessment ? "补查判断　" + q.assessment : "",
       q.rounds + " 轮 · " + q.accepted + " 条通过复核", q.gap ? "待核实　" + q.gap : "",
     ]),
     row.reason, "", "报告中的来源和建议需独立核实。",
@@ -183,6 +184,7 @@ function ReportRow({ row, latest, enabled, ...props }: SubmitProps & { row: Repo
             <summary className="cursor-pointer">复核记录 · {q.review_sessions.length} 个 Session</summary>
             {q.review_sessions.map(id => <code key={id} className="mt-1 block select-all">{id}</code>)}
           </details>}
+          {q.assessment && <p>补查判断　{q.assessment}</p>}
           {q.gap && <p className="text-muted-foreground">待核实　{q.gap}</p>}
         </div>)}
       </div>}
