@@ -13,7 +13,8 @@ def content_origin(item, events):
     if detail.get("user_modified") and detail.get("rationale") == "Changes staged by a workspace operator":
         return "human_authored"
     if (detail.get("user_modified") or any(
-        e["kind"] == "revised" and e["actor"] not in _TE_ACTORS for e in events
+        e["kind"] == "revised" and not (e.get("detail") or {}).get("layout_only")
+        and e["actor"] not in _TE_ACTORS for e in events
     )):
         return "human_revised"
     return "te_original"

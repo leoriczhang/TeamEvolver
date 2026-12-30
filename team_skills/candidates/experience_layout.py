@@ -1,7 +1,7 @@
 """Normalize experience inputs before freezing a Candidate, never its published baseline."""
 from __future__ import annotations
 
-from team_skills.library.bundle import decode_bundle_payload, diff_skill_bundles
+from team_skills.library.bundle import bundle_tree_sha256, decode_bundle_payload, diff_skill_bundles
 from team_skills.library.publication_policy import canonical_experience_path
 from team_skills.library.repository import SkillLibraryError, validate_bundle
 
@@ -20,6 +20,8 @@ def normalize_candidate(name, files, limits, detail, *, previous=None, base_vers
     normalized = validate_bundle(name, normalized, limits)
     stored = {**(previous or {}), **(detail or {})}
     update = dict(detail or {})
+    if previous is not None:
+        update["_layout_input_tree"] = bundle_tree_sha256(clean)
 
     def moved(path):
         return renamed.get(path, canonical_experience_path(path))

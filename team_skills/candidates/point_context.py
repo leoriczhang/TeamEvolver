@@ -5,6 +5,7 @@ from collections import defaultdict
 
 from team_skills.candidates.change_selection import MAX_GROUPS, MAX_PARTS, manifest_for
 from team_skills.library.experience_index import experience_link_target
+from team_skills.library.experience_paths import normalize_pointers
 
 ENTRY = "SKILL.md"
 
@@ -131,7 +132,8 @@ def _revision_sources(plan, events):
     related = {}
     for event in events:
         detail = event.get("detail") or {}
-        if event.get("kind") not in {"created", "revised"} or detail.get("change_selection"):
+        if (event.get("kind") not in {"created", "revised"}
+                or detail.get("change_selection") or detail.get("layout_only")):
             continue
         changes = detail.get("prompt_changes" if event["kind"] == "created" else "previous_revision_changes")
         if not changes or not detail.get("report_source_ids"):
@@ -140,8 +142,17 @@ def _revision_sources(plan, events):
             if file.get("path") != ENTRY:
                 continue
             for excerpt in file.get("excerpt") or ():
-                if isinstance(excerpt, str) and len(keys := lines.get(excerpt, ())) == 1:
-                    related[next(iter(keys))] = (event["revision"], detail["report_source_ids"])
+                if not isinstance(excerpt, str) or not excerpt.startswith("+"):
+                    continue
+                normalized = normalize_pointers(excerpt)
+                keys = lines.get(normalized, set())
+                # A stored excerpt is capped at 300 characters *before*
+                # shortening directory names. Require a unique exact prefix.
+                if normalized != excerpt and len(excerpt) == 300 and len(normalized) >= 13:
+                    keys = {key for text, owners in lines.items() if text.startswith(normalized) for key in owners}
+                if len(keys) == 1:
+                    key = next(iter(keys))
+                    related[key] = (event["revision"], detail["report_source_ids"])
     return related
 
 

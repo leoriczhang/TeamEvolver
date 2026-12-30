@@ -17,6 +17,11 @@ _DIRECTORY = re.compile(
 )
 
 
+def normalize_pointers(text):
+    """Treat directory spelling as layout, not as a change to the instruction."""
+    return _DIRECTORY.sub(lambda m: m["url"] or EXPERIENCE_PREFIX, text)
+
+
 def relocate_links(data, source, destination, renamed, files):
     old_dir = posixpath.dirname(source) or "."
     new_dir = posixpath.dirname(destination) or "."
@@ -51,4 +56,4 @@ def relocate_links(data, source, destination, renamed, files):
     if renamed:
         text = _LOCAL_LINK.sub(replace, text)
     # Bare directory pointers and paths in the generated index are root-relative.
-    return _DIRECTORY.sub(lambda m: m["url"] or EXPERIENCE_PREFIX, text).encode("utf-8", errors="surrogateescape")
+    return normalize_pointers(text).encode("utf-8", errors="surrogateescape")

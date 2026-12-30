@@ -128,3 +128,27 @@ def test_encoded_note_keeps_clickable_index_and_turn_when_the_directory_moves():
     [fragment] = point["fragments"]
     assert fragment["path"] == path and fragment["index_line"] > 0
     assert fragment["sources"] == [{"session_id": "a", "turn": 2}]
+
+
+def test_directory_only_change_does_not_take_credit_for_the_original_revision():
+    from team_skills.evolution.change_review import candidate_review_groups
+
+    earlier = "Consult `references/experience/` for specific guidance. " + "details " * 60
+    current = earlier.replace("references/", "")
+    events = [{"kind": "revised", "revision": revision, "detail": {
+        "layout_only": moved, "report_source_ids": [sid],
+        "previous_revision_changes": {"files": [{"path": "SKILL.md", "excerpt": ["+" + text[:299]]}]},
+    }} for revision, sid, text, moved in [(3, "original", earlier, False), (6, "other", current, True)]]
+    [group] = candidate_review_groups({}, {"SKILL.md": _skill_md("demo", "Before.")},
+                                      {"SKILL.md": _skill_md("demo", current)}, events)
+    [part] = group["fragments"]
+    assert part["source_revision"] == 3
+    assert part["sources"] == [{"session_id": "original"}]
+
+
+def test_layout_only_revision_does_not_change_the_content_author():
+    from team_skills.evolution.publication_records import content_origin
+
+    actor = {"kind": "revised", "actor": "admin", "detail": {"layout_only": True}}
+    assert content_origin({"detail": {}}, [actor]) == "te_original"
+    assert content_origin({"detail": {}}, [actor, {**actor, "detail": {}}]) == "human_revised"

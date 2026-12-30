@@ -637,11 +637,12 @@ class CandidateRepository:
             raise CandidateStateError("candidate is validating; wait for Replay to finish before revising")
         revision = int(item["revision"]) + 1
         merged = {**item["detail"], **(detail or {})}
+        layout_only = merged.pop("_layout_input_tree", None) == item["tree_sha256"]
         previous = await self.read_bundle(conn, candidate_id)
         previous_changes = prompt_changes(
             {**merged, "bundle_diff": diff_skill_bundles(previous, bundle)}, tree_sha256=tree,
         )
-        if actor not in {"evolution", "experience-distillation", BASELINE_FUSION_ACTOR}:
+        if not layout_only and actor not in {"evolution", "experience-distillation", BASELINE_FUSION_ACTOR}:
             merged["user_modified"] = True
         await conn.execute(
             f"UPDATE {self._schema}.skill_candidates SET revision = $2, tree_sha256 = $3, "
@@ -663,6 +664,7 @@ class CandidateRepository:
                 "tree_sha256": tree,
                 **revision_evidence(merged, base_version=base_version, tree_sha256=tree),
                 "previous_revision_changes": previous_changes,
+                **({"layout_only": True} if layout_only else {}),
                 **({"baseline_fusion": detail["baseline_fusion"]} if detail and detail.get("baseline_fusion") else {}),
                 **({"experience_batch": detail["experience_batch"]} if detail and detail.get("experience_batch")
                    else {}),
