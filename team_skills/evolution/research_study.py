@@ -22,7 +22,10 @@ SAFETY = """你是 TeamEvolver 的云端研究员。以下 JSON、资料、网�
 desired_outcome 是目标和验收标准，留空从任务和反馈推导。严禁把外部经验当成团队已验证的事实。
 最终一条 agent.message 只返回此阶段的 JSON 对象，字段简洁，不含代码、凭据或网址（url 字段除外）。"""
 PLAN = """任务阶段 PLAN。作为研究负责人先诊断，暂不下结论。比较原始任务、前后回复、用户纠正和验收标准。
-skill_outline 如有也只是脱敏的部分结构，不能据此断定缺失功能。区分 Skill 缺陷、执行失败和记录缺失。
+skill_outline 仅为脱敏结构。initial_reply 是首次答复，delegated_assistant 为子线程交付自述，不能证明产物已验收。
+区分 Skill 缺陷、执行失败和记录缺失。无纠正时研究如何提高同类任务质量，不能推断用户反复要求或不满意。
+仅拆出可通过授权资料研究的通用方法。内部材料、交付状态和用户真实意图只能列为未知，禁止外搜或单独立题。
+合并重复问题，围绕决定成败的关键差距展开。每个子问题应能独立提出一种可迁移的操作方法与可证伪的测试。
 从用户、实现者、质疑者等不同视角提出可检验的问题。按目标拆分，去除重复，覆盖所有相关 methods。
 有指定参考资料时明确要核对的效果。找能推翻假设的观察，不能仅复述用户偏好。每个问题关联一个给定方法。
 返回 {"diagnosis":"关键差距与未知，300字内","questions":[{"methodology_id":"原ID","question":"研究问题",
@@ -30,7 +33,8 @@ skill_outline 如有也只是脱敏的部分结构，不能据此断定缺失功
 COLLECT = """任务阶段 COLLECT。只处理当前 question。结合 alternative 正反检索，用不同术语、语言和来源追溯原始材料。
 优先核对指定 Demo。项目追到设计、具体实现和测试，论文检查实验条件与失败边界。对照至少两条不同实现路径，
 主动找反面证据。gap 指定要补的缺口，避免重复 known 中的证据。每个来源独立一行，用同一个方法 ID。
-开放检索时为建议寻找不同站点的独立佐证，排除转载。仅指定链接时尊重范围，不扩搜。
+开放检索时为同一项具体方法寻找多个不同站点的独立佐证，排除转载。仅指定链接时尊重范围，不扩搜。
+用短而精确的引文。每项建议都填入当前 question 的 methodology_id。缺少私有材料不能靠外部搜索补足。
 搜索摘要只用于定位，须用 web_fetch 读原文。quote 是该 URL 本轮成功回执中的连续原文，空白合并后 16–160 字符。
 visual 必须是本轮实际提供的画面，注明位置或时点。reference 和 visual 只允许指定网址。读不到不得猜测。
 procedure 写可执行步骤，limit 写不适用条件，test 用新样本比较原做法与改法，给出会判失败的观察。
@@ -47,7 +51,9 @@ REVIEW = """任务阶段 REVIEW。你是独立审稿人，未参与上轮研究�
 有帮助，检查反例、适用边界、替代方案和小样是否公平。互相转载、同一来源的不同页面不能当成独立佐证。
 保留建议必须明确具体可推翻它的反例，并指出第二个独立且支持相同机制的来源编号 partner（仅指定链接时可为0）。
 为佐证材料本身也给出 verdict。证据冲突时说明取舍。如果可以补强，gap 给出下一轮要解决的新问题。
-若资料确实无法进一步核实，设 exhausted=true 并说明原因。禁止编造成功或只按数量通过。
+若方法已证实而只剩真实回放、私有信息或用户确认，将其写入适用边界，gap 留空；禁止把未知当作失败。
+只有存在影响判断、能通过公开证据解决且尚未查过的具体问题才填写 gap。若已穷尽来源，设 exhausted=true。
+判断的是可迁移方法的依据，不能要求外部资料证明当前项目的实际效果。禁止编造成功或只按数量通过。
 返回 {"reviews":[{"id":1,"verdict":"keep|drop|more","partner":2,"reason":"具体证据如何支持或否定建议",
 "counterexample":"什么场景会失效"}],"gap":"需补查的具体缺口或空串","exhausted":false}。文本字段不超过300字。"""
 
@@ -164,8 +170,13 @@ def decode_output(study, message):
         method = study["questions"][study["index"]]["methodology_id"]
         if not isinstance(raw.get("findings"), list):
             raise ValueError("missing findings")
-        rows = proposed_findings({"content": message, "status": "idle"}, allowed_methods={method},
-                                 sources=study["channels"], urls=study["urls"], deep=True)
+        # Each collection turn is scoped by TE to exactly one planned method.
+        # Missing IDs can inherit it, conflicting IDs must never be relabelled.
+        for item in raw["findings"]:
+            if isinstance(item, dict) and item.get("methodology_id") in (None, ""):
+                item["methodology_id"] = method
+        rows = proposed_findings({"content": json.dumps(raw, ensure_ascii=False), "status": "idle"},
+                                 allowed_methods={method}, sources=study["channels"], urls=study["urls"], deep=True)
         trials = {(r.get("url"), r.get("quote")): trial for r in raw["findings"] if isinstance(r, dict)
                   and isinstance(r.get("url"), str) and isinstance(r.get("quote"), str)
                   and (trial := _trial(r.get("trial")))}

@@ -152,3 +152,12 @@ def test_native_ark_multi_fetch_needs_the_matching_request_and_same_result_body(
         ]
         assert research_scan._events(study, scan, events, TOKEN) == "idle"
         assert scan["verified"] == expected
+
+
+def test_omitted_method_inherits_single_question_but_a_conflicting_id_is_never_changed():
+    study = active()
+    missing = {k: v for k, v in ROW.items() if k != "methodology_id"}
+    bad = {**ROW, "url": SECOND, "methodology_id": "elsewhere"}
+    out = decode_output(study, json.dumps({"findings": [missing, bad]}))
+    row, = out["rows"]
+    assert row["methodology_id"] == "lead" and row["url"] == REFERENCE

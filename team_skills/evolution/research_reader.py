@@ -13,7 +13,7 @@ _UNSAFE_KEY = re.compile(
 _SENSITIVE = re.compile(
     r"(?i)(?:^|[/._-])(?:oauth2?|authorize|authorization|token|password|secret|access[-_]?token|api[-_]?key|"
     r"session|sign[-_]?in|login|logout|reset[-_]?password|auth|invite|webhook|callback)(?:$|[/=;._-])"
-    r"|(?:^|/)(?:gh[pousr]_|github_pat_|sk-|eyJ)[a-z0-9_-]{10,}|(?:^|/)[a-z0-9_-]{64,}(?:/|$)"
+    r"|(?:^|/)(?:gh[pousr]_|github_pat_|sk-|eyJ)[a-z0-9_-]{10,}"
 )
 
 
@@ -42,6 +42,12 @@ def public_url(value: str) -> str:
                 or re.search(r"[\x00-\x1f\x7f\\?#]", path) or path.startswith("//")
                 or any(segment in {".", ".."} for segment in path.split("/"))):
             return ""
+        # Long editorial slugs often look like opaque keys. Allow only readable lower-case
+        # dashed words here. Unbroken tokens, mixed opaque segments and signed URLs stay excluded.
+        for segment in path.split("/"):
+            if (re.fullmatch(r"[a-zA-Z0-9_-]{64,}", segment)
+                    and not re.fullmatch(r"[a-z]{1,20}(?:-[a-z]{1,20}){5,}", segment)):
+                return ""
         query = []
         for key, item in parse_qsl(parsed.query, keep_blank_values=True, max_num_fields=16, strict_parsing=True):
             if key.startswith("utm_") or key in {"gclid", "fbclid", "si", "spm_id_from", "spm"}:

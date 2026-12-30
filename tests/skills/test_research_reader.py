@@ -31,3 +31,12 @@ def test_plain_http_survives_normalization_without_implicit_upgrade():
     for url in ("http://user:pw@example.org", "http://localhost/", "http://example.org/?signature=abcd",
                 "http://example.org/?key=abcd", "http://10.0.0.1", "http://example.org/?next=https://foo.org"):
         assert reader.public_url(url) == ""
+
+
+def test_long_readable_article_slug_does_not_open_opaque_or_signed_paths():
+    site = "https://example.org/blog/"
+    url = site + "seven-practical-lessons-on-planning-and-testing-an-educational-video-from-start-to-finish"
+    assert reader.public_url(url) == url
+    assert not reader.public_url(url + "?signature=private")
+    assert not reader.public_url(site + "A1" * 40)
+    assert not reader.public_url(site + "x" * 72)

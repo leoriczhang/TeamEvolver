@@ -61,3 +61,26 @@ def test_goal_references_are_direct_and_archived_links_respect_opt_out():
     assert urls == ["http://example.org/demo?theme=dark", "https://example.org/page"]
     assert all(url in prompt for url in urls) and REFERENCE not in prompt
     assert signals([{"turns": [{"prompt_text": "http://demo.example.org/x"}]}], manual=True)["urls"]
+
+
+def test_deep_brief_recovers_attributed_ma_delivery_without_repeating_the_request():
+    output = "已完成约两分钟演示，突出解谜反馈。 sesn-123456-abc <display>PRIVATE</display>"
+    thread = {"session_thread_id": "child", "parent_turn_num": 1, "response_text": "旧阶段消息 " + output}
+    message = {"session_thread_id": "child", "role": "assistant", "content": output}
+    turn = {"turn_num": 1, "prompt_text": "制作解谜视频", "response_text": "",
+            "messages": [{"role": "tool", "content": "SECRET"}, message], "agent_threads": [thread]}
+
+    def example(**patch):
+        return signals([{"turns": [{**turn, **patch}]}], deep=True, manual=True)["examples"][0]
+
+    data = example()
+    assert data["initial_reply_source"] == "delegated_assistant"
+    assert data["initial_reply"].startswith("已完成约两分钟")
+    assert all(raw not in str(data) for raw in ("旧阶段", "SECRET", "sesn-123456-abc", "PRIVATE"))
+    assert not data["feedback"] and not data["last_user_message"]
+    assert example(response_text="主线程答复")["initial_reply"] == "主线程答复"
+    assert not example(messages=[{**message, "role": "tool"}])["initial_reply"]
+    assert not example(agent_threads=[thread, thread])["initial_reply"]
+    for change in ({"parent_turn_num": 2}, {"evolution_eligible": False}, {"prompt_text": "不要上传"},
+                   {"response_text": "其他回复"}, {"session_thread_id": "another"}):
+        assert not example(agent_threads=[{**thread, **change}])["initial_reply"]

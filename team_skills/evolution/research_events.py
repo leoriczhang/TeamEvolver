@@ -356,8 +356,8 @@ def proposed_findings(observation: dict, *, allowed_methods: set[str], sources: 
         if not url or (kind in {"reference", "visual"} and url not in approved):
             continue
         fields = {key: _field(row, key, n) for key, n in (
-            ("title", 240), ("quote", 160), ("comparison", 500), ("procedure", 350), ("limit", 350), ("test", 350),
-            ("topic", 60), ("methodology_id", 100),
+            ("title", 240), ("quote", 320 if deep else 160), ("comparison", 500), ("procedure", 350),
+            ("limit", 350), ("test", 350), ("topic", 60), ("methodology_id", 100),
         )}
         if not all(fields.values()) or len(fields["quote"]) < 16 or fields["methodology_id"] not in allowed_methods:
             continue

@@ -34,6 +34,29 @@ def clean(value, limit=320):
     return " ".join(_SENSITIVE.sub("[已隐藏]", raw.replace("\x00", "")).split())[:limit]
 
 
+def _delegated_reply(turn, number):
+    """An MA child can carry the entire delivery. Require an unambiguous same-turn assistant message."""
+    threads = turn.get("agent_threads")
+    if not isinstance(threads, list) or len(threads) != 1 or not isinstance(threads[0], dict):
+        return ""
+    child = threads[0]
+    thread = child.get("session_thread_id")
+    if (not thread or child.get("parent_turn_num") != turn.get("turn_num", number)
+            or child.get("evolution_eligible") is False or not allows_learning(child)
+            or not isinstance(child.get("response_text"), str) or _DENY.search(str(child.get("prompt_text") or ""))
+            or not isinstance(turn.get("messages"), list)):
+        return ""
+    final = next((r for r in reversed(turn["messages"]) if isinstance(r, dict)
+                  and r.get("role") == "assistant" and r.get("content")), {})
+    message = final.get("content")
+    if (final.get("session_thread_id") != thread or not isinstance(message, str)
+            or message not in child["response_text"] or final.get("has_error")
+            or final.get("evolution_eligible") is False or final.get("tool_calls")):
+        return ""
+    excerpt = re.split(r"(?i)<(?:display|file|artifact|sha256|session|tool_result)\b", message, maxsplit=1)[0]
+    return clean(re.sub(r"\b(?:sesn|sthr|evt|agent|env)-[a-zA-Z0-9_-]+", "[已隐藏]", excerpt), 200)
+
+
 def signals(sessions, *, manual=False, deep=False):
     examples, links, triggers = [], [], []
     for session in sessions:
@@ -69,9 +92,24 @@ def signals(sessions, *, manual=False, deep=False):
                     return clean(turns[i].get("response_text"), 200)
                 return ""
 
-            examples.append({"task": clean(rows[0]["text"], 200), "feedback": clean(row["text"]),
-                             "previous_reply": reply(index - 1), "revised_reply": reply(index),
-                             "last_user_message": clean(rows[-1]["text"], 180)})
+            example = {"task": clean(rows[0]["text"], 200), "feedback": clean(row["text"]),
+                       "previous_reply": reply(index - 1), "revised_reply": reply(index),
+                       "last_user_message": clean(rows[-1]["text"], 180)}
+            if deep:
+                if len(rows) == 1:
+                    example["feedback"] = ""
+                    example["last_user_message"] = ""
+                for key, n in (("previous_reply", index - 1), ("revised_reply", index)):
+                    if example[key] or n < 0 or n >= len(turns) or not isinstance(turns[n], dict):
+                        continue
+                    if candidate := _delegated_reply(turns[n], n + 1):
+                        example[key] = candidate
+                        example[key + "_source"] = "delegated_assistant"
+                if len(rows) == 1:
+                    example["initial_reply"] = example.pop("revised_reply")
+                    if "revised_reply_source" in example:
+                        example["initial_reply_source"] = example.pop("revised_reply_source")
+            examples.append(example)
     if deep:
         return {"examples": examples, "urls": list(dict.fromkeys(links)), "triggers": triggers}
     return {"examples": examples[:5], "urls": list(dict.fromkeys(links))[:4], "triggers": triggers[-4:]}
