@@ -51,7 +51,7 @@ function mockServer(initial: Record<string, unknown> = {}) {
         can_continue: true, root_job_id: "first",
         diagnosis: "展示次序不明确", decision: "先做对照",
         questions: [{ question: "怎样观察变化", acceptance: "用户复述差异", alternative: "字号太小",
-          rounds: 2, accepted: 1, review_sessions: ["sesn-review"] }],
+          rounds: 2, accepted: 1, selected: 1, review_sessions: ["sesn-review"] }],
         findings: [{ ...finding, url: "https://example.org/slide", kind: "web",
           review: "有独立案例", counterexample: "没有对照输入", rationale: "便于复述变化",
           corroboration: { title: "第二个案例", url: "https://example.net/source", quote: "另一个案例的原文" } },
@@ -232,6 +232,7 @@ it("tracks cloud phases, supports only the latest follow-up and exports a local 
   fireEvent.click(screen.getByText("V2"));
   expect(screen.getByText("web_search")).toBeTruthy();
   expect(screen.getByText("sesn-review")).toBeTruthy();
+  expect(screen.getByText(/选用 1 条/)).toBeTruthy();
   expect(screen.getByText("第二个案例").getAttribute("href")).toBe("https://example.net/source");
   expect(screen.getByText("研究结论")).toBeTruthy();
   expect(screen.getByText("反例")).toBeTruthy();

@@ -71,9 +71,12 @@ investigate 时必须给出 reviewed 的有效编号、两种不同且互斥的�
 
 SYNTHESIZE = """任务阶段 SYNTHESIZE。只使用 reviewed 中已经过复核的材料，不重新检索。
 以 desired_outcome 和每道题的验收条件为准，比较收益、适用边界、反例、可操作性及是否依赖特定素材。
-按价值排列建议，去掉重复做法，冲突时说明取舍。不能引入新事实、来源或方法。不要声称已通过实际回放。
+先回到首轮任务和用户纠正，逐题比较，不要让最后一个子问题淹没原始目标。每道题的 reviewed_ids
+指向已复核材料。每道有材料的题须选择至少一条有价值的建议，或在 deferred 按题号给出暂缓理由。
+去掉重复，跨题按价值排序，优先直接解决用户纠正的建议。不能引入新事实、来源或方法。禁止声称已通过回放。
 返回 {"selection":[{"id":1,"rationale":"优先采用此项的原因，换材料时怎样验证"}],
-"decision":"概括先改什么、暂缓什么和原因，标明未解决的风险"}。id 仅引用 reviewed 编号，无法采用则留空数组。
+"deferred":[{"question_id":2,"reason":"该题所有建议均暂缓的具体原因"}],
+"decision":"跨题概括先改什么、暂缓什么和原因，标明风险"}。id 仅引用 reviewed 编号，不要照抄示例。
 每个理由在300字内，decision 500字内。"""
 
 
@@ -101,9 +104,15 @@ def stage_prompt(study, marker):
     stage, brief = study["stage"], study["brief"]
     data = {**brief["goal"]}
     if stage == "synthesize":
-        outcomes = [{k: v for k, v in q.items() if k != "review_sessions"} for q in study["answers"]]
-        data.update(diagnosis=study["diagnosis"], questions=outcomes,
-                    reviewed=[dict(r, id=i) for i, r in enumerate(study["findings"], 1)])
+        outcomes = [dict(question_id=i, **{k: v for k, v in q.items() if k != "review_sessions"})
+                    for i, q in enumerate(study["answers"], 1)]
+        # Keep citations, trials and full receipts immutable in TE. A long final transcript
+        # can otherwise push the user's feedback and early questions out of the context.
+        fields = ("topic", "procedure", "limit", "test", "counterexample")
+        choices = [dict(id=i, **{k: r[k] for k in fields}) for i, r in enumerate(study["findings"], 1)]
+        data.update(diagnosis=study["diagnosis"], reviewed=choices, questions=outcomes)
+        data["original_goal"] = data.get("desired_outcome")
+        data["user_feedback"] = [r["feedback"] for r in data.get("examples", []) if r.get("feedback")]
     elif stage != "plan":
         data["diagnosis"] = study["diagnosis"]
         data["question"] = study["questions"][study["index"]]
@@ -121,7 +130,8 @@ def stage_prompt(study, marker):
     if study.get("repair"):
         fields = {"plan": "diagnosis 和非空 questions（含 methodology_id、question、acceptance、alternative）",
                   "collect": "findings、gap、exhausted", "review": "reviews、gap、exhausted",
-                  "assess": "decision、reason", "synthesize": "decision、selection（引用 reviewed 的有效编号）"}[stage]
+                  "assess": "decision、reason",
+                  "synthesize": "decision、selection，每题选用对应编号或明确 deferred 原因"}[stage]
         role += f"\n上次输出不完整。重新交付本阶段，必须包含{fields}，不得省略字段。需要取证时请在本轮重新打开原文。"
     return "\n".join([marker, SAFETY, brief["policy"], role, json.dumps(data, ensure_ascii=False)])
 
@@ -197,7 +207,20 @@ def decode_output(study, message):
                 chosen.setdefault(index, why)
         if raw["selection"] and not chosen:
             raise ValueError("invalid study references")
-        return {"decision": decision, "selection": [{"id": i, "why": why} for i, why in chosen.items()]}
+        deferred = {}
+        for row in raw.get("deferred") or []:
+            if (isinstance(row, dict) and type(row.get("question_id")) is int
+                    and (reason := _field(row, "reason", 350))):
+                deferred[str(row["question_id"])] = reason
+        omissions = {}
+        for i, question in enumerate(study["answers"], 1):
+            ids = question.get("reviewed_ids") or []
+            if ids and not set(ids).intersection(chosen):
+                if str(i) not in deferred:
+                    raise ValueError("synthesis omitted an evidence-backed question")
+                omissions[str(i)] = deferred[str(i)]
+        return {"decision": decision, "deferred": omissions,
+                "selection": [{"id": i, "why": why} for i, why in chosen.items()]}
 
     result = {"gap": _field(raw, "gap", 350), "exhausted": raw.get("exhausted") is True}
     if study["stage"] == "collect":
@@ -279,6 +302,12 @@ def transition(study, output, verified):
         return False
     if stage == "synthesize":
         study["decision"] = output["decision"]
+        chosen = {item["id"] for item in output["selection"]}
+        for index, answer in enumerate(study["answers"], 1):
+            if "reviewed_ids" in answer:
+                answer["selected"] = len(chosen.intersection(answer.pop("reviewed_ids")))
+            if why := output["deferred"].get(str(index)):
+                answer["deferred"] = why
         study["findings"] = [{**study["findings"][item["id"] - 1], "rationale": item["why"]}
                              for item in output["selection"]]
         return True
@@ -329,8 +358,15 @@ def _close_question(study, accepted, gap, assessment=""):
     study["answers"].append({"assessment": assessment, **study["questions"][study["index"]], "rounds": study["round"],
                              "review_sessions": study.pop("review_sessions", []),
                              "accepted": len(accepted), "gap": gap})
-    keys = {(r["methodology_id"], r["url"], r["quote"]) for r in study["findings"]}
-    study["findings"].extend(r for r in accepted if (r["methodology_id"], r["url"], r["quote"]) not in keys)
+    keys = {(r["methodology_id"], r["url"], r["quote"]): i for i, r in enumerate(study["findings"], 1)}
+    ids = []
+    for row in accepted:
+        key = row["methodology_id"], row["url"], row["quote"]
+        if key not in keys:
+            study["findings"].append(row)
+            keys[key] = len(study["findings"])
+        ids.append(keys[key])
+    study["answers"][-1]["reviewed_ids"] = ids
     study.update(index=study["index"] + 1, stage="collect", round=1, candidates=[], reviewed_count=0,
                  provisional=[], gap="", seen=[])
     if study["index"] < len(study["questions"]):

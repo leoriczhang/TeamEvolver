@@ -16,7 +16,7 @@ type Report = {
   goal?: string; model_id?: string; ma_session_id?: string; tool_names?: string[]; phase?: string;
   version?: number; root_job_id?: string; can_continue?: boolean;
   stopping?: boolean; active_review?: string; diagnosis?: string; decision?: string; turns?: number;
-  questions?: Array<{ question: string; alternative: string; acceptance: string; rounds: number; accepted: number; assessment?: string; review_sessions?: string[]; gap?: string }>;
+  questions?: Array<{ question: string; alternative: string; acceptance: string; rounds: number; accepted: number; selected?: number; deferred?: string; assessment?: string; review_sessions?: string[]; gap?: string }>;
   status: string; reason?: string; findings: Candidate["external_research"];
 };
 const statuses: Record<string, [string, PillTone]> = {
@@ -77,7 +77,8 @@ function exportReport(row: Report) {
       q.question, "验收　" + q.acceptance, "另一种解释　" + q.alternative,
       ...(q.review_sessions ?? []).map(id => "复核 Session　" + id),
       q.assessment ? "补查判断　" + q.assessment : "",
-      q.rounds + " 轮 · " + q.accepted + " 条通过复核", q.gap ? "待核实　" + q.gap : "",
+      q.rounds + " 轮 · " + q.accepted + " 条通过复核" + (q.selected != null ? " · 选用 " + q.selected + " 条" : ""),
+      q.deferred ? "暂缓理由　" + q.deferred : "", q.gap ? "待核实　" + q.gap : "",
     ]),
     row.reason, "", "报告中的来源和建议需独立核实。",
   ];
@@ -177,7 +178,8 @@ function ReportRow({ row, latest, enabled, ...props }: SubmitProps & { row: Repo
       {!!row.questions?.length && <div className="space-y-2">
         {row.questions.map((q, i) => <div key={i} className="space-y-1 rounded-md bg-muted/40 p-3">
           <p><strong>{i + 1}. {q.question}</strong>　<span className="text-xs text-muted-foreground">
-            {q.rounds} 轮 · {q.accepted} 条通过复核</span></p>
+            {q.rounds} 轮 · {q.accepted} 条通过复核{q.selected != null && <> · 选用 {q.selected} 条</>}</span></p>
+          {q.deferred && <p>暂缓理由　{q.deferred}</p>}
           <p>验收　{q.acceptance}</p>
           <p>另一种解释　{q.alternative}</p>
           {!!q.review_sessions?.length && <details className="break-all text-xs text-muted-foreground">

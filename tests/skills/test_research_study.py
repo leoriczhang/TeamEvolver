@@ -213,3 +213,19 @@ def test_new_decision_changing_question_reopens_research_and_duplicate_query_clo
         if not i:
             assert study["stage"] == "collect" and "先给条件" in study["gap"]
     assert study["stage"] == "synthesize"
+
+
+def test_synthesis_cannot_silently_select_only_the_last_topic():
+    study = active()
+    study.update(channels=["references"], urls=[REFERENCE], questions=[QUESTION, {**QUESTION, "question": "次要问题"}])
+    for i in range(2):
+        assert not step(study, [1], findings=[{**ROW, "kind": "reference", "quote": QUOTE + str(i)}])
+        assert not step(study, [1], reviews=[ONE])
+    assert [q["reviewed_ids"] for q in study["answers"]] == [[1], [2]]
+    prompt = stage_prompt(study, TOKEN)
+    assert QUOTE not in prompt and "reviewed_ids" in prompt
+    partial = {"decision": "只解决第二题", "selection": [{"id": 2, "rationale": "先做第二题"}]}
+    with pytest.raises(ValueError, match="omitted"):
+        step(study, **partial)
+    assert step(study, **partial, deferred=[{"question_id": 1, "reason": "第一题还缺用户授权的对照案例"}])
+    assert study["answers"][0]["deferred"] and [q["selected"] for q in study["answers"]] == [0, 1]
