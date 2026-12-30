@@ -90,7 +90,11 @@ def _events(study, scan, events, token):
         if kind == "agent.message" and "output" not in scan:
             if _failed(event):
                 return "conflict"
-            scan["output"] = decode_output(study, _body(event, _PAGE_BYTES))
+            try:
+                scan["output"] = decode_output(study, _body(event, _PAGE_BYTES))
+            except (ValueError, TypeError):
+                # Scan through to the initiating message before allowing any correction.
+                scan["output"] = None
         rows = (scan.get("output") or {}).get("rows", study["candidates"])
         if kind == "user.message":
             if text(event).split("\n", 1)[0] != token:

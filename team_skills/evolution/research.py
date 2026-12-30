@@ -266,6 +266,8 @@ async def advance(task, services, config, payload, done, prepare, *, resources=N
             else:
                 study.update(main=sid, previous=token)
             scan = study["scan"]
+            if scan["output"] is None and study.get("repair"):
+                return result("failed", "本阶段补正后仍缺少有效结构化输出，已停止，未采用不完整建议。")
             if not transition(study, scan["output"], set(scan["verified"])):
                 await save()
                 return HandlerResult.defer("ma_research_next_stage", backoff_seconds=1)

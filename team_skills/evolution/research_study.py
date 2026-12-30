@@ -28,6 +28,7 @@ skill_outline 仅为脱敏结构。initial_reply 是首次答复，delegated_ass
 合并重复问题，围绕决定成败的关键差距展开。每个子问题应能独立提出一种可迁移的操作方法与可证伪的测试。
 从用户、实现者、质疑者等不同视角提出可检验的问题。按目标拆分，去除重复，覆盖所有相关 methods。
 有指定参考资料时明确要核对的效果。找能推翻假设的观察，不能仅复述用户偏好。每个问题关联一个给定方法。
+必须同时输出 diagnosis 和非空 questions 数组。只写诊断不构成计划。
 返回 {"diagnosis":"关键差距与未知，300字内","questions":[{"methodology_id":"原ID","question":"研究问题",
 "acceptance":"换材料后可观察的通过条件","alternative":"另一个可能解释或相反做法"}]}，问题各字段不超过240字。"""
 COLLECT = """任务阶段 COLLECT。只处理当前 question。结合 alternative 正反检索，用不同术语、语言和来源追溯原始材料。
@@ -103,6 +104,11 @@ def stage_prompt(study, marker):
         else:
             data["known"] = [{"url": item["url"], "quote": item["quote"]} for item in study["candidates"]]
     role = {"plan": PLAN, "collect": COLLECT, "review": REVIEW, "synthesize": SYNTHESIZE}[stage]
+    if study.get("repair"):
+        fields = {"plan": "diagnosis 和非空 questions（含 methodology_id、question、acceptance、alternative）",
+                  "collect": "findings、gap、exhausted", "review": "reviews、gap、exhausted",
+                  "synthesize": "decision、selection（引用 reviewed 的有效编号）"}[stage]
+        role += f"\n上次输出不完整。重新交付本阶段，必须包含{fields}，不得省略字段。需要取证时请在本轮重新打开原文。"
     return "\n".join([marker, SAFETY, brief["policy"], role, json.dumps(data, ensure_ascii=False)])
 
 
@@ -143,6 +149,8 @@ def decode_output(study, message):
             if not isinstance(item, dict):
                 continue
             q = {k: _field(item, k, 300) for k in ("question", "acceptance", "alternative", "methodology_id")}
+            if len(methods) == 1 and item.get("methodology_id") in ("", None):
+                q["methodology_id"] = next(iter(methods))
             if all(q.values()) and q["methodology_id"] in methods and q not in questions:
                 questions.append(q)
         if not diagnosis or not questions:
@@ -234,6 +242,12 @@ def transition(study, output, verified):
     study["step"] += 1
     study["done"] = {}
     study.pop("scan", None)
+    if output is None:
+        # A malformed delivery is not evidence. Repeat the phase under a fresh
+        # turn marker, never a second POST for the unacknowledged previous turn.
+        study["repair"] = True
+        return False
+    study.pop("repair", None)
     if stage == "plan":
         study.update(**output, stage="collect", round=1)
         return False

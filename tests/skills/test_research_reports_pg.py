@@ -320,3 +320,33 @@ def test_stopping_unsubmitted_study_does_not_start_a_billable_session(setup):
     e.tick()
     assert e.reports()[0]["status"] == "stopped"
     assert e.cloud.posts == []
+
+
+def test_incomplete_deep_plan_requests_correction_in_the_original_session(setup):
+    e = setup
+    _start_deep(e)
+
+    def partial(prompt, finding):
+        if len(e.cloud.prompts) == 1:
+            return {"diagnosis": "有诊断，但未拆题"}
+        return _deep(prompt, finding)
+
+    e.cloud.study = partial
+    for _ in range(10):
+        e.tick()
+    report, = e.reports()
+    assert report["status"] == "completed" and report["turns"] == 5
+    assert "上次输出不完整" in e.cloud.prompts[1] and "上次输出不完整" not in e.cloud.prompts[2]
+    assert e.cloud.prompts[0].splitlines()[0] != e.cloud.prompts[1].splitlines()[0]
+    assert len(e.cloud.sessions) == 2
+
+
+def test_invalid_deep_output_cannot_repeat_forever_or_return_partial_evidence(setup):
+    e = setup
+    _start_deep(e)
+    e.cloud.study = lambda *_: {"diagnosis": "没有研究问题"}
+    for _ in range(4):
+        e.tick()
+    report, = e.reports()
+    assert report["status"] == "failed" and not report["findings"] and "补正" in report["reason"]
+    assert len(e.cloud.prompts) == 2 and len(e.cloud.sessions) == 1
