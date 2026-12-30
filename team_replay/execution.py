@@ -21,7 +21,7 @@ from .hooks import (
     validate_observation,
 )
 from .judging import judge_checklist, original_user_turns, plan_user_followup, render_user_feedback
-from .metrics import UNAVAILABLE, count_tool_calls
+from .metrics import UNAVAILABLE, trace_tool_count
 from .policy import DISCLOSURE_POLICY, normalize_case_checklist, normalize_checklist_report
 
 
@@ -88,10 +88,9 @@ def run_branch(
             if context.timeout_seconds > 0 and time.monotonic() - started >= context.timeout_seconds:
                 raise TimeoutError("Replay branch timeout")
             round_metrics = dict(observation.metrics or {})
-            if "tool_call_count" not in round_metrics and any(
-                "tool_calls" in message for message in observation.messages
-            ):
-                round_metrics["tool_call_count"] = count_tool_calls(list(observation.messages))
+            if "tool_call_count" not in round_metrics and not observation.metrics_incomplete_reason:
+                if (observed := trace_tool_count(observation.messages)) is not None:
+                    round_metrics["tool_call_count"] = observed
             for key in RUNTIME_METRICS:
                 if key not in round_metrics:
                     unavailable.add(key)

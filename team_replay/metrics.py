@@ -32,15 +32,27 @@ def count_tool_calls(messages: list[dict[str, Any]]) -> int:
     )
 
 
+def trace_tool_count(messages, *, turns=1):
+    """Only use an explicit, complete assistant trace when no count was supplied."""
+    replies = [m for m in messages if isinstance(m, dict) and m.get("role") == "assistant"]
+    if (type(turns) is not int or turns < 1 or len(replies) < turns
+            or any(not isinstance(m.get("tool_calls"), (list, tuple)) for m in replies)):
+        return None
+    return count_tool_calls(replies)
+
+
 def branch_efficiency(branch: dict[str, Any]) -> dict[str, Any]:
     result = {}
     for key in (*REPLAY_METRICS, "cache_read_tokens", "cache_write_tokens", "reasoning_tokens"):
         value = metric_number(branch.get(key))
         result[key] = value if value is not None else UNAVAILABLE
     messages = branch.get("messages") or []
-    # A concrete tool trace proves a count. Absent trace does not prove zero.
-    if result["tool_call_count"] == UNAVAILABLE and any("tool_calls" in message for message in messages):
-        result["tool_call_count"] = count_tool_calls(messages)
+    # Execution explicitly marks the total unavailable when even one turn
+    # lacks telemetry. Never replace that decision with a partial sum.
+    if "tool_call_count" not in branch and not branch.get("metrics_incomplete_reasons"):
+        turns = branch.get("interaction_turns", len(branch.get("interactions") or []) or 1)
+        if (observed := trace_tool_count(messages, turns=turns)) is not None:
+            result["tool_call_count"] = observed
     return result
 
 

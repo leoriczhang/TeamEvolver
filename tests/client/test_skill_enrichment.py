@@ -465,3 +465,25 @@ def test_capture_shares_tree_verification_and_invalidates_nested_changes(tmp_pat
     assert options["catalog"](turn)
     (skills / "workflow/refs/added").write_text("new")
     assert options["catalog"](turn) == []
+
+
+def test_managed_loop_read_uses_only_delimited_document_and_verified_ledger(tmp_path, monkeypatch):
+    from teamevolver.client.skill_evidence import observer
+
+    monkeypatch.setenv("TEAMEVOLVER_CLIENT_HOME", str(tmp_path / "client"))
+    root = tmp_path / ".agents" / "skills"
+    doc = "---\nname: workflow\ndescription: A workflow\n---\nBody\n"
+    bundles.install("default", root, [_bundle({"SKILL.md": doc.encode()})])
+    observe = observer("default", "codex", managed_only=True)
+    turn = Turn("t", time.time() + 1, str(tmp_path))
+    target = root / "workflow"
+    cmd = f's="{target}"; for p in "$s/SKILL.md" "$s/guide.md"; do printf "--- %s ---" "$p"; cat "$p"; done'
+    result = f"--- {target}/SKILL.md ---\n{doc}\n--- {target}/guide.md ---\nmore"
+    args = {"cmd": cmd}
+    ref, = observe(turn, "exec_command", args, result)
+    assert ref == {"name": "workflow", "skill_id": "skill-01", "version": 1, "source": "tool-path"}
+    unknown, = observe(turn, "exec_command", args, result.replace("Body", "cut short"))
+    assert "version" not in unknown
+    assert not observe(turn, "exec_command", args, "Process exited with code 1\n" + result)
+    assert not observe(turn, "exec_command", {"cmd": f'echo "{target}/SKILL.md"'}, result)
+    assert not observe(turn, "exec_command", args, result.replace("name: workflow", "name: other"))

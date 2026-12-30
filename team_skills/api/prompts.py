@@ -6,7 +6,7 @@ import asyncio
 import copy
 import re
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from starlette.exceptions import HTTPException
 
 from session_ingestion.queries import SessionQueries
@@ -14,7 +14,10 @@ from teamevolver.tenants.registry import current_tenant_id
 
 from ..candidates.repository import CandidateRepository
 from ..commands import enqueue_command
+from ..config import DEFAULT_SKILLS_CONFIG, load_skills_config
 from ..evolution.repository import EvolutionRepository, digest, lock_key
+from ..evolution.research_settings import DEFAULT_MODEL, OPTIONS, update_research
+from ..evolution.research_setup import schedule_setup, setup_state
 from ..prompt_studio import blacklist
 from ..prompt_studio import catalog as studio
 from ..prompt_studio.context import prompt_context
@@ -170,21 +173,23 @@ def create_router(services):
         description="返回 evolve、validation 和 revision；区分进化触发方式、自动评估开关与发布模式。",
     )
     async def process():
-        from ..config import DEFAULT_SKILLS_CONFIG
-        row = await read()
+        async with tx.tenant_tx(current_tenant_id()) as conn:
+            row = await load_skills_config(configs, conn)
+            setup = await setup_state(conn, services, row)
         evolve_keys = (
             "ma_evidence_ranges",
             "evolution_max_sessions", "min_group_sessions", "min_group_users",
             "evolution_trigger_mode", "evolution_interval_seconds", "bundle_allow_delete",
             blacklist.ENABLED,
-            "experience_trigger_mode", "experience_interval_seconds",
+            "experience_trigger_mode", "experience_interval_seconds", *OPTIONS,
             "bundle_prompt_max_bytes", "bundle_edit_max_bytes", "bundle_text_extensions",
         )
         validation_keys = ("auto_evaluate", "publish_mode", "assessment_timeout_seconds")
         return {
-            "evolve": {k: row.config.get(k, DEFAULT_SKILLS_CONFIG[k]) for k in evolve_keys},
+            "evolve": {**{k: row.config.get(k, DEFAULT_SKILLS_CONFIG[k]) for k in evolve_keys},
+                       "research_api_key_configured": bool(row.config.get("research_secret_ref"))},
             "validation": {k: row.config.get(k, DEFAULT_SKILLS_CONFIG[k]) for k in validation_keys},
-            "revision": row.revision,
+            "revision": row.revision, "research_setup": setup, "research_default_model": DEFAULT_MODEL,
         }
 
     @router.put(
@@ -194,7 +199,7 @@ def create_router(services):
             "提交读到的 revision 及 evolve 或 validation 改动。MA 证据范围可按连接、原生 Skill、版本和时间限定。"
         ),
     )
-    async def process_save(request: Request):
+    async def process_save(request: Request, response: Response):
         actor(request)
         raw = await read_json(request)
         if set(raw) - {"evolve", "validation", "revision"}:
@@ -206,7 +211,8 @@ def create_router(services):
                 "evolution_max_sessions", "min_group_sessions", "min_group_users",
                 "evolution_trigger_mode", "evolution_interval_seconds", "bundle_allow_delete",
                 blacklist.ENABLED,
-                "experience_trigger_mode", "experience_interval_seconds",
+                "experience_trigger_mode", "experience_interval_seconds", *OPTIONS, "research_api_key",
+                "research_recheck",
                 "bundle_prompt_max_bytes", "bundle_edit_max_bytes", "bundle_text_extensions",
             }
             validation_allowed = {"auto_evaluate", "publish_mode", "assessment_timeout_seconds"}
@@ -219,6 +225,17 @@ def create_router(services):
                 raise HTTPException(400, "unsupported process parameter")
             if evolve.get("evolution_trigger_mode", "manual") not in {"manual", "automatic"}:
                 raise HTTPException(400, "evolution_trigger_mode must be manual or automatic")
+            retry_setup = evolve.pop("research_recheck", False)
+            if type(retry_setup) is not bool or (retry_setup and type(raw.get("revision")) is not int):
+                raise HTTPException(400, "重新检查需提供最新设置版本")
+            if retry_setup:
+                if not row.config.get("research_enabled") or row.config.get("research_binding") != "auto":
+                    raise HTTPException(409, "请先启用自动配置")
+                evolve.setdefault("research_enabled", True)
+            try:
+                evolve = await update_research(tx, conn, current_tenant_id(), row.config, evolve, raw.get("revision"))
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from None
             if blacklist.ENABLED in evolve and (
                 type(evolve[blacklist.ENABLED]) is not bool or type(raw.get("revision")) is not int
             ):
@@ -258,11 +275,19 @@ def create_router(services):
             for field in ("min_group_sessions", "min_group_users"):
                 if field in evolve and (type(evolve[field]) is not int or not 1 <= evolve[field] <= 100):
                     raise HTTPException(400, field + " must be 1..100")
+            updated = {**row.config, **evolve, **validation}
+            updated.pop("research_web_secret_ref", None)
+            updated.pop("research_directions", None)
+            updated.pop("research_visual_enabled", None)
+            if "research_enabled" in evolve and await schedule_setup(
+                conn, services, current_tenant_id(), row.config, updated, row.revision + 1, retry=retry_setup,
+            ):
+                response.status_code = 202
             await configs.write_tenant_module(
                 conn,
                 module="skills",
                 expected_revision=raw.get("revision", row.revision),
-                config={**row.config, **evolve, **validation},
+                config=updated,
             )
         return await process()
 

@@ -2,6 +2,7 @@ import { api, tenantHeaders } from "@/api/client";
 import { createRequestId } from "@/lib/requestId";
 
 export type MAConfig = {
+  provider?: string;
   display_name: string; entry_agent_id: string; environment_id: string; default_user_id: string;
   ma_base_url: string; team_evolver_url: string; user_tag_prefix: string;
   poll_interval_seconds: number; sync_interval_seconds: number;

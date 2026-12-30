@@ -218,6 +218,9 @@ def progressive_replay_decision(
         }
     else:
         policy = objective_replay_decision(efficiency=dict(efficiency))
+    if candidate.get("rule_violations") and candidate.get("judge") not in {None, "", "unavailable", "not_run"}:
+        policy.update(accepted=False, verdict="reject", no_regression=False,
+                      decision_basis="candidate_rule_violation", decisive_metrics=[])
     policy["checklist"] = {
         "baseline": baseline,
         "candidate": candidate,

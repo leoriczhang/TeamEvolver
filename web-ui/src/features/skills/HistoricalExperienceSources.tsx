@@ -4,19 +4,21 @@ import { Input } from "@/components/ui/input";
 import { fmtTime } from "@/lib/format";
 import { useEffect, useState } from "react";
 
-type Archive = { session_id: string; title: string; business_time: string | null; ingested_at: string };
+type Archive = {
+  meta?: { skill_leads?: { name: string; basis: string }[] };
+  session_id: string; title: string; business_time: string | null; ingested_at: string };
 type Page = { sessions: Archive[]; has_more: boolean };
 const pageSize = 8;
 
 export default function HistoricalExperienceSources({ connection, selected, onToggle }: {
-  connection: string; selected: string[]; onToggle: (id: string) => void;
+  connection?: string; selected: string[]; onToggle: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [result, setResult] = useState<{ key: string; page?: Page; error?: string }>();
   const key = new URLSearchParams({
     limit: String(pageSize), offset: String(offset), search: query.trim(),
-    connection_id: connection, readable_only: "true",
+    ...(connection !== undefined ? { connection_id: connection } : {}), readable_only: "true", grouped: "true",
   }).toString();
   const current = result?.key === key ? result : undefined;
 
@@ -46,6 +48,11 @@ export default function HistoricalExperienceSources({ connection, selected, onTo
               disabled={!checked && selected.length >= 10} onChange={() => onToggle(row.session_id)} />
             <span className="min-w-0 space-y-0.5">
               <span className="block break-words text-sm font-medium">{row.title}</span>
+              {row.meta?.skill_leads?.map(hint => (
+                <span key={hint.name} className="block text-xs text-muted-foreground">
+                  {hint.basis === "read_receipt" ? "有读取回执" : "用户点名"} · {hint.name} · 版本未核实
+                </span>
+              ))}
               <span className="block text-xs text-muted-foreground">
                 发生 {row.business_time ? fmtTime(row.business_time) : "未知"} · 入库 {fmtTime(row.ingested_at)}
               </span>

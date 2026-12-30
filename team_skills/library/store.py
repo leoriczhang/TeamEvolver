@@ -66,8 +66,14 @@ def scoped_handler(handler):
                 command = await EvolutionRepository(services.tx).command(conn, task.payload_ref)
             if command:
                 payload = command["payload"]
-                if payload.get("operation") == DRAFT_OPERATION:
+                if payload.get("operation") in {DRAFT_OPERATION, "external_research", "research_setup"}:
                     return await handler(task, services)
+                if (task.kind == "skill.evolve" and not payload.get("operation")
+                        and (payload.get("config") or {}).get("research_enabled") and not command["result"]):
+                    from team_skills.evolution.research_jobs import pending_research
+                    from teamevolver.runtime import HandlerResult
+                    if await pending_research(services, task.tenant_id, task.task_id):
+                        return HandlerResult.defer("ma_research_pending", backoff_seconds=20)
                 connection_id = (payload.get("connection_id") or
                                  (payload.get("detail", {}).get("routing_merge") or {}).get("connection_id") or
                                  payload.get("detail", {}).get("baseline_identity", {}).get("connection_id", ""))

@@ -5,7 +5,9 @@ import { toastErr } from "@/lib/toast";
 
 type Preview = { eligible: number; batch: number; limit: number; remaining: number; mode: string; active_job_id?: string };
 
-export default function EvolutionBatch({ active, revision }: { active: boolean; revision: number }) {
+export default function EvolutionBatch({ active, revision, pendingSettings = false }: {
+  active: boolean; revision: number; pendingSettings?: boolean;
+}) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reload, setReload] = useState(0);
   const [job, setJob] = useState("");
@@ -56,7 +58,7 @@ export default function EvolutionBatch({ active, revision }: { active: boolean; 
   }, [active, job]);
 
   async function trigger() {
-    if (!preview?.batch || sending || job) return;
+    if (!preview?.batch || pendingSettings || sending || job) return;
     setSending(true);
     try {
       const accepted = await api<{ job_id: string }>("/api/skill-evolution/trigger", {
@@ -71,6 +73,7 @@ export default function EvolutionBatch({ active, revision }: { active: boolean; 
   return <section aria-label="本轮会话预览" className="mb-4 rounded-md border bg-muted/30 px-4 py-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div aria-live="polite" className="space-y-1 text-sm">
+        {pendingSettings && !job && <p>请先保存运行策略，再触发进化。</p>}
         {job && <p>{notice || "当前租户已有一轮进化任务。"} <code className="text-xs">{job}</code></p>}
         {!job && notice && <p className="text-muted-foreground">{notice}</p>}
         {!job && (preview ? <>
@@ -85,7 +88,7 @@ export default function EvolutionBatch({ active, revision }: { active: boolean; 
       </div>
       <div className="flex gap-2">
         {!job && <Button size="sm" variant="ghost" onClick={() => setReload(v => v + 1)}>刷新数量</Button>}
-        <Button size="sm" onClick={trigger} disabled={!preview?.batch || sending || !!job}>
+        <Button size="sm" onClick={trigger} disabled={!preview?.batch || pendingSettings || sending || !!job}>
           {job ? "本轮进行中" : sending ? "提交中…" : "立即进化"}
         </Button>
       </div>

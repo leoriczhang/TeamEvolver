@@ -19,6 +19,7 @@ from ..projections import CLIENT_SKILL_PROJECTION_REVISION, project_session, ses
 from ..repository import SessionIngestionRepository
 from ..skill_versions import snapshot_skill_ids
 from ..stage_projection import STAGE_ORDER, stage_result
+from ..trace_coverage import trace_coverage
 from . import _require_tenant_admin
 
 
@@ -272,6 +273,7 @@ def create_router(services):
             "turns": [{**t, "models": models} for t, models in zip(
                 (t for t in turns if isinstance(t, dict)), projection.models_by_turn, strict=True)],
             "skill_versions": projection.versions,
+            "trace_coverage": await asyncio.to_thread(trace_coverage, session),
             "available_skills": projected.get("available_skills"), "used_skills": projected["used_skills"],
             "user_alias": meta.get("user_display_name") or row["user_id"],
             "meta": {**meta, **({"capture": projected["capture"]} if projected.get("capture") else {})},

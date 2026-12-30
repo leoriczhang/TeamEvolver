@@ -15,7 +15,8 @@ from team_skills.commands import enqueue_command, load_command
 from team_skills.config import SkillsModuleConfig
 from team_skills.evolution.candidate_pipeline import recover_failed_validations, submit_validation
 from team_skills.evolution.change_review import plan_change_groups
-from team_skills.evolution.evidence_range import manual_reprocess, range_inputs
+from team_skills.evolution.evidence_range import freeze_inputs as _inputs
+from team_skills.evolution.evidence_range import manual_reprocess
 from team_skills.evolution.experience.recurrence import (
     CONTEXT_KEY,
     add_historical_sources,
@@ -27,13 +28,14 @@ from team_skills.evolution.experience.recurrence import (
 from team_skills.evolution.experience.staging import experience_batch, published_experience_batch
 from team_skills.evolution.history import evolution_feedback, skill_payload
 from team_skills.evolution.kernel.bundle_changes import materialize_bundle_changes, select_editable_files
-from team_skills.evolution.kernel.enums import DecisionAction
+from team_skills.evolution.kernel.enums import NO_SKILL_KEY, DecisionAction
 from team_skills.evolution.methodology import MethodologyOutputError, TurnSignalCache
 from team_skills.evolution.owned_failures import repair_only, repeated_owned_failures
 from team_skills.evolution.pending import PendingCandidates, is_operator_methodology_seed
 from team_skills.evolution.rebase import current_baseline, rebase_candidate
 from team_skills.evolution.replay_case_synthesis import CrossSessionCaseSynthesisError
-from team_skills.evolution.repository import EvolutionRepository, evidence_projection
+from team_skills.evolution.repository import EvolutionRepository, digest, evidence_projection
+from team_skills.evolution.research_jobs import ResearchPending, research
 from team_skills.evolution.session_processing import (
     after_reset,
     evidence_counts,
@@ -236,8 +238,7 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
                 material["_target_native_identity"] = _native_identity(target_head)
         return await checked(result, material, files, diff)
 
-    # The planner may mutate its working context; synthesis gets the same
-    # Evidence snapshot, without this round's proposal or classification.
+    # Hold out the proposal and all research suggestions from synthesis.
     methods = context.get("corroborated_methodologies") or []
 
     def synthesize(method_subset, *, require_coverage=False, promotion=False):
@@ -246,8 +247,8 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             relevant.update(ref["session_id"] for lead in context[CONTEXT_KEY] for ref in lead["sources"])
         replay_evidence = sorted(planning, key=lambda s: s["session_id"] not in relevant)
         evidence_context = {k: v for k, v in context.items() if k not in {
-            "pending_candidates", "corroborated_methodologies", "experience_inputs",
-            "_ma_current_skill_prompt", "recent_rejections",
+            "pending_candidates", "corroborated_methodologies", "experience_inputs", "external_research",
+            "_ma_current_skill_prompt", "recent_rejections", "research_goal",
         }}
         if method_subset:
             evidence_context["corroborated_methodologies"] = method_subset
@@ -294,6 +295,9 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             return result, material, diff, static, []
         selected = linked_methodologies(result, methods, planning)
         material["_selected_methods"] = selected
+        if context.get("external_research") and not selected:
+            return ({"action": DecisionAction.SKIP, "rationale": "Research requires corroborated Session citations"},
+                    None, {}, {}, [])
         if anchor := context.get("history_recall_anchor"):
             claims = (result.get("evidence_classification") or {}).get("team_skill") or []
             anchored = linked_methodologies({"evidence_classification": {"team_skill": [
@@ -352,26 +356,6 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             if not work.done():
                 work.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-
-
-async def _inputs(task, services, payload, repo):
-    """Freeze the input set once; resume uses exactly the same Session hashes."""
-    async with services.tx.tenant_tx(task.tenant_id) as conn:
-        saved = await repo.branch(conn, task.task_id, "__inputs__")
-    if saved is not None:
-        return saved["sessions"]
-    async with services.tx.tenant_tx(task.tenant_id) as conn:
-        if payload.get("history_recall"):
-            from .consumed_history import recalled_inputs
-            selected = await recalled_inputs(conn, repo, services.tx, payload)
-        else:
-            selected = await range_inputs(conn, repo, services.tx, payload)
-        await services.tasks.require_current(conn, task)
-        await repo.save_branch(
-            conn, tenant_id=task.tenant_id, command_id=task.task_id, key="__inputs__",
-            session_ids=[s["session_id"] for s in selected], result={"sessions": selected},
-        )
-    return selected
 
 
 def _nonformal(result):
@@ -502,7 +486,6 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         current_execution = None
         if connection_ids and session_groups:
             _, current_execution = await connection_ids(task.tenant_id, conn=conn)
-
     async def library_reader(name):
         async with services.tx.tenant_tx(task.tenant_id) as conn:
             _, bundle = await library.read_current_bundle(conn, name)
@@ -622,6 +605,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         planning = group if target_skill else group + [s for s in historical if s["session_id"] not in current_ids]
         context = {
             "pending_candidates": pending_catalog.cards(),
+            **({"research_goal": config.get("research_goal")} if config.get("research_enabled") else {}),
             "routing_catalog": routing_catalog, "routing_history": routing_history,
             "skill_name": name, "total_evidence_sessions": len(planning),
             "current_session_count": len(group),
@@ -726,6 +710,18 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         if methods:
             context["corroborated_methodologies"] = methods
             context["methodology_identity_limited"] = anonymous_draft
+            if not gap and config.get("research_enabled") is True:
+                topic = "" if name == NO_SKILL_KEY else name
+                ids = {r["session_id"] for m in methods for r in m["evidence"]}
+                relevant = [s for s in planning if s["session_id"] in ids]
+                findings = await _checkpoint_evidence(
+                    task, services, repo, guard, handle, key="__external_research__" + (":" + topic if topic else ""),
+                    planning=relevant, field="findings", identity=digest(methods), stage_timeout=stage_timeout,
+                    run=lambda: research(services, task.tenant_id, config, methods,
+                                         task=task, sessions=relevant, skill=topic),
+                )
+                if findings:
+                    context["external_research"] = findings
         if gap:
             result = {"action": DecisionAction.SKIP, "rationale": gap}
             material, diff, static, candidate_cases = None, {}, {}, []
@@ -871,7 +867,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
                     record["merged_candidate_ids"] = [item["candidate_id"] for item in merge_inputs[1:]]
                 if config.get("auto_evaluate") and not replay_preparation:
                     mode = "auto" if config.get("publish_mode") == "automatic" and not identity_limited else "evaluate"
-                    if any(experience_path(path) and path in candidate_bundle
+                    if context.get("external_research") or any(experience_path(path) and path in candidate_bundle
                            for path in changed_paths(published, candidate_bundle)):
                         mode = "evaluate"
                     try:
@@ -938,9 +934,13 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
         outcomes = await asyncio.gather(*pending, return_exceptions=True)
         records = []
         for outcome in outcomes:
+            if isinstance(outcome, ResearchPending):
+                continue
             if isinstance(outcome, BaseException):
                 raise outcome
             records.append(outcome)
+        if len(records) != len(outcomes):
+            return HandlerResult.defer("ma_research_pending", backoff_seconds=20)
     finally:
         for work in pending:
             if not work.done():

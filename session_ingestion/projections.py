@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from .evolution_consent import allows_evolution
 from .skill_versions import _version, session_skill_versions, turn_records, used_skill_names
 from .submission import request_title
+from .trace_coverage import trace_coverage
 
-CLIENT_SKILL_PROJECTION_REVISION = 4
+CLIENT_SKILL_PROJECTION_REVISION = 5
 
 
 def _clean_title(value) -> str:
@@ -100,7 +101,10 @@ def project_session(session: Mapping, meta: Mapping | None = None, *, skill_name
         result["runtime_type"] = runtime["type"]
     if not allows_evolution(session):
         result["evolution_eligible"] = False
+    result.pop("skill_leads", None)
     if client_source:
+        if leads := trace_coverage(session)["skill_leads"]:
+            result["skill_leads"] = leads
         result["client_source_id"] = source
         if local_catalog:
             result["client_skill_projection_revision"] = CLIENT_SKILL_PROJECTION_REVISION

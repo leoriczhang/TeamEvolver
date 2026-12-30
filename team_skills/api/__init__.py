@@ -66,6 +66,8 @@ def create_router(services=None, **kwargs) -> APIRouter:
     from .store_scope import install
     install(router, services)
     # The report reads persisted history only; it must work during MA outages.
+    from .research import create_router as research_router
+    router.include_router(research_router(services))
     router.include_router(daily_report_router(services))
     return router
 

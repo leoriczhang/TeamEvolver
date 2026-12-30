@@ -62,6 +62,10 @@ def compare_replay_pair(results, checklists, efficiency, *, runtime_type, method
                 or report.get("external_blocked") or report.get("unassessed_count") or not report.get("total")):
             return _result("inconclusive", "checklist_evidence_unavailable")
         counts[branch] = {key: report[key] for key in ("satisfied_count", "total", "unmet_ids")}
+    if checklists["candidate"].get("rule_violations"):
+        winner = "baseline" if checklists["baseline"]["all_satisfied"] and not checklists["baseline"].get(
+            "rule_violations") else "inconclusive"
+        return _result(winner, "candidate_rule_violation", checks=counts)
     passed = {branch for branch in counts if checklists[branch]["all_satisfied"]}
     if not passed:
         return _result("inconclusive", "neither_completed_checklist", checks=counts)

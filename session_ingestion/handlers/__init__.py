@@ -473,6 +473,13 @@ async def handle_archive(task: ClaimedTask, services) -> HandlerResult:
                 meta=session_list_meta(archived_session, archived.get("meta"), skill_names=names),
                 business_time=archived.get("business_time"),
             )
+            if research := services.extras.get("research_on_archive"):
+                # Enqueue only. An optional research failure must never roll back a Session.
+                try:
+                    async with conn.transaction():
+                        await research(conn, services, task.tenant_id, formal_session_id, archived_session)
+                except Exception as exc:
+                    logger.warning("Optional research submission failed (%s)", type(exc).__name__)
             if formal_session_id == managed_formal_id:
                 await repo.collapse_managed_session(
                     conn, session_id=formal_session_id, connection_id=managed_connection,

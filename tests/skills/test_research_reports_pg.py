@@ -1,0 +1,190 @@
+"""Durable MA reports, revocation, restart, follow-ups and Skill Evolution handoff."""
+from types import SimpleNamespace
+
+import pytest
+
+from session_ingestion.schemas import session_payload_hash
+from team_skills.config import load_skills_config
+from team_skills.evolution import research_jobs
+from team_skills.evolution.repository import EvolutionRepository
+from team_skills.handlers import register_handlers
+from teamevolver.config_runtime import ConfigRepository
+from teamevolver.runtime.services import build_services
+from teamevolver.runtime.worker import process_once
+from tests.support.app import H, _login, _pod
+from tests.support.ma_research import CLOUD, REFERENCE, Cloud, ready
+from tests.support.postgres import _run
+
+pytestmark = pytest.mark.postgres
+SETTINGS = "/api/skill-evolution/settings"
+REPORT = "/api/skill-evolution/research"
+SESSION = {"turns": [
+    {"prompt_text": "制作产品网页", "response_text": "首屏罗列了六项功能。"},
+    {"prompt_text": "效果不好，参考这个 Demo " + REFERENCE, "response_text": "已经修改首屏。"},
+], "used_skills": ["product-page"]}
+
+
+@pytest.fixture
+def setup(pg_env, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_SECRET_MASTER_KEY", "isolated-test-key")
+    pg = pg_env
+    cloud = Cloud()
+    reads = []
+
+    def read(ref):
+        reads.append(ref)
+        return SESSION
+
+    def worker():
+        return build_services(role="worker", tx=pg.tx, handlers=register_handlers(), extras={
+            "ma_research_client_factory": cloud.client, "config_repo": ConfigRepository(pg.tx),
+            "session_payloads": SimpleNamespace(get_session=read),
+        })
+
+    def tick():
+        ready(pg)
+        assert pg.tx.pool.run(process_once(worker(), owner_id="study", kinds=["skill.evolve"]))
+
+    def save(**patch):
+        revision = client.get(SETTINGS, headers=H).json()["revision"]
+        response = client.put(SETTINGS, headers=H, json={"revision": revision, "evolve": patch})
+        assert response.status_code == 200, response.text
+        return response.json()["revision"]
+
+    def reports():
+        response = client.get(REPORT, headers=H)
+        assert response.status_code == 200, response.text
+        return response.json()["reports"]
+
+    def post(body, key="manual"):
+        return client.post(REPORT, headers={**H, "Idempotency-Key": key}, json=body)
+
+    _run(pg, "default", lambda conn: conn.execute(
+        "INSERT INTO sessions(tenant_id,session_id,source,user_id,decision,content_ref,content_hash,meta) "
+        "VALUES ('default','s1','conversation','one','valuable','archive',$1,'{}'),"
+        "('default','s2','push','one','valuable','archive',$1,'{\"analysis_owner\":\"s1\"}'),"
+        "('default','no','push','one','valuable','archive',$1,'{\"evolution_eligible\":false}')",
+        session_payload_hash(SESSION)))
+    with _pod(pg, tmp_path, monkeypatch, pod="research") as client:
+        _login(client, bootstrap=True)
+        rev = save(**CLOUD)
+        yield SimpleNamespace(pg=pg, client=client, rev=rev, post=post, save=save, reports=reports, tick=tick,
+                              cloud=cloud, worker=worker, reads=reads,
+                              raw={"revision": rev, "session_ids": ["s1", "s2"]})
+
+
+def test_research_waits_without_rereading_inputs_and_follows_up_in_one_session(setup):
+    e = setup
+    assert e.post({**e.raw, "session_ids": ["no"]}).status_code == 409
+    created = e.post(e.raw)
+    assert created.status_code == 202, created.text
+    job = created.json()["job_id"]
+    assert e.post(e.raw).json()["job_id"] == job
+    follow = {"revision": e.rev, "previous_job_id": job,
+              "instruction": "增加对照方案 http://demo.example.com/contrast?theme=light"}
+    assert e.post(follow, "early").status_code == 409
+    e.tick()
+    assert e.reports()[0]["status"] == "running"
+    e.cloud.running = True
+    e.tick()
+    assert not e.reports()[0]["findings"]
+    assert e.reports()[0]["tool_names"] == ["web_fetch"]
+    e.cloud.running = False
+    e.tick()
+    report, = e.reports()
+    assert report["can_continue"] and report["session_ids"] == ["s1"] and report["version"] == 1
+    assert report["findings"][0]["url"] == REFERENCE and report["tool_names"] == ["web_fetch"]
+    assert e.reads == ["archive"]
+    assert e.client.get(REPORT, headers={"X-Tenant-Id": "alpha"}).json()["reports"] == []
+    assert e.post(follow, "v2").status_code == 202
+    assert e.post(follow, "v2").status_code == 202
+    assert e.post(follow, "race").status_code == 409
+    e.tick()
+    e.tick()
+    latest, original = e.reports()
+    assert "http://demo.example.com/contrast?theme=light" in e.cloud.prompts[-1]
+    assert latest["root_job_id"] == job and latest["version"] == 2 and not original["can_continue"]
+    assert original["findings"] == report["findings"] and latest["findings"][0]["procedure"].endswith("第2版")
+    assert len(e.cloud.sessions) == 1 and len(e.cloud.posts) == 3 and "增加对照方案" in e.cloud.prompts[-1]
+    for table in ("skill_evolution_sessions", "skill_candidates", "skill_experience_sessions"):
+        assert not _run(e.pg, "default", lambda conn: conn.fetchval(f"SELECT count(*) FROM {table}"))
+
+
+def test_research_reconciles_both_lost_post_receipts_with_no_resend(setup):
+    e = setup
+    e.cloud.lost.update({"create", "send"})
+    assert e.post(e.raw).status_code == 202
+    e.tick()
+    e.tick()
+    e.tick()
+    assert e.reports()[0]["status"] == "completed" and len(e.cloud.posts) == 2
+
+
+def test_automatic_single_report_and_revocation(setup):
+    e = setup
+
+    async def archive(conn):
+        await research_jobs.on_archive(conn, e.worker(), "default", "s1", SESSION)
+
+    _run(e.pg, "default", archive)
+    assert e.reports() == []
+    e.save(evolution_trigger_mode="automatic")
+    _run(e.pg, "default", archive)
+    _run(e.pg, "default", archive)
+    job, = e.reports()
+    assert job["skill_name"] == "product-page"
+    e.save(research_enabled=False)
+    e.save(research_enabled=True)
+    e.tick()
+    assert e.reports()[0]["status"] == "skipped" and not e.cloud.posts
+
+
+def test_changed_ownership_cannot_continue_or_reuse_another_cloud_session(setup):
+    e = setup
+    e.post(e.raw)
+    e.tick()
+    e.cloud.sessions["sesn-cloud-1"]["tags"] = []
+    e.tick()
+    assert e.reports()[0]["status"] == "failed" and not e.reports()[0]["findings"]
+
+
+def test_research_handoff_to_evolution_is_fenced_and_resumable(setup):
+    e = setup
+    assert e.post(e.raw).status_code == 202
+    e.tick()
+    e.tick()
+    e.cloud.method = "method-1"
+    services = e.worker()
+    job = "evolve:test"
+    t = SimpleNamespace(task_id=job, tenant_id="default")
+    methods = [{"methodology_id": "method-1", "procedure": "对比成效"}]
+    sessions = [{**SESSION, "session_id": "s1", "content_hash": session_payload_hash(SESSION)}]
+
+    async def prepare(conn):
+        from team_skills.commands import enqueue_command
+
+        cfg = await load_skills_config(ConfigRepository(e.pg.tx), conn)
+        await enqueue_command(conn, services, tenant_id="default", command_id=job, kind="skill.evolve", request={},
+                              payload={"config_revision": cfg.revision, "config": cfg.config})
+        await conn.execute("UPDATE worker_tasks SET available_at=now()+interval '1 hour' WHERE task_id=$1", job)
+        return cfg
+
+    cfg = _run(e.pg, "default", prepare)
+    from unittest.mock import AsyncMock
+
+    services.tasks.require_current = AsyncMock()
+
+    async def cycle():
+        return await research_jobs.research(services, "default", cfg, methods, task=t, sessions=sessions,
+                                            skill="product-page")
+
+    with pytest.raises(research_jobs.ResearchPending):
+        e.pg.tx.pool.run(cycle())
+    assert e.pg.tx.pool.run(research_jobs.pending_research(services, "default", job))
+    e.tick()
+    e.tick()
+    assert not e.pg.tx.pool.run(research_jobs.pending_research(services, "default", job))
+    assert e.pg.tx.pool.run(cycle())[0]["methodology_id"] == "method-1"
+    assert not e.reports()[0]["can_continue"]
+    assert "prior_excerpts_to_recheck" in e.cloud.prompts[-1]
+    assert _run(e.pg, "default", lambda conn: EvolutionRepository(e.pg.tx).has_command(conn, "default", job))

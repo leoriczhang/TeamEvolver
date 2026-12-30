@@ -37,6 +37,15 @@ DEFAULT_SKILLS_CONFIG: dict[str, Any] = {
     "experience_interval_seconds": 120,
     "experience_max_sessions": 25,
     "experience_topic_planning_max_bytes": 0,
+    "research_enabled": False,
+    "research_agent_id": "",
+    "research_environment_id": "",
+    "research_connection_id": "",
+    "research_sources": ["web", "projects", "papers"],
+    "research_binding": "auto",
+    "research_model_id": "",
+    "research_goal": "",
+    "research_depth": "standard",
     "auto_evaluate": False,
     "assessment_timeout_seconds": None,
     "publish_mode": "manual",
@@ -106,9 +115,18 @@ async def load_skills_config(config_repo, conn: Any) -> SkillsModuleConfig:
     ``TenantConfigMissing`` when the row is absent — no silent fallback.
     """
     module_config = await config_repo.read_tenant_module(conn, MODULE)
-    return SkillsModuleConfig(
-        revision=module_config.revision, config={**DEFAULT_SKILLS_CONFIG, **(module_config.config or {})},
-    )
+    config = {**DEFAULT_SKILLS_CONFIG, **(module_config.config or {})}
+    config.pop("research_web_secret_ref", None)
+    config.pop("research_directions", None)
+    config.pop("research_visual_enabled", None)
+    if "research_binding" not in (module_config.config or {}) and (
+        config["research_agent_id"] or config["research_environment_id"]
+    ):
+        config["research_binding"] = "manual"
+    if config["research_enabled"]:
+        from team_skills.evolution.research_settings import enabled
+        config["research_enabled"] = await enabled(conn, config)
+    return SkillsModuleConfig(revision=module_config.revision, config=config)
 
 
 __all__ = [

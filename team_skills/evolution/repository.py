@@ -31,6 +31,7 @@ def unpack(value: Any) -> Any:
 
 
 def evidence_projection(session: dict, *, retain_user_turns: bool = False) -> dict:
+    from session_ingestion.trace_coverage import trace_coverage
     from team_skills.evolution.experience.distillation import experience_user_inputs
     from team_skills.evolution.requests import request_key, title_hint, user_turns
     from team_skills.evolution.session_processing import independent_session_id
@@ -48,7 +49,7 @@ def evidence_projection(session: dict, *, retain_user_turns: bool = False) -> di
         "_independent_session_id": independent_session_id(session),
         **({"_range_facts": session["_range_facts"]} if session.get("_range_facts") else {}),
         **({"title": title_hint(session), "_request_key": request_key(session), "_sop_turns": user_turns(session),
-            "_experience_user_inputs": experience_user_inputs(session)}
+            "_experience_user_inputs": experience_user_inputs(session), "_trace_coverage": trace_coverage(session)}
            if retain_user_turns else {}),
         "_source_contract": source_contract(session),
     }
@@ -226,6 +227,28 @@ class EvolutionRepository:
             f"UPDATE {self.schema}.skill_commands SET result=$2::jsonb, finished_at=now() "
             "WHERE command_id=$1 AND result IS NULL", command_id, canonical(result),
         )
+
+    async def research_quotes(self, conn, *, sources, grant, skill):
+        """Reassess prior citations only for the same Session bytes and research grant."""
+        if not sources or not grant:
+            return []
+        rows = await conn.fetch(
+            f"SELECT payload->'sources' AS inputs,result->'findings' AS findings "
+            f"FROM {self.schema}.skill_commands WHERE kind='skill.evolve' "
+            "AND payload->>'operation'='external_research' AND result->>'status'='completed' "
+            "AND payload->'session_ids' ?| $1::text[] AND payload#>>'{config,research_grant}'=$2 "
+            "AND (payload->>'target_skill'='' OR payload->>'target_skill'=$3) "
+            "ORDER BY finished_at DESC LIMIT 12", list(sources), grant, skill,
+        )
+        items = []
+        for row in rows:
+            inputs = unpack(row["inputs"])
+            if not inputs or not all(sources.get(r["session_id"]) == r["content_hash"] for r in inputs):
+                continue
+            for finding in unpack(row["findings"]) or []:
+                items.append({**{k: finding[k] for k in ("title", "url", "kind", "retrieved_at")},
+                              "text": finding["quote"], "source_ids": [r["session_id"] for r in inputs]})
+        return items[:10]
 
     async def manual_experience_jobs(self, conn, limit=20):
         rows = await conn.fetch(
@@ -457,7 +480,9 @@ class EvolutionRepository:
     async def history(self, conn, *, session_id: str = "", limit: int = 20) -> list[dict]:
         rows = await conn.fetch(
             f"SELECT c.command_id,c.created_at,c.finished_at,c.result FROM {self.schema}.skill_commands c "
-            "WHERE c.kind='skill.evolve' AND ($1='' OR EXISTS ("
+            "WHERE c.kind='skill.evolve' "
+            "AND coalesce(c.payload->>'operation','') NOT IN ('external_research','research_setup') "
+            "AND ($1='' OR EXISTS ("
             f"SELECT 1 FROM {self.schema}.skill_evolution_branches b "
             "WHERE b.tenant_id=c.tenant_id AND b.command_id=c.command_id AND $1=ANY(b.session_ids))) "
             "ORDER BY c.created_at DESC LIMIT $2", session_id, min(200, max(1, limit)),

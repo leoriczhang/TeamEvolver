@@ -240,3 +240,23 @@ async def range_inputs(conn, repo, tx, payload, *, scheduling=False, preview=Fal
             reserved[index] = item
         selected = sorted(reserved.items())
     return [item for _, item in selected]
+
+
+async def freeze_inputs(task, services, payload, repo):
+    """Freeze the input set once; resume uses exactly the same Session hashes."""
+    async with services.tx.tenant_tx(task.tenant_id) as conn:
+        saved = await repo.branch(conn, task.task_id, "__inputs__")
+    if saved is not None:
+        return saved["sessions"]
+    async with services.tx.tenant_tx(task.tenant_id) as conn:
+        if payload.get("history_recall"):
+            from .consumed_history import recalled_inputs
+            selected = await recalled_inputs(conn, repo, services.tx, payload)
+        else:
+            selected = await range_inputs(conn, repo, services.tx, payload)
+        await services.tasks.require_current(conn, task)
+        await repo.save_branch(
+            conn, tenant_id=task.tenant_id, command_id=task.task_id, key="__inputs__",
+            session_ids=[s["session_id"] for s in selected], result={"sessions": selected},
+        )
+    return selected

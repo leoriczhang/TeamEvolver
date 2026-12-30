@@ -411,6 +411,8 @@ def _extract_session_metadata(session: dict) -> list[str]:
     - ``_avg_prm``: mean PRM (or None if no scores)
     - ``_has_tool_errors``: True if any interaction had tool errors
     """
+    from teamevolver.client.read_receipts import nonzero_exit
+
     skills = used_skill_names(session)
     injected_skills: set[str] = set()
     prm_scores: list[float] = []
@@ -423,7 +425,10 @@ def _extract_session_metadata(session: dict) -> list[str]:
                 name = item.get("skill_name", "") if isinstance(item, dict) else str(item or "")
                 if name.strip():
                     injected_skills.add(name.strip())
-            has_tool_errors |= bool(record.get("tool_errors"))
+            has_tool_errors |= bool(record.get("tool_errors")) or any(
+                r.get("has_error") or nonzero_exit(r.get("content"))
+                for r in record.get("tool_results") or [] if isinstance(r, dict)
+            )
         usage = (
             turn.get("context_usage")
             if isinstance(turn.get("context_usage"), dict)

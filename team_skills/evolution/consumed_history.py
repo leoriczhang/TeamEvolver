@@ -16,7 +16,8 @@ async def recall_batch(conn, repo, config, tenant):
         "s.source='conversation' AND s.decision='valuable' AND s.content_ref<>'' AND s.content_hash<>'' "
         "AND NOT (s.meta ? 'analysis_owner' OR s.meta ? 'analysis_pending' OR s.meta ? 'ma_connection_id') "
         f"AND {learning_sql('s')} "
-        "AND s.meta->>'runtime_type' NOT IN ('','managed-agents') AND s.meta->'used_skills'='[]'::jsonb"
+        "AND s.meta->>'runtime_type' NOT IN ('','managed-agents') "
+        "AND s.meta->'used_skills' IN ('[]'::jsonb, jsonb_build_array('te-connect'::text))"
     )
     columns = ("s.session_id,s.content_hash,s.user_id AS user_alias,s.meta->>'runtime_type' AS runtime_type,"
                "jsonb_build_object('user_attribution',s.meta->>'user_attribution')::text AS attribution")

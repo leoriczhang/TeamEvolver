@@ -45,6 +45,20 @@ describe("SessionModal archived conversation", () => {
     view.unmount();
   });
 
+  it("keeps incomplete reads separate from verified usage", async () => {
+    mocks.api.mockResolvedValueOnce({
+      summary: { title: "Partial" }, turns_available: true, turns: [],
+      trace_coverage: { unpaired_calls: 1, unpaired_results: 0, failed_results: 0, partial_tracks: 1,
+        turns_without_tools: 2, empty_results: 0, truncated_results: 3,
+        skill_leads: [{ name: "film", turn: 1, basis: "read_receipt" }] },
+    });
+    render(<SessionModal sid="partial" initialTab="detail" open onClose={vi.fn()} />);
+    expect(await screen.findByText(/版本未核实/)).toBeTruthy();
+    expect(screen.getByText(/未配对调用 1/).textContent).toContain("截断 3");
+    expect(screen.getByText("film").parentElement?.textContent).toContain("有读取回执");
+    expect(screen.getByRole("region", { name: "Skill 版本" }).textContent).not.toContain("film");
+  });
+
   it("shows separate historical versions for main and child Agents", async () => {
     mocks.api.mockResolvedValueOnce({
       summary: { title: "Versioned session" }, turns_available: true, turns: [],

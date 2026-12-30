@@ -22,7 +22,7 @@ def _created_at(value):
 
 def _excluded(session, excluded):
     return session.get("id") in excluded or any(
-        str(tag).startswith(("te-replay:", "te-test:")) for tag in tag_values(session.get("tags"))
+        str(tag).startswith(("te-replay:", "te-test:", "te-research:")) for tag in tag_values(session.get("tags"))
     )
 
 

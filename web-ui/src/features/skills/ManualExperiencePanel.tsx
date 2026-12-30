@@ -123,7 +123,7 @@ export default function ManualExperiencePanel({ targets, loading }: {
       }}>
         <h3 className="text-base font-semibold">从历史会话提炼</h3>
         <p className="text-sm text-muted-foreground">
-          自动提炼只使用实际用到最新版 Skill 的会话。这里可以手动选取旧版本会话，提炼结果进入目标 Skill 的待发布候选。
+          自动提炼只使用实际用到最新版 Skill 的会话。这里可以手动选取旧版本或版本未核实的会话，提炼结果进入目标 Skill 的待发布候选。
         </p>
         <label className="block space-y-1 text-sm font-medium">
           <span>目标 Skill</span>

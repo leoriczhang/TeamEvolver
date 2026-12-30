@@ -1462,3 +1462,59 @@ async def test_no_enabled_ma_connection_excludes_older_evidence(branch):
     args = SimpleNamespace(tenant_id="default"), branch.services, branch.repo, "test", [current], batch
     assert await recurrence.add_historical_sources(*args, set()) == [current]
     assert await recurrence.add_historical_sources(*args, None) == [current, old]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_research_uses_checkpoint_and_cannot_grade_or_auto_publish_its_proposal(branch, monkeypatch, enabled):
+    methods = [{"methodology_id": "method-1", "identity_scope": "cross_user",
+                "evidence": [{"session_id": sid} for sid in ("s1", "s2")]}]
+    branch.services.extras = {"skill_methodology_miner": AsyncMock(return_value=methods)}
+    sources = [{"methodology_id": "method-1", "url": "https://doi.org/10.1234/example"}]
+    research = AsyncMock(return_value=sources)
+    monkeypatch.setattr(cycle, "research", research)
+    queue = AsyncMock()
+    monkeypatch.setattr(cycle, "submit_validation", queue)
+
+    async def planner(**kwargs):
+        assert kwargs["context"].get("external_research") == (sources if enabled else None)
+        assert kwargs["context"].get("research_goal") == ("可复用到新案例" if enabled else None)
+        result = proposal()
+        result["evidence_classification"]["team_skill"] = [{
+            "methodology_id": "method-1", "supporting_session_ids": ["s1", "s2"],
+        }]
+        return result
+
+    async def synthesize(**kwargs):
+        assert "external_research" not in kwargs["evidence_context"]
+        assert "research_goal" not in kwargs["evidence_context"]
+        return [{"case_id": "held-out", "provenance": {"methodology_id": "method-1"}}]
+
+    await branch.run(planner, synthesize, config_overrides={
+        "auto_evaluate": True, "publish_mode": "automatic", "research_enabled": enabled,
+        "research_goal": "可复用到新案例",
+    })
+    assert research.await_count == int(enabled)
+    assert queue.await_args.kwargs["mode"] == ("evaluate" if enabled else "auto")
+    keys = {call.kwargs["key"] for call in branch.repo.save_branch.await_args_list}
+    assert ("__external_research__" in keys) == enabled
+
+
+@pytest.mark.asyncio
+async def test_existing_skill_research_is_separate_by_target_and_requires_local_evidence(branch, monkeypatch):
+    monkeypatch.setattr(cycle, "groups", lambda sessions: {"existing": sessions})
+    branch.library.get_skill.return_value = {"version": 3}
+    branch.library.read_version_bundle = AsyncMock(return_value={
+        "SKILL.md": b"---\nname: existing\ndescription: Make a film\n---\nFilm workflow\n",
+    })
+    methods = [{"methodology_id": "method-1", "identity_scope": "cross_user",
+                "evidence": [{"session_id": sid} for sid in ("s1", "s2")]}]
+    branch.services.extras = {"skill_methodology_miner": AsyncMock(return_value=methods)}
+    research = AsyncMock(return_value=[{"methodology_id": "method-1", "procedure": "Research suggestion"}])
+    monkeypatch.setattr(cycle, "research", research)
+    planner = AsyncMock(return_value={"action": "improve_skill", "skill": {"content": "Unsupported external rule"}})
+    await branch.run(planner, AsyncMock(return_value=[]), config_overrides={"research_enabled": True})
+    assert research.await_args.kwargs["skill"] == "existing"
+    assert planner.await_args.kwargs["context"]["external_research"]
+    assert "__external_research__:existing" in {call.kwargs["key"] for call in branch.repo.save_branch.await_args_list}
+    branch.candidates.create.assert_not_awaited()

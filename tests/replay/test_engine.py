@@ -96,3 +96,36 @@ def test_runtime_matrix_does_not_infer_runtime_or_accept_inconclusive():
     missing = {"status": "evaluated", "runtime_type": "remote-agent", "accepted": False, "verdict": "inconclusive"}
     for results in ([passed, missing], [missing, passed]):
         assert evaluate_runtime_compatibility(policy, results)["status"] == "inconclusive"
+
+
+def test_missing_turn_metric_is_not_replaced_by_partial_assistant_trace():
+    from team_replay.metrics import branch_efficiency
+
+    call = {"role": "assistant", "tool_calls": [{"name": "read"}]}
+    assert branch_efficiency({"messages": [call]})["tool_call_count"] == 1
+    for branch in (
+        {"tool_call_count": "unavailable", "messages": [call]},
+        {"interaction_turns": 2, "messages": [call]},
+        {"messages": [call, {"role": "assistant", "content": "ok"}]},
+        {"metrics_incomplete_reasons": ["missing turn"], "messages": [call]},
+    ):
+        assert branch_efficiency(branch)["tool_call_count"] == "unavailable"
+
+
+def test_candidate_rule_violation_overrides_token_savings():
+    from team_skills.library.publication_policy import full_ab_passed
+
+    def judge_rules(**kwargs):
+        result = judge(**kwargs)
+        if kwargs["interactions"][0]["metrics"]["total_tokens"] == 10:
+            result["rule_violations"] = ["forbidden action"]
+        return result
+
+    result = evaluate_spec(spec(), host=Host(), judge=judge_rules)
+    assert result["verdict"] == "reject" and not result["accepted"]
+    assert result["reason"] == "candidate_rule_violation"
+    assert result["comparison"]["winner"] != "candidate"
+    old = {"validation_method": "full_ab", "verdict": "accept", "ab_verdict": "accept",
+           "ab_completed": 1, "runtime_gate": {"status": "passed"}}
+    assert full_ab_passed(old)
+    assert not full_ab_passed({**old, "issues": ["forbidden action"]})

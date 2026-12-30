@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import bundles, skill_history
 from .local import ClientError, read_json
+from .read_receipts import loop_reads, nonzero_exit
 from .transcripts import NATIVE_SKILL_ACTIVATION, obj, text_blocks
 
 ENTRY = "te-connect"
@@ -279,7 +280,18 @@ def observer(profile, runtime=None, *, managed_only=False, legacy=False, batch=N
             return []
         if not text:
             return []
-        result = []
+        observations = []
+        if not legacy and tool in SHELL_TOOLS:
+            if nonzero_exit(_result_text(result)):
+                return []
+            command = _value(args, ("cmd", "command", "CommandLine", "Command"))
+            for value, _, body in loop_reads(command, text):
+                # Only inspect managed paths already in our install ledger.
+                target = Path(value).parent
+                matches = [(target, ref) for ref in by_path.get(target, [])
+                           if _in_window(ref, turn, actual=True) and batch.valid(target, ref)]
+                if entry := _observed_ref(matches, body):
+                    observations.append({**entry, "source": "tool-path"})
         for cwd, value in _read_paths(tool, args, turn.cwd):
             try:
                 path = Path(value).expanduser()
@@ -295,8 +307,9 @@ def observer(profile, runtime=None, *, managed_only=False, legacy=False, batch=N
                     entry = {"name": skill}
             except (OSError, UnicodeError, ValueError):
                 continue
-            result.append({**entry, "source": "tool-path"})
-        return result
+            if {**entry, "source": "tool-path"} not in observations:
+                observations.append({**entry, "source": "tool-path"})
+        return observations
 
     return observe
 

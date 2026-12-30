@@ -28,7 +28,8 @@ def install(router, services, *, only=None):
                 "/api/skill-candidates", "/api/skill-candidates/release-batch", "/api/skill-evolution/preview",
             }:
                 return await endpoint(request)
-            if path in {"/api/skill-evolution/experience", "/api/skill-consolidation/jobs"} or path.startswith(
+            if path in {"/api/skill-evolution/experience", "/api/skill-consolidation/jobs",
+                        "/api/skill-evolution/settings"} or path.startswith(
                 "/api/skill-evolution/jobs/"
             ):
                 return await endpoint(request)

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from openai import APIError
 
+from session_ingestion.trace_coverage import trace_coverage
 from team_skills.evolution.experience.evidence import excerpt, production_receipts, turn_evidence
 from team_skills.evolution.experience.notes import REQUEST_FRAMING, experience_filename
 from team_skills.evolution.methodology import MethodologyOutputError, _ask, _text
@@ -127,7 +128,11 @@ async def distill(llm, *, name, sessions, published, current_ma_prompt=None, che
                              "kind": "opening_request" if turn["turn"] == 1 else "followup",
                              "user": turn["text"], "preceding_response": turn["preceding_response"]})
     openings = opening_user_requests(sources.values())
+    coverage = {sid: trace_coverage(s) for sid, s in sources.items()}
     for row in evidence:
+        observed = coverage[row["case"]]
+        if any(observed.values()):
+            row["trace_coverage"] = observed
         if row["case"] in single:
             row["requires_result"] = True
     evidence = [r for r in evidence if not r.get("requires_result") or _results(r)]
@@ -151,6 +156,7 @@ async def distill_selected(llm, *, name, sessions, published, checkpoint=None, c
         ] for s in sessions
     }
     turns, signals = [], {}
+    coverage = {s["session_id"]: trace_coverage(s) for s in sessions}
     requests = {s["session_id"]: {r["turn"]: r["text"] for r in experience_user_inputs(s)} for s in sessions}
 
     def add_turn(case, sid, item):
@@ -158,6 +164,7 @@ async def distill_selected(llm, *, name, sessions, published, checkpoint=None, c
         ident = f"t{len(turns) + 1}"
         signals[ident] = {"session_id": sid, "turn": number}
         turns.append({"id": ident, "case": case, "turn": number, **turn_evidence(turn),
+                      **({"trace_coverage": coverage[sid]} if any(coverage[sid].values()) else {}),
                       "user": requests[sid].get(number, "")})
 
     for case, (sid, queue) in enumerate(indexed.items(), 1):
@@ -223,6 +230,11 @@ async def distill_batches(llm, *, name, published, sources, evidence_key, prompt
     async def review(batch):
         selected = {row["id"]: signals[row["id"]] for row in batch}
         payload = {**published_context(name, known), evidence_key: batch}
+        if any(r.get("trace_coverage") for r in batch):
+            payload["evidence_limits"] = (
+                "缺失的工具记录不能由推测补齐。点名或读取不证明版本、执行或成功。仅将用户纠正用于适用边界、"
+                "检查项和验收约束，执行方法必须有可核对的结果。失败输出不能当作成功依据。"
+            )
         if rejected_points:
             payload["rejected_points"] = rejected_points
         if current_ma_prompt:

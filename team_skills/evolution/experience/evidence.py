@@ -2,7 +2,9 @@
 import json
 import re
 
+from session_ingestion.skill_versions import turn_records
 from team_skills.evolution.stages.trace_analyze import _tool_error_signals
+from teamevolver.client.read_receipts import nonzero_exit, omitted
 from teamevolver.logging_runtime import redact
 
 _SIGNALS = {
@@ -53,37 +55,53 @@ def _action(call):
     if not isinstance(values, dict):
         return ""
     # Only pass selected excerpts of operations, never dump the whole arguments.
-    return "\n".join(v for k in ("command", "description", "file_path", "path", "content",
+    return "\n".join(v for k in ("cmd", "command", "description", "file_path", "path", "content",
                                  "new_string", "query") if isinstance(v := values.get(k), str))[:24_000]
 
 
 def _failed_result(result):
     text = result.get("content")
-    return result.get("has_error") or (isinstance(text, str) and _FAILURE.search(text[:24_000]))
+    return result.get("has_error") or nonzero_exit(text) or (isinstance(text, str) and _FAILURE.search(text[:24_000]))
+
+
+def _call_index(track):
+    # IDs may be reused by different child agents. Never borrow an action
+    # from another track or pick between duplicate IDs.
+    calls = {}
+    for call in track.get("tool_calls") or []:
+        key = call.get("id") if isinstance(call, dict) else None
+        if isinstance(key, str) and key:
+            calls[key] = call if key not in calls else {}
+    return calls
+
+
+def _is_reference(kind, action):
+    return _REFERENCE.search(action) and (
+        kind in {"read", "read_file", "glob", "grep"}
+        or (kind in {"bash", "exec_command", "shell"} and
+            (_SHELL_READ.match(action) or "SKILL.md" in action))
+    )
 
 
 def production_receipts(turn):
     """Keep diverse evidence across a long turn, including middle and child steps."""
-    tracks = [turn, *(t for t in turn.get("agent_threads") or [] if isinstance(t, dict))]
-    calls = {c.get("id"): c for track in tracks for c in track.get("tool_calls") or []
-             if isinstance(c, dict) and c.get("id")}
     selected = {key: [] for key in _SIGNALS}
     seen = set()
-    for track in tracks:
+    for track in turn_records(turn):
+        calls = _call_index(track)
         for result in track.get("tool_results") or []:
             if not isinstance(result, dict) or _failed_result(result):
                 continue
             tool = excerpt(result.get("tool_name"), 80)
             text = result.get("content")
-            if not tool or not isinstance(text, str) or not text.strip():
+            if not tool or not isinstance(text, str) or not text.strip() or omitted(text):
                 continue
             raw = text[:24_000]
             action = _action(calls.get(result.get("tool_call_id"), {}))
             kind = tool.lower()
             if raw.strip().lower().startswith("sandbox is initializing"):
                 continue
-            if _REFERENCE.search(action) and (kind in {"read", "glob", "grep"}
-                                              or (kind == "bash" and _SHELL_READ.match(action))):
+            if _is_reference(kind, action):
                 continue  # Reading a guide does not implement it.
             raw, action = (_PRIVATE_URL.sub("[URL]", segment) for segment in (raw, action))
             for group, pattern in _SIGNALS.items():
@@ -122,14 +140,17 @@ def turn_evidence(turn, production=None):
         if isinstance(thread, dict):
             errors.extend(_tool_error_signals(thread))
     results = []
+    calls = _call_index(turn)
     for result in turn.get("tool_results") or []:
         if not isinstance(result, dict):
             continue
         if _failed_result(result):
-            if not result.get("has_error"):
+            if not result.get("has_error") and not nonzero_exit(result.get("content")):
                 errors.append(f"{result.get('tool_name', '')}: {excerpt(result.get('content'), 150)}")
-        else:
-            results.append(result)
+        elif not omitted(result.get("content")):
+            action = _action(calls.get(result.get("tool_call_id"), {}))
+            if not _is_reference(str(result.get("tool_name") or "").lower(), action):
+                results.append(result)
     assistant = turn.get("response_text") or ""
     if not isinstance(assistant, str):
         assistant = ""

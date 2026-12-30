@@ -225,6 +225,8 @@ async def collect_one(task, services, client, connection, session_id, excluded):
             )
         return "unavailable"
     tags = tag_values(session.get("tags"))
+    if any(str(tag).startswith("te-research:") for tag in tags):
+        return "research_excluded"
     if any(str(tag).startswith("te-replay:") for tag in tags):
         return "replay_excluded"
     main, all_events, children_done = await session_events(client, session_id)

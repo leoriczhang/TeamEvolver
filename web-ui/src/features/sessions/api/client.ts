@@ -117,6 +117,11 @@ export interface SessionSkillVersion {
 }
 
 export interface SessionDetail {
+  trace_coverage?: {
+    unpaired_calls: number; unpaired_results: number; empty_results: number; truncated_results: number;
+    failed_results: number; partial_tracks: number; turns_without_tools: number;
+    skill_leads: { name: string; basis: string; turn: number }[];
+  };
   _summary?: string;
   runtime?: { connection_id?: string };
   runtime_context?: { source_session_id?: string };

@@ -21,11 +21,13 @@ import json
 import logging
 from typing import Any, Callable, Optional
 
+from session_ingestion.trace_coverage import trace_coverage
 from team_skills.evolution.agent.cards import (
     build_merge_card,
     build_round1_user_msg,
     methodology_card,
     render_observation_message,
+    research_card,
 )
 from team_skills.evolution.agent.contract import (
     normalize_classification,
@@ -72,6 +74,12 @@ def _task_boundary(decision, ctx):
         quote.strip() in turn["text"] for sid in ids for turn in user_turns(ctx.sessions_by_id.get(sid, {}))
     ):
         return ["用 read_session(part=user_turns) 查阅已引来源；task_quote 必须逐字引用说明交付目标的用户原话"]
+    if ctx.stage == "create_skill" and ctx.existing_skill_names:
+        reads = {lead["name"] for sid in ids for lead in trace_coverage(ctx.sessions_by_id.get(sid, {}))["skill_leads"]
+                 if lead["basis"] == "read_receipt"}
+        missing = reads.intersection(ctx.existing_skill_names) - ctx.read_library_names
+        if missing:
+            return ["先用 read_library_skill 核对会话读过的 Skill：" + ", ".join(sorted(missing))]
     closest = boundary.get("closest_skill")
     if ctx.stage == "create_skill" and ctx.existing_skill_names and (
         not isinstance(closest, str) or closest not in ctx.existing_skill_names or closest not in ctx.read_library_names
@@ -98,10 +106,12 @@ def _unreviewed_methods(plan, methods, sources):
     return sorted({method["methodology_id"] for method in methods} - valid)
 
 
-def _unsupported_claims(decision, methods, ctx, *, limited=False):
+def _unsupported_claims(decision, methods, ctx, *, limited=False, researched=False):
     """Check each claim, including when the planner falls back to the staged plan."""
     by_id = {m["methodology_id"]: m for m in methods}
     for claim in (decision.get("evidence_classification") or {}).get("team_skill", []):
+        if researched and not (isinstance(claim, dict) and claim.get("methodology_id")):
+            return ["外部资料不能支撑团队需求。请为每项改动提供 methodology_id 和共证会话。"]
         if limited and not (isinstance(claim, dict) and (
             claim.get("methodology_id") or (isinstance(claim.get("experience_path"), str) and claim["experience_path"])
         )):
@@ -357,6 +367,7 @@ async def run_skill_agent(
     ]
     from team_skills.evolution.source_context import contract_card, current_prompt_card
     methods = (evolution_context or {}).get("corroborated_methodologies") or []
+    researched = bool((evolution_context or {}).get("external_research"))
     limited = any((evolution_context or {}).get(flag) for flag in (
         "methodology_identity_limited", "experience_identity_limited",
     ))
@@ -375,6 +386,7 @@ async def run_skill_agent(
         **({"current_ma_prompt": card} if (card := current_prompt_card(
             (evolution_context or {}).get("_ma_current_skill_prompt"))) else {}),
         "corroborated_user_methods": methodology_card(evolution_context),
+        **({"research_suggestions": suggestions} if (suggestions := research_card(evolution_context)) else {}),
         **({"recent_rejections": rejections} if rejections else {}),
         **({CONTEXT_KEY: recurring} if recurring else {}),
     }
@@ -641,7 +653,7 @@ async def run_skill_agent(
                 normalized["methodology_reviews"] = decision["methodology_reviews"]
         if (not errors and stage != "merge"
                 and normalized.get("action") not in {DecisionAction.SKIP, DecisionAction.MERGE}):
-            errors = (_unsupported_claims(normalized, methods, ctx, limited=limited)
+            errors = (_unsupported_claims(normalized, methods, ctx, limited=limited, researched=researched)
                       or _unread_experiences(normalized, recurring, ctx))
             evidence_rejected |= bool(errors)
         if not errors:
@@ -666,7 +678,7 @@ async def run_skill_agent(
 
     fallback = _best_effort(stage, skill_name, ctx, plan_record)
     if (fallback and not evidence_rejected
-            and not _unsupported_claims(fallback, methods, ctx, limited=limited)
+            and not _unsupported_claims(fallback, methods, ctx, limited=limited, researched=researched)
             and not _unread_experiences(fallback, recurring, ctx)):
         return {**fallback, "agent_audit": audit}
     if shortened:

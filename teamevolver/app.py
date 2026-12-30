@@ -390,6 +390,8 @@ def build_role_services(*, role, tx, config, handlers=None):
             return await discover(client, **kwargs)
 
         services.extras["skill_methodology_miner"] = methodology
+        from team_skills.evolution.research_jobs import on_archive
+        services.extras["research_on_archive"] = on_archive
 
         async def experience(*, config, **kwargs):
             from team_skills.evolution.experience.distillation import distill

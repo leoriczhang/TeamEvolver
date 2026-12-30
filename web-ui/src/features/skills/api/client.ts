@@ -182,6 +182,15 @@ export interface Candidate {
     environment?: { id?: string; name?: string };
     execution_fingerprint?: { agent_hash?: string; environment_hash?: string };
   }>;
+  research_goal?: string;
+  external_research?: Array<{
+    title: string; url: string; quote: string; procedure: string; limit: string; test: string;
+    methodology_id: string; retrieved_at: string; kind?: string; comparison?: string; topic?: string;
+    trial?: {
+      task: string; baseline: string; variant: string;
+      checks: Array<{ op: string; a: string; b: string; baseline: boolean; variant: boolean }>;
+    };
+  }>;
   evidence_classification?: EvidenceClassification;
   content_preview?: string;
   source?: {
@@ -483,6 +492,11 @@ export interface EvolveModelTestResp {
 }
 
 export interface EvolveProcessSettings {
+  research_default_model?: string;
+  research_setup?: {
+    status: "pending" | "failed" | "ready"; job_id?: string; message: string;
+    agent_id?: string; environment_id?: string; agent_version?: number;
+  } | null;
   revision?: number;
   evolve: Record<string, boolean | number | string | string[]>;
   validation: Record<string, boolean | number | string>;

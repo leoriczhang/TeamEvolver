@@ -5,7 +5,19 @@ from contextlib import asynccontextmanager
 
 from .replay_resources import effective_replay_config
 from .repository import MARepository
-from .schemas import digest
+from .schemas import MA_BASE_URLS, digest
+
+
+async def research_connection(conn, connection_id):
+    """Expose only a current credential reference, never the business Agent, Environment or Vaults."""
+    return await conn.fetchrow(
+        "SELECT c.revision, r.config->>'ma_secret_ref' AS secret_ref "
+        "FROM ma_connections c JOIN ma_connection_revisions r USING (tenant_id, connection_id, revision) "
+        "WHERE c.connection_id=$1 AND c.enabled AND c.status <> 'paused' "
+        "AND r.config->>'provider'='volcengine-managed-agents' AND r.config->>'ma_base_url'=$2 "
+        "AND coalesce(r.config->>'ma_secret_ref','')<>''",
+        connection_id, MA_BASE_URLS["volcengine-managed-agents"],
+    )
 
 
 async def team_catalog_ownership(conn, tx, names):

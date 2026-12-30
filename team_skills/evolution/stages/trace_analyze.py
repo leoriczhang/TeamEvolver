@@ -138,6 +138,8 @@ def _turn_trace_id(turn: dict[str, Any], turn_num: int) -> str:
 def _tool_error_signals(turn: dict[str, Any]) -> list[str]:
     """Concise tool-error strings for a turn (both explicit errors and error
     results), supplied as evidence to the model."""
+    from teamevolver.client.read_receipts import nonzero_exit
+
     signals: list[str] = []
     for err in turn.get("tool_errors") or []:
         if isinstance(err, dict):
@@ -145,7 +147,7 @@ def _tool_error_signals(turn: dict[str, Any]) -> list[str]:
             content = _clip(err.get("content", ""), 400)
             signals.append(f"{name}: {content}" if name else content)
     for res in turn.get("tool_results") or []:
-        if isinstance(res, dict) and res.get("has_error"):
+        if isinstance(res, dict) and (res.get("has_error") or nonzero_exit(res.get("content"))):
             name = str(res.get("tool_name") or "").strip()
             etype = str(res.get("error_type") or "").strip()
             content = _clip(res.get("content", ""), 400)

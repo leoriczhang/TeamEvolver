@@ -372,6 +372,17 @@ function DetailBody({ d, archiveId, initialTurn }: {
       </div>
       <SkillPills title="可用 Skills（不代表使用）" skills={d.available_skills ?? d.injected_skills ?? []} />
       <SkillPills title="实际使用 Skills（调用或读取）" skills={d.used_skills || []} tone="green" />
+      {d.trace_coverage && <div className="space-y-1 rounded-lg border p-3 text-xs text-muted-foreground">
+        <h4 className="font-semibold text-foreground">归档证据</h4>
+        <p>未配对调用 {d.trace_coverage.unpaired_calls} · 未配对结果 {d.trace_coverage.unpaired_results} · 空白或省略 {d.trace_coverage.empty_results}
+          {" "}· 截断 {d.trace_coverage.truncated_results}
+          {" "}· 失败信号 {d.trace_coverage.failed_results} · 采集不完整的主线或分支 {d.trace_coverage.partial_tracks}</p>
+        {!!d.trace_coverage.turns_without_tools && <p>{d.trace_coverage.turns_without_tools} 轮未见工具记录，无法判断是否漏采。</p>}
+        {d.trace_coverage.skill_leads.map(hint => <p key={hint.name}>
+          第 {hint.turn} 轮{hint.basis === "read_receipt" ? "有读取回执" : "用户点名"} · <strong>{hint.name}</strong>
+          {" "}· 版本未核实，可在经验库选择该会话提炼，仍需审核。
+        </p>)}
+      </div>}
       <SessionSkillVersions rows={Array.isArray(d.skill_versions) ? d.skill_versions : []} />
       {d.system_prompt && (
         <details className="rounded-lg border border-border p-3">

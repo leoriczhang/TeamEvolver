@@ -26,6 +26,12 @@ async def evolve(task, services):
         return HandlerResult.succeed(task.task_id)
     with prompt_context(payload.get("config", {})):
         operation = payload.get("operation")
+        if operation == "research_setup":
+            from team_skills.evolution.research_setup import run_setup
+            return await run_setup(task, services, payload)
+        if operation == "external_research":
+            from team_skills.evolution.research_jobs import run_report
+            return await run_report(task, services, payload)
         if operation == "routing_dependencies":
             from team_skills.candidates.repository import CandidateRepository, CandidateStateError
             from team_skills.evolution import merge_dependencies as deps

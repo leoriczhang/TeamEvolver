@@ -199,6 +199,10 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
             decision.pop("operator_decision", None)
             payload["decision"] = decision
     if not compact:
+        if goal := (detail.get("evolution_context") or {}).get("research_goal"):
+            payload["research_goal"] = goal
+        if research := (detail.get("evolution_context") or {}).get("external_research"):
+            payload["external_research"] = research
         from team_skills.evolution.rebase import current_baseline, same_identity
 
         cloud = snapshot(tx)

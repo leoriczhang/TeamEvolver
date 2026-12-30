@@ -912,7 +912,7 @@ def create_router(services, **kwargs):
         description="用任务回执中的 job_id 读取 result。若为进化轮次，从 evolutions 查看候选 ID 或跳过原因。",
     )
     async def result(job_id: str, request: Request):
-        if job_id.startswith(("experience:", "daily-report:", "blacklist-draft:")):
+        if job_id.startswith(("experience:", "daily-report:", "blacklist-draft:", "research:")):
             actor(request)
         async with tx.tenant_tx(current_tenant_id()) as conn:
             command = await EvolutionRepository(tx).command(conn, job_id)

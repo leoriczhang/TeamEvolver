@@ -22,6 +22,7 @@ import { recordedCandidateEvaluation, recordedStaticValidation, type Candidate, 
 import ReplayBlockerNotice from "./ReplayBlockerNotice";
 import { candidateBaseline } from "@/features/skills/provenance";
 import CandidateFeedbackControls from "@/features/skills/dashboard/CandidateFeedback";
+import ResearchFindings from "./ResearchFindings";
 import CandidateExecutionSources from "./CandidateExecutionSources";
 import CandidateChangeSelection from "./CandidateChangeSelection";
 import CandidateReplayEvidence,{ EfficiencyTable } from "./CandidateReplayEvidence";
@@ -417,6 +418,10 @@ export default function CandidateModal({
             </a>
           </li>)}
         </ul>}
+        {activeCand?.research_goal && <p className="whitespace-pre-wrap break-words text-sm">
+          <strong>本版目标与验收标准</strong>　{activeCand.research_goal}
+        </p>}
+        <ResearchFindings rows={activeCand?.external_research} />
         {activeCand?.evidence_classification && (
           <div>
             <div className="mb-1.5 text-xs font-semibold text-muted-foreground">证据归属</div>

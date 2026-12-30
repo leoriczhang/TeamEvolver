@@ -291,3 +291,67 @@ def test_workbench_current_contract_rejects_stale_save_and_clone_overrides(pg_en
         assert saved.status_code == 200, saved.text
         assert c.post("/api/replay-lab/datasets/draft/clone", headers=H, json={"skill_id": "demo"}).status_code == 400
         assert c.post("/api/replay-lab/datasets/draft/clone", headers=H, json={}).status_code == 200
+
+
+@pytest.mark.postgres
+@pytest.mark.e2e
+def test_single_correction_reaches_research_worker_without_creating_candidate(pg_env, monkeypatch):
+    import json
+
+    from team_skills.evolution.research_settings import update_research
+    from teamevolver.config_runtime import ConfigRepository
+    from tests.support.ma_research import CLOUD, REFERENCE, Cloud, ready
+
+    monkeypatch.setenv("TEAMEVOLVER_SECRET_MASTER_KEY", "synthetic-master")
+    cloud = Cloud()
+    cfg = TeamEvolverConfig(storage_pg_enabled=True, storage_pg_dsn=os.environ["TEAMEVOLVER_TEST_PG_DSN"],
+                            storage_pg_schema=pg_env.schema, storage_pg_ssl="disable")
+    token = "tevt_study"
+    tenant = "alpha"
+
+    async def configure(conn):
+        await conn.execute("UPDATE tenants SET agent_token_hash=$1 WHERE tenant_id='alpha'",
+                           hashlib.sha256(token.encode()).hexdigest())
+        repo = ConfigRepository(pg_env.tx)
+        row = await repo.read_tenant_module(conn, "skills")
+        patch = await update_research(pg_env.tx, conn, tenant, row.config, CLOUD, row.revision)
+        await repo.write_tenant_module(conn, module="skills", expected_revision=row.revision, config={
+            **row.config, **patch, "evolution_trigger_mode": "automatic",
+        })
+
+    async def split(session):
+        return [session]
+
+    async def analyze(session):
+        session["_summary"] = "A landing page needs a better opening"
+        session["_judge_scores"] = {"overall_score": 0.7, "source": "llm"}
+        session["value_judge"] = {"decision": "valuable"}
+        return session["value_judge"]
+
+    async def traces(session):
+        return [{"trace_id": "feedback", "source": "llm"}]
+
+    url = REFERENCE
+    _run(pg_env, tenant, configure)
+    with client(pg_env, monkeypatch) as api:
+        response = api.post("/ingest_session", headers={"Authorization": "Bearer " + token}, json={
+            "schema_version": "teamevolver.agent-session.v2", "protocol_version": "2.0",
+            "session_id": "research-demo", "runtime": {"type": "test"},
+            "runtime_context": {"user_id": "alice"}, "business_time": "2026-12-30T10:00:00Z",
+            "turns": [{"prompt_text": "制作网页", "response_text": "页面已完成"},
+                      {"prompt_text": "效果不好，参考 " + url, "response_text": "已经调整"}],
+        })
+        assert response.status_code == 202, response.text
+    services = build_role_services(role="worker", tx=pg_env.tx, config=cfg)
+    payloads = services.extras["session_payloads"]
+    services.extras["session_ingestion"] = SessionIngestionDeps(
+        payloads=payloads, stage_runner=SessionStages(payloads, split, analyze, traces))
+    services.extras["ma_research_client_factory"] = cloud.client
+    for _ in range(6):
+        ready(pg_env, tenant)
+        assert pg_env.tx.pool.run(process_once(services, owner_id="research", tenants=(tenant,)))
+    assert len(cloud.posts) == 2 and len(cloud.sessions) == 1
+    result = _run(pg_env, tenant, lambda conn: conn.fetchval(
+        "SELECT result FROM skill_commands WHERE command_id LIKE 'research:auto:%'"))
+    assert json.loads(result)["findings"][0]["url"] == url
+    assert not _run(pg_env, tenant, lambda conn: conn.fetchval("SELECT count(*) FROM skill_candidates"))

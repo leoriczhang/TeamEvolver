@@ -770,3 +770,21 @@ def test_superseded_attempt_stops_before_new_side_effect(pg_env):
     assert effects == []
     row = _run(pg_env, "default", lambda conn: services.tasks.get(conn, task_id="superseded"))
     assert row["owner_id"] == "new" and row["status"] == "running"
+
+
+@pytest.mark.postgres
+def test_research_requires_tenant_opt_in_and_revision(pg_env, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAMEVOLVER_SECRET_MASTER_KEY", "test-only-master-key")
+    path = "/api/skill-evolution/settings"
+    with _pod(pg_env, tmp_path, monkeypatch, pod="a") as client:
+        _login(client, bootstrap=True)
+        settings = client.get(path, headers=H).json()
+        assert settings["evolve"]["research_enabled"] is False
+        payload = {"evolve": {"research_enabled": True, "research_agent_id": "agt-research",
+                              "research_environment_id": "env-demo", "research_api_key": "test-key"}}
+        assert client.put(path, headers=H, json=payload).status_code == 400
+        payload["revision"] = settings["revision"]
+        assert client.put(path, headers=H, json={**payload, "evolve": {"research_enabled": "true"}}).status_code == 400
+        response = client.put(path, headers=H, json=payload)
+        assert response.status_code == 200 and response.json()["evolve"]["research_enabled"] is True
+        assert client.put(path, headers=H, json=payload).status_code == 409

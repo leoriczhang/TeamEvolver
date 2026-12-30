@@ -43,6 +43,10 @@ def experience_only(baseline, candidate):
 
 
 def full_ab_passed(evaluation):
+    # Also protect confirmation of evaluations produced before the
+    # per-Case rule violation gate was introduced.
+    if evaluation.get("issues") or (evaluation.get("basic_validation") or {}).get("issues"):
+        return False
     return (evaluation.get("validation_method") == "full_ab" and evaluation.get("verdict") == "accept"
             and evaluation.get("ab_verdict") == "accept"
             and type(evaluation.get("ab_completed")) is int and evaluation["ab_completed"] > 0

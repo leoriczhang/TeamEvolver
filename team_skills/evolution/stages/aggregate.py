@@ -31,6 +31,11 @@ def aggregate_sessions_by_skill(
 
     for session in sessions:
         skills = session.get("_skills_referenced") or set()
+        # Older portable clients recorded the reporting helper itself.
+        # Preserve that audit trail but do not treat it as a business Skill.
+        if ("te-connect" in skills and (session.get("runtime_context") or {}).get("client_source_id")
+                and (session.get("runtime") or {}).get("type") != "managed-agents"):
+            skills = set(skills) - {"te-connect"}
         if not skills:
             groups[NO_SKILL_KEY].append(session)
         else:
