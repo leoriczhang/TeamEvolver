@@ -32,9 +32,11 @@ describe("Candidate point decisions", () => {
     fireEvent.click(row(1).getByText("驳回"));
     fireEvent.change(row(1).getByRole("textbox"), { target: { value: "仅用于测试" } });
     fireEvent.click(row(2).getByText("修改"));
-    fireEvent.change(row(2).getByRole("textbox"), { target: { value: "给出对照依据。" } });
+    expect(row(2).queryByRole("textbox")).toBeNull();
+    fireEvent.change(screen.getByLabelText("修改 说明差异原因 · f2"), { target: { value: "给出对照依据。" } });
     fireEvent.click(row(2).getByText("采纳"));
-    expect(row(2).getByText("给出对照依据。")).toBeTruthy();
+    expect(row(2).getByText("已修改")).toBeTruthy();
+    expect(screen.getByText("给出对照依据。")).toBeTruthy();
     expect(props.onDirtyChange).toHaveBeenLastCalledWith(true);
     fireEvent.click(button("预览所选改动"));
     await screen.findByText("应用所选改动");
@@ -56,7 +58,7 @@ describe("Candidate point decisions", () => {
   it("allows an edit to the only point, keeps the draft on failure and resets it explicitly", async () => {
     const { onDirtyChange } = mount(groups.slice(0, 1));
     fireEvent.click(row(0).getByText("修改"));
-    const editor = row(0).getByRole("textbox") as HTMLTextAreaElement;
+    const editor = screen.getByLabelText("修改 保留原始明细 · f0") as HTMLTextAreaElement;
     expect(button("预览所选改动").disabled).toBe(true);
     fireEvent.change(editor, { target: { value: "   " } });
     expect(button("预览所选改动").disabled).toBe(true);
@@ -65,7 +67,7 @@ describe("Candidate point decisions", () => {
     fireEvent.click(button("预览所选改动"));
     expect((await screen.findByRole("alert")).textContent).toContain("候选已更新");
     expect(editor.value).toBe("保留并检查原始明细。");
-    fireEvent.click(row(0).getByText("恢复候选原文"));
+    fireEvent.click(row(0).getByText("恢复原文"));
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     expect(screen.queryByText("预览所选改动")).toBeNull();
   });

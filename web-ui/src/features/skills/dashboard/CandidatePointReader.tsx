@@ -1,57 +1,12 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, FileText, MessageSquareText } from "lucide-react";
-import UnifiedDiffView from "@/components/UnifiedDiffView";
+import UnifiedDiffView, { diffLines, expandUnifiedDiff } from "@/components/UnifiedDiffView";
 import { maSessionUrl } from "@/components/maSessionLink";
 import type { Candidate, CandidateChangeGroup, PointSource, ReviewFragment } from "../api/client";
 import { readableExperienceLinks } from "../experiencePaths";
 import SessionModal from "./SessionModal";
+import ReviewDocument, { lineLabel, type LineRange } from "./ReviewDocument";
 import "./candidateReview.css";
-
-type Mode = "candidate" | "baseline" | "diff" | "index";
-type Range = [number, number];
-
-function lineLabel([start, end]: Range) {
-  return start === end ? `第 ${start} 行` : `第 ${start}–${end} 行`;
-}
-
-function LocatedText({ text, range, removed, draft }: {
-  text: string; range: Range; removed: boolean; draft?: string;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const target = useRef<HTMLDivElement>(null);
-  const [start, end] = range;
-  const lines = readableExperienceLinks(text).split(/\r\n|\r|\n/);
-  useLayoutEffect(() => {
-    const el = box.current;
-    const point = target.current;
-    if (!el || !point) return;
-    const reveal = () => {
-      const offset = point.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-      el.scrollTop = Math.max(0, offset - Math.min(72, el.clientHeight * 0.2));
-    };
-    reveal();
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(reveal);
-      observer.observe(el);
-      return () => observer.disconnect();
-    }
-  }, [text, start, end]);
-
-  const rows = (values: string[], from: number) => values.map((line, i) =>
-    <div key={from + i} className="review-line">
-      <span aria-hidden="true">{from + i}</span><span>{line || "\u00a0"}</span>
-    </div>);
-  return <div className="point-text" ref={box} tabIndex={0} aria-label="文件原文">
-    {rows(lines.slice(0, start - 1), 1)}
-    <div ref={target} className={`point-focus${removed ? " is-removed" : ""}`}
-      data-highlight={`${start}-${end}`} aria-label={`当前要点 · ${lineLabel(range)}`}>
-      {draft !== undefined
-        ? <div className="review-line"><span>编辑</span><span>{draft || "（内容为空）"}</span></div>
-        : rows(lines.slice(start - 1, end), start)}
-    </div>
-    {rows(lines.slice(end), end + 1)}
-  </div>;
-}
 
 function PointSources({ fragment, reviewSessions, fallback }: {
   fragment?: ReviewFragment;
@@ -95,18 +50,16 @@ function PointSources({ fragment, reviewSessions, fallback }: {
   </section>;
 }
 
-function initialMode(part?: ReviewFragment): Mode {
-  if (part?.status === "deleted") return part.baseline_lines || part.text ? "baseline" : "diff";
-  return part?.candidate_lines || part?.text ? "candidate" : "diff";
-}
-
 function fileLabel(f: ReviewFragment) {
   const pos = f.candidate_lines || f.baseline_lines;
   return pos ? `${f.path} · ${lineLabel(pos)}` : f.path;
 }
 
-export default function CandidatePointReader({ group, index, candidate, fallback, edits, onMove, first, last }: {
-  group: CandidateChangeGroup;
+export default function CandidatePointReader({
+  groups, index, candidate, fallback, edits, onMove, first, last, cursor, onLocate,
+  editing, disabled, onEdit, onText,
+}: {
+  groups: CandidateChangeGroup[];
   index: number;
   candidate?: Candidate;
   fallback: string[];
@@ -114,54 +67,75 @@ export default function CandidatePointReader({ group, index, candidate, fallback
   onMove: (delta: number) => void;
   first: boolean;
   last: boolean;
+  cursor: { visit: number; which: number; indexMode: boolean; id: string };
+  onLocate: (which: number, indexMode?: boolean) => void;
+  editing: boolean;
+  disabled: boolean;
+  onEdit?: (editing: boolean) => void;
+  onText: (id: string, value: string) => void;
 }) {
+  const group = groups[index];
+  const { visit } = cursor;
+  const which = cursor.id === group.id ? cursor.which : 0;
+  const indexMode = cursor.id === group.id && cursor.indexMode;
   const fragments = group.fragments ?? [];
-  const [which, setWhich] = useState(0);
   const fragment: ReviewFragment | undefined = fragments[which];
-  const [mode, setMode] = useState<Mode>(() => initialMode(fragment));
-  const isEntry = fragment?.path === "SKILL.md";
-  const deleted = fragment?.status === "deleted";
-  const baseline = mode === "baseline";
-  const indexMode = mode === "index";
   const path = indexMode ? "SKILL.md" : fragment?.path ?? group.paths[0];
-  const text = indexMode ? candidate?.candidate_skill_md
-    : isEntry ? (baseline ? candidate?.current_skill_md : candidate?.candidate_skill_md) : fragment?.text;
-  const range: Range | undefined = indexMode && fragment?.index_line ? [fragment.index_line, fragment.index_line]
-    : isEntry ? (baseline ? fragment?.baseline_lines : fragment?.candidate_lines)
-    : text ? [1, text.split(/\r\n|\r|\n/).length] : undefined;
-  const file = group.diff.files?.find(f => f.path === path && f.status !== "unchanged");
-  const showText = mode !== "diff" && text && range;
-  const draft = fragment && mode === "candidate" ? edits[fragment.id] : undefined;
+  const entry = path === "SKILL.md";
+  const removed = !indexMode && fragment?.status === "deleted";
+  const file = candidate?.bundle_diff?.files?.find(f => f.path === path);
+  // A group's patch is computed in isolation. Only the revision's full-file
+  // diff shares the line numbers used by all the SKILL.md review points.
+  const fileDiff = file?.diff || (entry ? candidate?.skill_diff : undefined);
+  const fallbackDiff = fileDiff || group.diff.files?.find(f => f.path === path)?.diff;
+  const diff = entry ? fileDiff : fallbackDiff;
+  const fullEntry = entry && candidate?.candidate_skill_md !== undefined;
+  const text = fullEntry ? candidate.candidate_skill_md : fragment?.text;
+  const baseline = fullEntry ? candidate.current_skill_md : undefined;
+  const oldSide = !fullEntry && removed;
+  const added = fullEntry ? !baseline : fragment?.status === "added";
+  const rows = useMemo(() => {
+    if (text === undefined) return [];
+    if (diff && (fullEntry || !entry)) return expandUnifiedDiff(diff, text, oldSide ? "old" : "new");
+    if (baseline) return diffLines(baseline, text);
+    const kind = oldSide ? "del" : added ? "add" : "context";
+    return text.split(/\r\n?|\n/).map((value, i) => ({
+      kind, text: value, oldNumber: oldSide ? i + 1 : undefined, newNumber: oldSide ? undefined : i + 1,
+    } as const));
+  }, [text, diff, fullEntry, entry, oldSide, baseline, added]);
+  const range: LineRange | undefined = indexMode && fragment?.index_line ? [fragment.index_line, fragment.index_line]
+    : fullEntry ? (removed ? fragment?.baseline_lines : fragment?.candidate_lines)
+    : text ? [1, text.split(/\r\n?|\n/).length] : undefined;
+  const parts = fullEntry
+    ? groups.flatMap(g => g.fragments ?? []).filter(f => f.path === path)
+    : fragment && range ? [{ ...fragment, candidate_lines: range, baseline_lines: range }] : [];
+  const editable = !indexMode && fragment?.text !== undefined && range && onEdit;
+  const editor = editable && editing ? {
+    id: fragment.id, label: `修改 ${group.title} · ${fragment.id}`,
+    text: edits[fragment.id] ?? fragment.text ?? "", disabled,
+    onChange: (value: string) => onText(fragment.id, value),
+  } : undefined;
   return <div className="point-reader" role="region" aria-label="要点定位">
     <div className="point-reader-bar">
       <span className="point-number">{String(index + 1).padStart(2, "0")}</span>
       <FileText size={15} aria-hidden="true" />
       {fragments.length > 1 ?
-        <select aria-label="关联片段" value={which} onChange={e => {
-          const i = Number(e.target.value);
-          setWhich(i); setMode(initialMode(fragments[i]));
-        }}>
+        <select aria-label="关联片段" value={which} onChange={e => onLocate(Number(e.target.value))}>
           {fragments.map((f,i) => <option key={f.id} value={i}>{i + 1} / {fragments.length} · {fileLabel(f)}</option>)}
         </select>
         : <strong className="min-w-0 flex-1 truncate" title={path}>{path}</strong>}
+      {range && <span className="point-location" aria-live="polite">{lineLabel(range)}</span>}
+      {!!fragment?.index_line && <button type="button" className="point-action" aria-pressed={indexMode}
+        onClick={() => onLocate(which, !indexMode)}>{indexMode ? "返回经验" : "经验索引"}</button>}
+      {editable && <button type="button" className="point-action" disabled={disabled}
+        onClick={() => onEdit(!editing)}>{editing ? "完成修改" : "修改此处"}</button>}
       <button type="button" aria-label="上一项" disabled={first} onClick={() => onMove(-1)}><ChevronLeft size={17} /></button>
       <button type="button" aria-label="下一项" disabled={last} onClick={() => onMove(1)}><ChevronRight size={17} /></button>
     </div>
-    <div className="point-views">
-      {!deleted && (fragment?.candidate_lines || fragment?.text) &&
-        <button type="button" aria-pressed={mode === "candidate"} onClick={() => setMode("candidate")}>
-          {fragment && edits[fragment.id] !== undefined ? "编辑预览" : "候选原文"}
-        </button>}
-      {(fragment?.baseline_lines || (deleted && fragment?.text)) &&
-        <button type="button" aria-pressed={baseline} onClick={() => setMode("baseline")}>基线原文</button>}
-      {!!fragment?.index_line && <button type="button" aria-pressed={indexMode} onClick={() => setMode("index")}>
-        经验索引</button>}
-      <button type="button" aria-pressed={mode === "diff"} onClick={() => setMode("diff")}>差异</button>
-      <span aria-live="polite">{showText ? lineLabel(range) : "本项改动"}</span>
-    </div>
-    {showText ? <LocatedText key={mode + which} text={text} range={range} removed={baseline} draft={draft} />
-      : <div className="point-text" tabIndex={0} key={"diff" + which}>
-        {file?.diff ? <UnifiedDiffView diff={readableExperienceLinks(file.diff)} className="max-h-none" />
+    {rows.length ? <ReviewDocument key={path} rows={rows} fragments={parts} edits={edits}
+      target={range && { range, removed, visit, editor }} />
+      : <div className="point-text" tabIndex={0}>
+        {fallbackDiff ? <UnifiedDiffView diff={readableExperienceLinks(fallbackDiff)} className="max-h-none" />
           : <p className="p-4 text-xs text-muted-foreground">该文件没有可展示的文本差异。</p>}
       </div>}
     <PointSources fragment={fragment} reviewSessions={candidate?.review_sessions} fallback={fallback} />

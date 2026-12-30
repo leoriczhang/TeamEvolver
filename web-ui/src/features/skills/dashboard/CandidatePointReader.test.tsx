@@ -49,11 +49,16 @@ describe("Linked point reader", () => {
     expect(focus().getAttribute("data-highlight")).toBe("2-2");
     expect(reader().getByText("本项直接来源")).toBeTruthy();
     expect(reader().getByRole("link").getAttribute("href")).toContain("sesn-20261124063555");
-    fireEvent.click(reader().getByText("基线原文"));
-    expect(focus().textContent).toContain("Original.");
+    const file = reader().getByLabelText("文件原文");
+    expect(reader().queryByText(/^(候选原文|基线原文|差异)$/)).toBeNull();
+    expect(reader().getByText("Original.").closest(".is-del")).toBeTruthy();
+    expect(reader().getByText("Index link.")).toBeTruthy();
+    expect(reader().getAllByText("Same passage.")).toHaveLength(2);
     fireEvent.click(jump(2));
     expect(focus().getAttribute("data-highlight")).toBe("4-4");
     expect(focus().textContent).toContain("Same passage.");
+    expect(reader().getByLabelText("文件原文")).toBe(file);
+    expect(reader().getByText("Header")).toBeTruthy();
     expect(reader().getByText(/关联修订 r9/)).toBeTruthy();
     expect(reader().queryByText("Check figures")).toBeNull();
     fireEvent.click(reader().getByRole("button", { name: "下一项" }));
@@ -66,6 +71,7 @@ describe("Linked point reader", () => {
   it("keeps notes, their generated index entry and coupled fragments independently reachable", () => {
     mount(true);
     expect(screen.queryByText("全部标为驳回")).toBeNull();
+    expect(reader().queryByText("修改此处")).toBeNull();
     fireEvent.keyDown(jump(1), {key: "ArrowDown"});
     expect(jump(2).getAttribute("aria-current")).toBe("true");
     fireEvent.click(jump(4));
@@ -76,6 +82,57 @@ describe("Linked point reader", () => {
     fireEvent.change(reader().getByRole("combobox"), {target: {value: "1"}});
     expect(focus().textContent).toContain("Context.");
     expect(reader().queryByText("Check sources")).toBeNull();
+  });
+
+  it("keeps edits in the full file and uses the original anchors for later jumps", () => {
+    mount();
+    fireEvent.click(reader().getByText("修改此处"));
+    const input = reader().getByRole("textbox");
+    expect(focus().contains(input)).toBe(true);
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, {target: {value: "Draft line 1\nDraft line 2"}});
+    fireEvent.click(reader().getByText("完成修改"));
+    fireEvent.click(jump(2));
+    expect(reader().getByText("Draft line 2")).toBeTruthy();
+    expect(focus().getAttribute("data-highlight")).toBe("4-4");
+    expect(focus().textContent).toContain("Same passage.");
+    fireEvent.click(jump(3));
+    fireEvent.click(reader().getByText("修改此处"));
+    expect((reader().getByRole("textbox") as HTMLTextAreaElement).value).toBe("Removed.");
+    fireEvent.change(reader().getByRole("textbox"), {target: {value: "Restored text."}});
+    fireEvent.click(jump(1));
+    expect(reader().getByText("Removed.")).toBeTruthy();
+    expect(reader().getByText("Restored text.")).toBeTruthy();
+    expect(reader().getByText("Draft line 1")).toBeTruthy();
+  });
+
+  it("locates a later point in a new Skill even if its separate patch only contains the header", () => {
+    const text = "---\nname: demo\n---\nIntro\nBody\nEnd";
+    const next = point(7, [{ id: "body", path: "SKILL.md", status: "added", text: "Body", candidate_lines: [5, 5] }]);
+    next.diff = { files: [{path: "SKILL.md", status: "added", diff: "@@ -0,0 +1 @@\n+---"}] };
+    render(<CandidateChangeSelection groups={[next]} candidate={{job_id: "demo", candidate_skill_md: text,
+      current_skill_md: "", skill_diff: "@@ -0,0 +1,6 @@\n+" + text.split("\n").join("\n+") }}
+      jobId="demo" revision={7} disabled={false} onDirtyChange={vi.fn()} onApplied={vi.fn()} />);
+    expect(focus().textContent).toContain("Body");
+    expect(reader().getByText("Intro")).toBeTruthy();
+    expect(reader().getByText("End")).toBeTruthy();
+    expect(reader().queryByText(/@@/)).toBeNull();
+  });
+
+  it("previews an edited passage within the unchanged baseline context", async () => {
+    mount();
+    fireEvent.click(reader().getByText("修改此处"));
+    fireEvent.change(reader().getByRole("textbox"), {target: {value: "Edited."}});
+    mock.mockResolvedValueOnce({bundle_diff: {files: [{
+      path: "SKILL.md", status: "modified", diff: "@@ -2 +2 @@\n-Original.\n+Edited.",
+    }]}});
+    fireEvent.click(screen.getByText("预览所选改动"));
+    const preview = (await screen.findByText("SKILL.md · 修改")).parentElement!;
+    expect(preview.textContent).toContain("Header");
+    expect(preview.textContent).toContain("Original.");
+    expect(preview.textContent).toContain("Edited.");
+    expect(preview.textContent).toContain("Context.");
+    expect(preview.textContent).not.toContain("@@");
   });
 
   it("opens the cited archive page at its turn without losing an edited point", async () => {
@@ -95,7 +152,8 @@ describe("Linked point reader", () => {
     expect(mock).toHaveBeenCalledWith("/api/sessions/second/content");
     fireEvent.click(screen.getByText("返回审阅"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect((input as HTMLTextAreaElement).value).toBe("Draft preserved.");
     expect(jump(4).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(jump(1));
+    expect((reader().getByRole("textbox") as HTMLTextAreaElement).value).toBe("Draft preserved.");
   });
 });

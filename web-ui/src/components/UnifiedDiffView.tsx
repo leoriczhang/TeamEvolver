@@ -11,7 +11,7 @@ type DiffLine = {
   newNumber?: number;
 };
 
-const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 function parseUnifiedDiff(diff: string): DiffLine[] {
   const rows = diff.replace(/\r\n/g, "\n").split("\n");
@@ -22,31 +22,32 @@ function parseUnifiedDiff(diff: string): DiffLine[] {
   for (const row of rows) {
     const hunk = row.match(HUNK_RE);
     if (hunk) {
-      oldNumber = Number(hunk[1]);
-      newNumber = Number(hunk[2]);
-      parsed.push({ kind: "hunk", text: row, prefix: "" });
+      // An empty side of a hunk points to the preceding line.
+      oldNumber = Number(hunk[1]) + (hunk[2] === "0" ? 1 : 0);
+      newNumber = Number(hunk[3]) + (hunk[4] === "0" ? 1 : 0);
+      parsed.push({ kind: "hunk", text: row, prefix: "", oldNumber, newNumber });
       continue;
     }
 
-    if (row.startsWith("diff ") || row.startsWith("index ") || row.startsWith("---") || row.startsWith("+++")) {
+    if (!oldNumber && !newNumber && (row.startsWith("---") || row.startsWith("+++"))) {
       parsed.push({ kind: "meta", text: row, prefix: "" });
       continue;
     }
 
     if (row.startsWith("+")) {
-      parsed.push({ kind: "add", text: row.slice(1) || " ", prefix: "+", newNumber: newNumber++ });
+      parsed.push({ kind: "add", text: row.slice(1), prefix: "+", newNumber: newNumber++ });
       continue;
     }
 
     if (row.startsWith("-")) {
-      parsed.push({ kind: "del", text: row.slice(1) || " ", prefix: "-", oldNumber: oldNumber++ });
+      parsed.push({ kind: "del", text: row.slice(1), prefix: "-", oldNumber: oldNumber++ });
       continue;
     }
 
     if (row.startsWith(" ")) {
       parsed.push({
         kind: "context",
-        text: row.slice(1) || " ",
+        text: row.slice(1),
         prefix: "",
         oldNumber: oldNumber++,
         newNumber: newNumber++,
@@ -88,10 +89,10 @@ export default function UnifiedDiffView({
           )}
         >
           <span className="select-none border-r border-border/70 px-2 text-right text-muted-soft">
-            {line.oldNumber ?? ""}
+            {line.kind !== "hunk" && line.oldNumber}
           </span>
           <span className="select-none border-r border-border/70 px-2 text-right text-muted-soft">
-            {line.newNumber ?? ""}
+            {line.kind !== "hunk" && line.newNumber}
           </span>
           <span
             className={cn(
@@ -118,13 +119,40 @@ export type InlineDiffRow = {
   newNumber?: number;
 };
 
+/** Fill the gaps between server hunks from either complete side of the file. */
+export function expandUnifiedDiff(diff: string, source: string, side: "old" | "new"): InlineDiffRow[] {
+  const lines = source ? source.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n") : [];
+  const rows: InlineDiffRow[] = [];
+  let oldNumber = 1;
+  let newNumber = 1;
+  function fill(until: number) {
+    while ((side === "old" ? oldNumber : newNumber) < until) {
+      const text = lines[(side === "old" ? oldNumber : newNumber) - 1];
+      if (text === undefined) break;
+      rows.push({ kind: "context", text, oldNumber: oldNumber++, newNumber: newNumber++ });
+    }
+  }
+  for (const row of parseUnifiedDiff(diff)) {
+    if (row.kind === "meta") continue;
+    if (row.kind === "hunk") {
+      fill((side === "old" ? row.oldNumber : row.newNumber) ?? 0);
+      continue;
+    }
+    rows.push({ kind: row.kind, text: row.text,
+      oldNumber: row.kind === "add" ? undefined : oldNumber++,
+      newNumber: row.kind === "del" ? undefined : newNumber++ });
+  }
+  fill(lines.length + 1);
+  return rows;
+}
+
 /**
  * Line-level LCS diff. Unlike a unified diff this keeps the FULL candidate
  * text in order; lines removed from the current version are emitted inline
  * (in red) right where they were replaced, so the reader sees one continuous
  * document with only the changed lines colored.
  */
-function diffLines(oldText: string, newText: string): InlineDiffRow[] {
+export function diffLines(oldText: string, newText: string): InlineDiffRow[] {
   const a = oldText.replace(/\r\n/g, "\n").split("\n");
   const b = newText.replace(/\r\n/g, "\n").split("\n");
   const n = a.length;

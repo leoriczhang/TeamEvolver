@@ -1,21 +1,24 @@
 import { api } from "@/api/client";
-import UnifiedDiffView from "@/components/UnifiedDiffView";
+import UnifiedDiffView, { expandUnifiedDiff } from "@/components/UnifiedDiffView";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Check, MessageSquareText, PencilLine, RotateCcw, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import ReviewDocument from "./ReviewDocument";
 import CandidatePointReader from "./CandidatePointReader";
 import type { BundleDiff, Candidate, CandidateChangeGroup } from "../api/client";
 import { isExperiencePath, readableExperienceLinks } from "../experiencePaths";
 
-function ChangeDiff({ diff }: { diff: BundleDiff }) {
+function ChangeDiff({ diff, baseline }: { diff: BundleDiff; baseline?: string }) {
   return <div className="space-y-2">
     {(diff.files ?? []).filter(file => file.status !== "unchanged").map(file =>
       <div key={file.path} className="text-xs">
         <p className="mb-1 font-mono break-all">{file.path} · {
           file.status === "added" ? "新增" : file.status === "deleted" ? "删除" : "修改"
         }</p>
-        {file.diff ? <UnifiedDiffView
+        {file.diff && file.path === "SKILL.md" && (baseline !== undefined || file.status === "added")
+          ? <div className="point-preview"><ReviewDocument rows={expandUnifiedDiff(file.diff, baseline ?? "", "old")} /></div>
+          : file.diff ? <UnifiedDiffView
           diff={/\.m(?:d|arkdown|dx)$/i.test(file.path) ? readableExperienceLinks(file.diff) : file.diff}
           className="max-h-[280px]"
         /> : <p className="text-muted-foreground">文件内容有变化，无可显示的文本差异。</p>}
@@ -28,9 +31,14 @@ type Vote = "accept" | "reject" | "edit";
 type Draft = { vote: Vote; reason?: string; texts?: Record<string, string> };
 type Changes = Record<string, Draft>;
 
+function hasEdits(group: CandidateChangeGroup, draft: Draft) {
+  return group.fragments?.some(part =>
+    draft.texts?.[part.id] !== undefined && draft.texts[part.id] !== part.text);
+}
+
 function PointCard({ group, index, draft, onChange, activePoint, onSelect, disabled, readOnly }: {
   activePoint: boolean;
-  onSelect: () => void;
+  onSelect: (which?: number) => void;
   disabled: boolean;
   readOnly: boolean;
   group: CandidateChangeGroup;
@@ -44,7 +52,7 @@ function PointCard({ group, index, draft, onChange, activePoint, onSelect, disab
   const type = fragments.length && notes.length === fragments.length ? "参考经验"
     : group.paths.length > 1 ? "关联改动" : group.paths[0] === "SKILL.md" ? "技能正文" : "配套文件";
   const { vote } = draft;
-  const modified = editable.some(f => draft.texts?.[f.id] !== undefined && draft.texts[f.id] !== f.text);
+  const modified = hasEdits(group, draft);
   const status = (editable[0] ?? fragments[0])?.status;
   const action = status === "added" ? "新增" : status === "deleted" ? "删除" : "调整";
   const tone = vote === "reject" ? "border-destructive/30 bg-destructive/[0.025]"
@@ -90,30 +98,14 @@ function PointCard({ group, index, draft, onChange, activePoint, onSelect, disab
           onClick={() => onChange({ ...draft, vote: "reject" })}><X size={14} />驳回</button>
         {editable.length > 0 && <button type="button" aria-pressed={vote === "edit"}
           className={`${option} ${vote === "edit" ? active + " text-blue-700" : ""}`}
-          onClick={() => onChange({ ...draft, vote: "edit" })}><PencilLine size={13} />修改</button>}
+          onClick={e => {
+            e.stopPropagation();
+            onSelect(fragments.indexOf(editable[0]));
+            onChange({ ...draft, vote: "edit" });
+          }}><PencilLine size={13} />修改</button>}
       </div>
-    {modified && vote === "accept" && <div className="mt-2 space-y-1">
-      {editable.filter(f => draft.texts?.[f.id] !== undefined).map(f =>
-        <p key={f.id} className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 [overflow-wrap:anywhere]">
-          {draft.texts?.[f.id]}
-        </p>)}
-      <button type="button" className="text-xs underline" onClick={() => onChange({ vote: "accept" })}>恢复候选原文</button>
-    </div>}
-    {vote === "edit" && <div className="mt-3 space-y-3">
-      {editable.map(part => <label key={part.id} className="block text-xs text-muted-foreground">
-        <span className="[overflow-wrap:anywhere]">{part.path}{editable.length > 1 ? " · " + part.id : ""}</span>
-        {part.status === "deleted" && <span className="ml-2">基于原文修改，保存后将保留修改后的内容。</span>}
-        <Textarea className="mt-1.5 max-h-96 min-h-32 resize-y font-mono leading-relaxed"
-          aria-label={`修改 ${group.title} · ${part.id}`} value={draft.texts?.[part.id] ?? part.text}
-          onChange={e => onChange({ ...draft, texts: { ...draft.texts, [part.id]: e.target.value } })} />
-      </label>)}
-      <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
-        <span>保留 Markdown 格式。修改后随本次选择一起保存。</span>
-        <button type="button" className="text-foreground underline" onClick={() => onChange({ vote: "accept" })}>
-          恢复候选原文
-        </button>
-      </div>
-    </div>}
+    {modified && vote !== "reject" && <button type="button" className="ml-2 text-xs underline"
+      onClick={() => onChange({ vote: "accept" })}>恢复原文</button>}
     {vote === "reject" && <label className="mt-2 block text-xs text-muted-foreground">
       <span>驳回原因（选填）</span>
       <Textarea className="mt-1.5 min-h-14" value={draft.reason ?? ""} maxLength={2000}
@@ -142,15 +134,15 @@ export default function CandidateChangeSelection({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [onlyChanged, setOnlyChanged] = useState(false);
-  const [cursor, setCursor] = useState({ id: groups[0]?.id, visit: 0 });
+  const [cursor, setCursor] = useState({ id: groups[0]?.id, visit: 0, which: 0, indexMode: false });
   const list = useRef<HTMLDivElement>(null);
   const visible = groups.filter(group => !onlyChanged || drafts[group.id]);
   const activeIndex = Math.max(0, visible.findIndex(group => group.id === cursor.id));
   const current = visible[activeIndex];
   const fallback = [...new Set([...(candidate?.session_ids ?? []),
     ...(candidate?.execution_provenance ?? []).flatMap(row => row.session_id ? [row.session_id] : [])])];
-  function select(id: string) {
-    setCursor(prev => ({ id, visit: prev.visit + 1 }));
+  function select(id: string, which = 0, indexMode = false) {
+    setCursor(prev => ({ id, visit: prev.visit + 1, which, indexMode }));
   }
   useLayoutEffect(() => {
     const box = list.current;
@@ -207,7 +199,11 @@ export default function CandidateChangeSelection({
   const valid = Boolean(selected.length && !emptyEdit && (edited.size || rejected));
 
   function update(changes: Changes) {
-    const next = Object.fromEntries(Object.entries(changes).filter(([, d]) => d.vote !== "accept" || d.texts));
+    const next: Changes = {};
+    for (const group of groups) {
+      const draft = changes[group.id];
+      if (draft && (draft.vote !== "accept" || hasEdits(group, draft))) next[group.id] = draft;
+    }
     setDrafts(next);
     setPreview(null);
     setError("");
@@ -245,6 +241,7 @@ export default function CandidateChangeSelection({
   }
 
   if (!current) return null;
+  const draft = drafts[current.id] ?? { vote: "accept" };
   return <div className="review-workspace">
     <div className="point-workspace-bar">
       <strong>改动要点 · {groups.length}</strong>
@@ -273,11 +270,19 @@ export default function CandidateChangeSelection({
         }}>
         {groups.map((group, index) => onlyChanged && !drafts[group.id] ? null :
           <PointCard key={group.id} group={group} index={index} draft={drafts[group.id] ?? { vote: "accept" }}
-            activePoint={group.id === current.id} onSelect={() => select(group.id)}
+            activePoint={group.id === current.id} onSelect={which => select(group.id, which)}
             disabled={disabled || working} readOnly={readOnly}
             onChange={value => update({ ...drafts, [group.id]: value })} />)}
       </div>
-      <CandidatePointReader key={current.id + ":" + cursor.visit} candidate={candidate} group={current}
+      <CandidatePointReader candidate={candidate} groups={groups} cursor={cursor}
+        onLocate={(i, indexMode) => select(current.id, i, indexMode)}
+        disabled={disabled || working} editing={draft.vote === "edit"}
+        onEdit={readOnly ? undefined : editing => update({ ...drafts, [current.id]: {
+          ...draft, vote: editing ? "edit" : "accept",
+        } })}
+        onText={(id, value) => update({ ...drafts, [current.id]: {
+          ...draft, texts: { ...draft.texts, [id]: value },
+        } })}
         fallback={fallback} edits={edits} index={groups.indexOf(current)}
         first={activeIndex === 0} last={activeIndex === visible.length - 1}
         onMove={delta => select(visible[activeIndex + delta].id)} />
@@ -301,14 +306,14 @@ export default function CandidateChangeSelection({
     </div>
     {dirty && !valid && <p className="text-xs text-muted-foreground">{!selected.length
       ? "已选全部驳回，确认前候选保持不变。"
-      : emptyEdit ? "修改后的正文不能为空。要移除该项，请选择驳回。" : "修改正文后即可预览，或点采纳恢复原文。"}</p>}
+      : emptyEdit ? "修改后的正文不能为空。要移除该项，请选择驳回。" : "在右侧原文中修改后即可预览。"}</p>}
     {preview && <div className="space-y-2 rounded-xl border border-border p-3">
       <p className="text-sm font-semibold">合并预览 · 保留 {selected.length} 项</p>
       {!!rejected && <div className="text-xs leading-5 text-destructive">
         {groups.filter(g => drafts[g.id]?.vote === "reject").map(g =>
           <p key={g.id} className="[overflow-wrap:anywhere]">驳回 · {g.title}{reasons[g.id] && " — " + reasons[g.id]}</p>)}
       </div>}
-      <ChangeDiff diff={preview} />
+      <ChangeDiff diff={preview} baseline={candidate?.current_skill_md} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">仅保存候选新修订。旧验证结果失效，正式 Skill 保持不变。</p>
         <Button size="sm" disabled={disabled || working} onClick={() => void submit(true)}>应用所选改动</Button>
