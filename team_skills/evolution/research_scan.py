@@ -21,6 +21,7 @@ from .research_events import (
     _name,
     _tool,
     native_results,
+    requested_native_link,
     requested_urls,
 )
 from .research_reader import public_url
@@ -127,7 +128,10 @@ def _events(study, scan, events, token):
             if not receipt or kind.removesuffix("use") != receipt["type"].removesuffix("result"):
                 continue
             targets = requested_urls(_arguments(event))
-            if len(targets) == 1 or receipt.get("scoped"):
+            if receipt.get("scoped"):
+                scan["verified"].extend(i for i in receipt["matches"]
+                                        if requested_native_link(rows[i-1]["url"], targets))
+            elif len(targets) == 1:
                 scan["verified"].extend(i for i in receipt["matches"] if rows[i-1]["url"] in targets)
     return ""
 

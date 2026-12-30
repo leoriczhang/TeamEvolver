@@ -128,6 +128,18 @@ def requested_urls(args):
     return {url for item in targets if (url := public_url(item))}
 
 
+def requested_native_link(link, requested):
+    """Ark sometimes drops a trailing slash when rendering the fetched URL.
+
+    The citation still must match the response URL and its own Content block
+    exactly. Only tolerate removal of one trailing slash from the request path.
+    """
+    if link in requested:
+        return True
+    path, query, params = link.partition("?")
+    return not path.endswith("/") and path + "/" + query + params in requested
+
+
 def native_results(body):
     """Ark renders several fetches in one result. Never attribute a sibling's quote or metadata."""
     text = body.lstrip()
@@ -170,7 +182,7 @@ def _receipts(call, result):
     if (blocks := native_results(full)) is not None:
         requested = requested_urls(_arguments(call))
         for link, excerpt in blocks:
-            if tool in _SEARCH or (tool in _FETCH and link in requested):
+            if tool in _SEARCH or (tool in _FETCH and requested_native_link(link, requested)):
                 yield link, excerpt[:_MAX_RESULT], False
         return
     output = _body(result, _MAX_RESULT, prefix=tool not in _SEARCH)
@@ -357,7 +369,7 @@ def proposed_findings(observation: dict, *, allowed_methods: set[str], sources: 
             continue
         fields = {key: _field(row, key, n) for key, n in (
             ("title", 240), ("quote", 320 if deep else 160), ("comparison", 500), ("procedure", 350),
-            ("limit", 350), ("test", 350), ("topic", 60), ("methodology_id", 100),
+            ("limit", 350), ("test", 350), ("topic", 160 if deep else 60), ("methodology_id", 100),
         )}
         if not all(fields.values()) or len(fields["quote"]) < 16 or fields["methodology_id"] not in allowed_methods:
             continue

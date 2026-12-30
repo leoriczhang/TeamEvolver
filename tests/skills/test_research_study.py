@@ -161,3 +161,26 @@ def test_omitted_method_inherits_single_question_but_a_conflicting_id_is_never_c
     out = decode_output(study, json.dumps({"findings": [missing, bad]}))
     row, = out["rows"]
     assert row["methodology_id"] == "lead" and row["url"] == REFERENCE
+
+
+@pytest.mark.parametrize("target,ok", [
+    (REFERENCE + "/?v=1", True),
+    (REFERENCE + "/?v=2", False),
+    (REFERENCE + "/sibling?v=1", False),
+    (REFERENCE.replace("https:", "http:") + "/?v=1", False),
+    (SECOND + "/?v=1", False),
+])
+def test_ark_rendered_url_can_omit_a_trailing_slash_only_on_the_request(target, ok):
+    url = REFERENCE + "?v=1"
+    row = {**ROW, "url": url, "topic": "研究建议" * 18}
+    scan = {"pending": {}, "verified": []}
+    events = [
+        {"type": "agent.message", "content": json.dumps({"findings": [row]})},
+        {"type": "agent.tool_result", "tool_use_id": "fetch",
+         "content": f"Fetch results:\nResult 1: Demo\nURL: {url}\nContent:\n{QUOTE}"},
+        {"type": "agent.tool_use", "id": "fetch", "name": "web_fetch",
+         "input": {"fetch_request_list": [{"url": target}]}},
+        {"type": "user.message", "content": TOKEN},
+    ]
+    assert research_scan._events(active(), scan, events, TOKEN) == "idle"
+    assert bool(scan["verified"]) is ok
