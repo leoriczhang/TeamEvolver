@@ -21,7 +21,7 @@ it("exports the same report as a standalone HTML page with safe Ark links and re
         { event_key: "test:2", skill: "video-compose", path: "SKILL.md", action: "modified", text: "出片前增加可播放性检查。" },
         { event_key: "test:2", skill: "video-compose", path: "SKILL.md", action: "deleted", text: "取消强制转码。" },
       ],
-      experiences: [{ event_key: "test:2", skill: "video-compose", path: "references/experience/样片验收.md",
+      experiences: [{ event_key: "test:2", skill: "video-compose", path: "experience/样片验收.md",
         text: "有透明叠层时，先输出代表性片段，再检查边缘是否干净。" }],
     },
     replays: [{ run_id: "run", title: "RSI", verdict: "accept", created_at: now,

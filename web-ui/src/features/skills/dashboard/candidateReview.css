@@ -15,7 +15,7 @@
 }
 .point-columns {
   display: grid;
-  grid-template-columns: minmax(285px, 35fr) minmax(0, 65fr);
+  grid-template-columns: minmax(258px, 29fr) minmax(0, 71fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   height: clamp(438px, calc(100dvh - 335px), 810px);
@@ -162,19 +162,21 @@
   padding-right: 9px;
   border-right: 1px solid var(--line);
 }
-.point-focus {
-  position: relative;
-  box-shadow: inset 3px 0 0 #8061ba;
-  background: #f1ebfb;
-  color: #372551;
-  font-weight: 550;
-  padding-block: 5px;
+.point-focus, .review-turn-focus {
+  --pulse-fill: #e9dffb;
+  --pulse-edge: #8061ba;
+  animation: review-locate 670ms ease-in-out 2;
 }
-.point-focus .review-line > span:first-child { color: #63458b; border-color: #d6c6f0; }
 .point-focus.is-removed {
-  background: #fff0ed;
-  box-shadow: inset 3px 0 0 #da7469;
-  color: #7a302e;
+  --pulse-fill: #ffe4dd;
+  --pulse-edge: #da7469;
+}
+@keyframes review-locate {
+  0%, 100% { background-color: transparent; box-shadow: inset 3px 0 transparent; }
+  22%, 54% { background-color: var(--pulse-fill); box-shadow: inset 3px 0 var(--pulse-edge); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .point-focus, .review-turn-focus { animation: review-locate 1s ease-out 1; }
 }
 .point-sources {
   border-top: 1px solid var(--border);

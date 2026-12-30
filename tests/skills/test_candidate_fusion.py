@@ -32,7 +32,7 @@ def test_replacement_candidate_hides_old_drafts_but_keeps_later_manual_drafts(pg
         SkillLibraryRepository(pg_env.tx), EvolutionRepository(pg_env.tx), CandidateRepository(pg_env.tx),
     )
     doc = _skill_md(name)
-    path = "references/experience/Current Topic.md"
+    path = "experience/Current Topic.md"
     body = "# Current Topic\n\nCheck the rendered preview."
     topic_sources = [{"path": path, "sources": [{"session_id": "current", "turn": 1}]}]
 
@@ -47,7 +47,7 @@ def test_replacement_candidate_hides_old_drafts_but_keeps_later_manual_drafts(pg
             await history.accept(conn, tenant_id=tenant, command_id=command, kind="skill.experience",
                                  request={}, payload={"target_skill": name})
             await history.finish(conn, command, {"notes": [{
-                "path": f"references/experience/{title}.md", "markdown": f"# {title}\n\nVerify the timing.",
+                "path": f"experience/{title}.md", "markdown": f"# {title}\n\nVerify the timing.",
                 "sources": [{"session_id": label, "turn": 1}],
             }]})
             await conn.execute("UPDATE skill_commands SET created_at=$1::text::timestamptz WHERE command_id=$2",
@@ -82,7 +82,7 @@ def test_experience_batch_uses_one_publication(pg_env, tmp_path, monkeypatch, ca
               "sources": [{"session_id": "session-1", "turn": turn}]}
              for turn, (title, body) in enumerate([("preview", "Try a preview."), ("audio", "Check audio cues.")], 1)]
     legacy = [{**note, "path": f"References/Experience/note-{i:016x}.md"} for i, note in enumerate(notes)]
-    expected_notes = {note["path"].lower(): note["markdown"].encode() for note in notes}
+    expected_notes = {note["path"].lower().removeprefix("references/"): note["markdown"].encode() for note in notes}
 
     async def seed(conn):
         await library.commit_bundle(conn, tenant_id=tenant, name=name, bundle={"SKILL.md": doc},
@@ -153,7 +153,7 @@ def test_experience_batch_uses_one_publication(pg_env, tmp_path, monkeypatch, ca
             head, published = _run(pg_env, tenant, lambda c: library.read_current_bundle(c, name))
             assert head["version"] == 2
             assert published == {
-                "SKILL.md": doc.replace(b"References/Experience/", b"references/experience/"), **expected_notes,
+                "SKILL.md": doc.replace(b"References/Experience/", b"experience/"), **expected_notes,
             }
             return
         assert receipt.json() == {"status": "merged_into_candidate", "accepted": False,
@@ -179,7 +179,7 @@ def test_experience_batch_uses_one_publication(pg_env, tmp_path, monkeypatch, ca
 
     bundle = _run(pg_env, tenant, lambda c: repo.read_bundle(c, cid))
     assert bundle == {
-        "SKILL.md": proposal.replace(b"References/Experience/", b"references/experience/"), **expected_notes,
+        "SKILL.md": proposal.replace(b"References/Experience/", b"experience/"), **expected_notes,
     }
     command = _run(pg_env, tenant, lambda c: history.command(c, evaluated.json()["job_id"]))
     assert command["payload"]["base_version"] == 1 and command["payload"]["revision"] == 2

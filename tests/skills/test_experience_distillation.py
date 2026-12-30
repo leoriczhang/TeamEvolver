@@ -36,7 +36,7 @@ def reviewed(*prompts):
 
 @pytest.mark.asyncio
 async def test_short_requests_survive_extraction_and_only_independent_openings_reach_planning():
-    path = "references/experience/路线地图.md"
+    path = "experience/路线地图.md"
     skill_md = "# Map production\n核对地图上的路线节点与方向。"
     published = {"SKILL.md": skill_md.encode(), path: "# 路线地图\n核对地图上的路线节点与方向。".encode()}
     sessions = [
@@ -162,11 +162,11 @@ async def test_optional_experience_can_use_one_session_and_keeps_source_outside_
 
     notes = await distill(Model(), name="video", sessions=[session], published=published)
     assert len(notes) == 1 and quote not in notes[0]["markdown"]
-    assert notes[0]["path"] == "references/experience/Direction.md"
+    assert notes[0]["path"] == "experience/Direction.md"
     assert "sesn-example" not in notes[0]["markdown"]
     assert notes[0]["sources"] == [{"session_id": "sesn-example", "turn": 1}]
     assert review_bundle(published, notes, max_file_bytes=4096) == (None, "missing_optional_entry")
-    published["SKILL.md"] += b"\nOptional: references/experience/\n"
+    published["SKILL.md"] += b"\nOptional: experience/\n"
     bundle, state = review_bundle(published, notes, max_file_bytes=4096)
     assert state == "ready_for_review"
     assert bundle[notes[0]["path"]] == notes[0]["markdown"].encode()
@@ -177,9 +177,9 @@ async def test_optional_experience_can_use_one_session_and_keeps_source_outside_
 
 def test_readable_note_names_remove_path_characters_and_suffix_collisions():
     used = set()
-    assert experience_filename("科技感音效：卡点/节奏", used) == "references/experience/科技感音效卡点节奏.md"
-    assert experience_filename("科技感音效：卡点/节奏", used) == "references/experience/科技感音效卡点节奏-2.md"
-    assert experience_filename("  ..  ", used) == "references/experience/experience.md"
+    assert experience_filename("科技感音效：卡点/节奏", used) == "experience/科技感音效卡点节奏.md"
+    assert experience_filename("科技感音效：卡点/节奏", used) == "experience/科技感音效卡点节奏-2.md"
+    assert experience_filename("  ..  ", used) == "experience/experience.md"
     assert experience_filename("a" * 200, used).split("/")[-1] == "a" * 60 + ".md"
 
 
@@ -225,7 +225,7 @@ async def test_distillation_keeps_the_playbook_in_a_single_model_step():
                  "signal_ids": [opening["id"]]},
             ]})
 
-    published = {"SKILL.md": f"# 财务对账\n\n{duty}\n\n按需查阅 references/experience/。\n".encode()}
+    published = {"SKILL.md": f"# 财务对账\n\n{duty}\n\n按需查阅 experience/。\n".encode()}
     sessions = [{"session_id": "invoice-case",
                  "turns": reviewed("匹配条件是供应商与发票号；重复和单边记录都另外核对")}]
     [note] = await distill(Model(), name="reconcile", sessions=sessions, published=published)

@@ -4,7 +4,7 @@ import { MarkdownDocument } from "@/components/MarkdownWorkspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type SkillListResp } from "@/features/skills/api/client";
-import { EXPERIENCE_PREFIX, isExperiencePath } from "@/features/skills/experiencePaths";
+import { experienceFileName as fileName, isExperiencePath } from "@/features/skills/experiencePaths";
 import { BookOpenText, ChevronRight, FileText, RefreshCw, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import ManualExperiencePanel from "./ManualExperiencePanel";
@@ -35,7 +35,6 @@ const DRAFT_LABEL: Record<Draft["status"], string> = {
 };
 const draftScope = (draft: Draft) => JSON.stringify([draft.connection_id || "", draft.skill_name]);
 const skillKey = (skill: Skill) => JSON.stringify([skill.connection, skill.name]);
-const fileName = (path: string) => path.slice(EXPERIENCE_PREFIX.length);
 
 async function connections(signal: AbortSignal) {
   const result: Connection[] = [];

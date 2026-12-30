@@ -18,8 +18,8 @@ vi.mock("@/api/client", () => ({
     if (url.pathname === "/api/skills") {
       return { skills: [
         { name: "video-skill", connection_id: connection, version: 8, files: [
-          { path: "References/Experience/shot.md" }, { path: "References/Experience/review.md" },
-          { path: "SKILL.md" }, { path: "References/Experience/script.py" },
+          { path: "experience/shot.md" }, { path: "experience/review.md" },
+          { path: "SKILL.md" }, { path: "experience/script.py" },
         ] },
         { name: "no-notes", files: [{ path: "References/reference.md" }] },
       ] };
@@ -33,16 +33,16 @@ vi.mock("@/api/client", () => ({
     if (url.pathname === "/api/skill-evolution/experience/drafts") {
       return { drafts: [
         { draft_id: "review-one", connection_id: "MA-B", skill_name: "video-skill",
-          path: "References/Experience/分段检查.md", title: "分段检查效果", markdown: "从中间帧检查叠层。",
+          path: "experience/分段检查.md", title: "分段检查效果", markdown: "从中间帧检查叠层。",
           status: "ready_for_review", source_groups: ["g-same"], sources: [{ session_id: "s1", turn: 2 }] },
         { draft_id: "review-related", connection_id: "MA-B", skill_name: "direction-skill",
-          path: "References/Experience/方向.md", title: "方向待审", markdown: "先确认镜头方向。",
+          path: "experience/方向.md", title: "方向待审", markdown: "先确认镜头方向。",
           status: "ready_for_review", target_candidate_id: "direction-pending",
           source_groups: ["g-same"], sources: [{ session_id: "s1-segment2", turn: 1 }] },
         { draft_id: "review-two", connection_id: "MA-B", skill_name: "video-skill",
-          path: "References/Experience/声音.md", title: "声音验收", markdown: "核对声音入点。",
+          path: "experience/声音.md", title: "声音验收", markdown: "核对声音入点。",
           status: "ready_for_review", sources: [{ session_id: "s3", turn: 1 }] },
-        { draft_id: "published-one", skill_name: "video-skill", path: "References/Experience/shot.md", title: "已发布的镜头检查",
+        { draft_id: "published-one", skill_name: "video-skill", path: "experience/shot.md", title: "已发布的镜头检查",
           status: "published", sources: [] },
       ] };
     }
@@ -53,7 +53,7 @@ vi.mock("@/api/client", () => ({
       }] };
     }
     if (url.pathname.endsWith("/result")) return { result: { status: "waiting_for_candidate_slot", notes: [{
-      path: "References/Experience/note.md", markdown: "# 分段检查效果", sources: [{ session_id: "s1", turn: 2 }],
+      path: "experience/note.md", markdown: "# 分段检查效果", sources: [{ session_id: "s1", turn: 2 }],
     }] } };
     return { content: `# ${connection} ${url.searchParams.get("path")?.split("/").pop()}`, version: 8 };
   }),
@@ -138,9 +138,9 @@ it("shows related notes without a separate publication workflow", async () => {
 
 it("shows merged topics in mixed candidates and ignores retired notes", () => {
   expect(candidateExperiencePaths({ job_id: "job", bundle_diff: { files: [
-    { path: "References/Experience/unchanged.md", status: "unchanged" },
-    { path: "References/Experience/deleted.md", status: "deleted" },
-    { path: "references/experience/merged-topic.md", status: "added" },
+    { path: "experience/unchanged.md", status: "unchanged" },
+    { path: "experience/deleted.md", status: "deleted" },
+    { path: "experience/merged-topic.md", status: "added" },
     { path: "SKILL.md", status: "modified" },
-  ] } })).toEqual(["references/experience/merged-topic.md"]);
+  ] } })).toEqual(["experience/merged-topic.md"]);
 });

@@ -351,10 +351,10 @@ def test_independent_experience_cloud_readback_preserves_formal_candidate(pg_env
         token = set_current_tenant(TenantContext(tenant))
         try:
             remote = NativeSkills()
-            remote.archives[2] = skill_zip(body="Cloud latest\n\nOptional reference: references/experience/\n")
+            remote.archives[2] = skill_zip(body="Cloud latest\n\nOptional reference: experience/\n")
             services, ma, _ = await setup(pg_env, remote)
             library, candidates = SkillLibraryRepository(pg_env.tx), CandidateRepository(pg_env.tx)
-            path = "references/experience/preview.md"
+            path = "experience/preview.md"
             async with skill_scope(services, tenant):
                 async with pg_env.tx.tenant_tx(tenant) as conn:
                     head, baseline = await library.read_current_bundle(conn, name)
@@ -409,7 +409,7 @@ def test_staged_experience_confirmation_publishes_formal_candidate_once(pg_env, 
                 del remote.agent["skills"][0]["version"]
             services, ma, _ = await setup(pg_env, remote)
             library, candidates = SkillLibraryRepository(pg_env.tx), CandidateRepository(pg_env.tx)
-            path, markdown = "references/experience/Preview.md", "# Preview\n\nTry a preview cut."
+            path, markdown = "experience/Preview.md", "# Preview\n\nTry a preview cut."
             async with skill_scope(services, tenant):
                 async with pg_env.tx.tenant_tx(tenant) as conn:
                     head = await library.lock_evolution_head(conn, name)

@@ -1,15 +1,19 @@
 import type { Candidate } from "./api/client";
 
-export const EXPERIENCE_PREFIX = "references/experience/";
+export const EXPERIENCE_PREFIX = "experience/";
+
+export function experienceFileName(path: string): string {
+  return path.slice(EXPERIENCE_PREFIX.length);
+}
 
 export function isExperiencePath(path: string): boolean {
-  return path.toLowerCase().startsWith(EXPERIENCE_PREFIX) && path.endsWith(".md")
+  return path.startsWith(EXPERIENCE_PREFIX) && path.endsWith(".md")
     && path.split("/").every(part => part !== "" && part !== "." && part !== "..");
 }
 
 /** Review older Markdown with readable filenames; retain the stored text for editing. */
 export function readableExperienceLinks(markdown: string): string {
-  return markdown.replace(/([(`])(?:<)?references\/experience\/[^\s<>()`]+\.md(?=[)>`])/gi, path =>
+  return markdown.replace(/([(`])(?:<)?experience\/[^\s<>()`]+\.md(?=[)>`])/gi, path =>
     path.replace(/(?:%[89A-F][0-9A-F])+/gi, encoded => {
       try { return decodeURIComponent(encoded); } catch { return encoded; }
     }));

@@ -6,7 +6,7 @@ import { Check, MessageSquareText, PencilLine, RotateCcw, X } from "lucide-react
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import CandidatePointReader from "./CandidatePointReader";
 import type { BundleDiff, Candidate, CandidateChangeGroup } from "../api/client";
-import { readableExperienceLinks } from "../experiencePaths";
+import { isExperiencePath, readableExperienceLinks } from "../experiencePaths";
 
 function ChangeDiff({ diff }: { diff: BundleDiff }) {
   return <div className="space-y-2">
@@ -40,7 +40,7 @@ function PointCard({ group, index, draft, onChange, activePoint, onSelect, disab
 }) {
   const fragments = group.fragments ?? [];
   const editable = fragments.filter(f => f.text !== undefined);
-  const notes = fragments.filter(f => f.path.startsWith("references/experience/"));
+  const notes = fragments.filter(f => isExperiencePath(f.path));
   const type = fragments.length && notes.length === fragments.length ? "参考经验"
     : group.paths.length > 1 ? "关联改动" : group.paths[0] === "SKILL.md" ? "技能正文" : "配套文件";
   const { vote } = draft;

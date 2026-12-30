@@ -105,5 +105,5 @@ async def test_selected_session_supplies_skill_duties_and_handoff_evidence_in_on
             {"prompt_text": "这版做得很好"},
         ],
     }])
-    assert note["path"] == "references/experience/Reusable asset.md"
+    assert note["path"] == "experience/Reusable asset.md"
     assert note["sources"] == [{"session_id": "asset-case-a", "turn": 1}]

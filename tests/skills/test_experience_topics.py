@@ -15,9 +15,9 @@ from team_skills.evolution.repository import digest
 
 
 def test_remembered_note_routes_future_evidence_to_the_existing_topic():
-    path = "references/experience/节拍.md"
+    path = "experience/节拍.md"
     source = {"session_id": "source-session", "turn": 3}
-    note = {"path": "references/experience/强弱拍.md", "markdown": "# 强弱拍\n检查转场。\n", "sources": [source]}
+    note = {"path": "experience/强弱拍.md", "markdown": "# 强弱拍\n检查转场。\n", "sources": [source]}
     remembered = {digest(note["markdown"].strip()): path}
     [covered], pending = _indexed_notes([note], {path: b"# Topic"}, remembered)
     assert not pending
@@ -26,11 +26,11 @@ def test_remembered_note_routes_future_evidence_to_the_existing_topic():
 
 
 def test_topic_redirect_keeps_chinese_filename_and_escapes_delimiters():
-    old = "references/experience/旧经验.md"
-    new = "references/experience/三维资产 (核验).md"
-    text = "[原文](references/experience/%E6%97%A7%E7%BB%8F%E9%AA%8C.md)"
+    old = "experience/旧经验.md"
+    new = "experience/三维资产 (核验).md"
+    text = "[原文](experience/%E6%97%A7%E7%BB%8F%E9%AA%8C.md)"
     assert _redirect_experience_links("SKILL.md", text, {old: new}) == (
-        "[原文](references/experience/三维资产%20%28核验%29.md)"
+        "[原文](experience/三维资产%20%28核验%29.md)"
     )
 
 
@@ -58,7 +58,7 @@ def test_planning_budget_includes_full_text_or_keeps_every_id_with_bounded_prefi
 @pytest.mark.asyncio
 @pytest.mark.parametrize("outcome", ["accepted", "missing_coverage", "separate"])
 async def test_topic_composition_requires_coverage_and_respects_independent_review(outcome):
-    paths = [f"references/experience/{name}.md" for name in ("audio", "map", "unrelated")]
+    paths = [f"experience/{name}.md" for name in ("audio", "map", "unrelated")]
     bundle = {"SKILL.md": b"# Production", **{p: f"# Article {i}\nFull original {i}".encode()
                                                for i, p in enumerate(paths, 1)}}
 
@@ -103,9 +103,9 @@ async def test_topic_composition_requires_coverage_and_respects_independent_revi
 
 @pytest.mark.asyncio
 async def test_equal_titles_are_composed_even_when_planner_omits_one_duplicate():
-    original = "references/experience/Delivery.md"
-    duplicate = "references/experience/Delivery-2.md"
-    recovery = "references/experience/Recovery.md"
+    original = "experience/Delivery.md"
+    duplicate = "experience/Delivery-2.md"
+    recovery = "experience/Recovery.md"
     bundle = {
         "SKILL.md": b"# Production\n\n## \xe7\xbb\x8f\xe9\xaa\x8c\xe5\xba\x93",
         original: b"# Delivery\n\nApplicable scenarios: Re-delivery.\n\n## Match file identity\n\nCompare the hashes.",
@@ -141,7 +141,7 @@ async def test_equal_titles_are_composed_even_when_planner_omits_one_duplicate()
 @pytest.mark.asyncio
 async def test_large_index_matches_distant_notes_and_revises_using_full_evidence():
     def path(i):
-        return f"references/experience/Note-{i:02}.md"
+        return f"experience/Note-{i:02}.md"
 
     bundle = {
         "SKILL.md": b"# Production",
@@ -185,7 +185,7 @@ async def test_large_index_matches_distant_notes_and_revises_using_full_evidence
 @pytest.mark.asyncio
 async def test_topic_rescan_recovers_missed_timeline_and_keeps_independent_check():
     names = ("a-voice-windows", "b-event-anchors", "c-encoded-bytes", "d-scene", "e-labels")
-    paths = [f"references/experience/{name}.md" for name in names]
+    paths = [f"experience/{name}.md" for name in names]
     bundle = {"SKILL.md": b"# Composition",
               **{p: f"# {name}\n\n## Use the evidence\n\nA separate original.".encode()
                  for p, name in zip(paths, names, strict=True)}}
@@ -231,7 +231,7 @@ async def test_topic_rescan_recovers_missed_timeline_and_keeps_independent_check
 
 def test_candidate_topic_displays_merged_body_once_with_all_source_turns():
     items = {}
-    path = "references/experience/walkthrough.md"
+    path = "experience/walkthrough.md"
     body = "# VR walkthrough\n\n## Align motion\n\nCheck the overlay as the camera moves."
     for turn in (1, 2, 2):
         _materialized_experience(items, {

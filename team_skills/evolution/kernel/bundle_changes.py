@@ -173,6 +173,17 @@ def materialize_bundle_changes(
     final_bundle["SKILL.md"] = cleaned.encode("utf-8")
     if cleaned != rendered:
         seed.update(parse_skill_content(str(seed.get("name", "unknown")), cleaned))
+    from team_skills.evolution.experience.notes import normalize_experience_paths
+    try:
+        final_bundle, moved = normalize_experience_paths(final_bundle)
+    except ValueError as exc:
+        raise BundleChangeError(str(exc)) from exc
+    if moved:
+        for change in audit_changes:
+            if change["operation"] == "upsert":
+                change["path"] = moved.get(change["path"], change["path"])
+    if final_bundle["SKILL.md"] != cleaned.encode():
+        seed.update(parse_skill_content(str(seed.get("name", "unknown")), final_bundle["SKILL.md"].decode()))
     if final_bundle != current_bundle and (
         has_scene_index(before_entry or b"") or has_scene_index(final_bundle["SKILL.md"])
     ):

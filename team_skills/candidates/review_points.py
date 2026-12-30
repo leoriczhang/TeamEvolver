@@ -17,6 +17,7 @@ from team_skills.candidates.change_selection import (
 from team_skills.candidates.point_context import fragment_locations
 from team_skills.library.bundle import diff_skill_bundles
 from team_skills.library.experience_index import HEADING, experience_link_target, sync_experience_index
+from team_skills.library.experience_paths import relocate_links
 from team_skills.library.publication_policy import changed_paths, experience_path, safe_experience_markdown
 from team_skills.library.repository import SkillLibraryError
 
@@ -172,7 +173,7 @@ def _replace_text(part, text):
         body = body.replace("\n", "\r\n")
     prefix = raw[:len(raw) - len(raw.lstrip(b"\r\n"))]
     ending = raw[len(raw.rstrip(b"\r\n")):]
-    data = prefix + body.encode() + ending
+    data = prefix + relocate_links(body.encode(), part.path, part.path, {}, {}) + ending
     if data in (part.old, part.new):
         raise SkillLibraryError("修改内容与原文或候选相同，请直接驳回或采纳")
     return replace(part, new=data)

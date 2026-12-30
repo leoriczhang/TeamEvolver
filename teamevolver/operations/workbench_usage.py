@@ -15,7 +15,7 @@ from ..storage.postgres import PostgresObjectStore
 
 REVISION = 1
 _RESULTS = {"agent.tool_result", "agent.mcp_tool_result", "agent.custom_tool_result"}
-_PATH = re.compile(r"^/mnt/skills/([^/]+)/(SKILL\.md|references/experience/(?:[^/]+/)*[^/]+\.md)$")
+_PATH = re.compile(r"^/mnt/skills/([^/]+)/(SKILL\.md|experience/(?:[^/]+/)*[^/]+\.md)$")
 _READS = {"read", "read_file", "readfile", "view_file"}
 
 

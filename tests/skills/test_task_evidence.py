@@ -46,7 +46,7 @@ async def test_identical_inputs_with_different_systems_do_not_create_a_method_or
     model = SimpleNamespace(chat=AsyncMock())
     assert await discover(model, name="stock", sessions=sessions, min_sessions=2, min_users=1) == []
     model.chat.assert_not_called()
-    path = "references/experience/stock.md"
+    path = "experience/stock.md"
     source = {"path": path, "sources": [{"session_id": s["session_id"], "turn": 1} for s in sessions]}
     assert not recurring_experiences({"sources": [source]}, {path: b"stock"}, sessions)
     claim = {"supporting_session_ids": ["one", "two"], "experience_path": path}

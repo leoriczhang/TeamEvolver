@@ -44,7 +44,7 @@
 
   <rect class="fbr teal" x="228" y="22" width="176" height="64" rx="10"/>
   <text class="ftitle ft-teal" x="316" y="49" text-anchor="middle">Experience branch</text>
-  <text class="fsub" x="316" y="67" text-anchor="middle">references/experience/</text>
+  <text class="fsub" x="316" y="67" text-anchor="middle">experience/</text>
 
   <rect class="fbr purple" x="228" y="120" width="176" height="64" rx="10"/>
   <text class="ftitle ft-purple" x="316" y="147" text-anchor="middle">Skill evolution</text>

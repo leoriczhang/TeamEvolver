@@ -139,7 +139,7 @@ def _session_read_model(schema):
         FROM historical_notes h
         CROSS JOIN LATERAL jsonb_array_elements({_array('h.sources')}) AS ref(source)
         JOIN scoped s ON s.session_id=ref.source->>'session_id'
-        WHERE starts_with(h.path,'references/experience/')
+        WHERE starts_with(h.path,'experience/')
     ), historical_candidates AS MATERIALIZED (
         SELECT c.candidate_id,c.detail#>'{{bundle_diff,files}}' AS files,
                c.detail#>'{{experience_batch,sources}}' AS topics
@@ -373,7 +373,7 @@ class WorkbenchQueries:
                 AND NOT EXISTS (
                     SELECT 1 FROM jsonb_array_elements({_array("r.changes->'files'")}) AS removed(file)
                     WHERE removed.file->>'status'='deleted'
-                      AND lower(removed.file->>'path') LIKE 'references/experience/%.md'
+                      AND lower(removed.file->>'path') LIKE 'experience/%.md'
                 )
             )
             UNION ALL
@@ -385,8 +385,8 @@ class WorkbenchQueries:
             WHERE nullif(n.note->>'sha256','') IS NOT NULL
         ), canonical_topics AS (
             SELECT candidate_id,revision,happened_at,
-                   regexp_replace(path,'^references/experience/','references/experience/','i') AS path
-            FROM topic_writes WHERE lower(path) LIKE 'references/experience/%.md' AND path LIKE '%.md'
+                   path
+            FROM topic_writes WHERE path LIKE 'experience/%.md'
         ), topics AS (
             SELECT DISTINCT ON (a.candidate_id,t.path,(t.happened_at AT TIME ZONE 'Asia/Shanghai')::date)
                    a.candidate_id || ':' || t.revision || ':' || t.path AS asset_id,a.candidate_id,

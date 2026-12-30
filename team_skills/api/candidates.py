@@ -106,7 +106,7 @@ def _superseded_experience_draft(draft, batch, archived_cutoff):
 def _review_note(draft, occupied):
     sources = draft["sources"]
     markdown = draft["markdown"].strip()
-    path = draft["path"]
+    path = canonical_experience_path(draft["path"])
     if (not experience_path(path) or not safe_experience_markdown(markdown) or not isinstance(sources, list)
             or not sources or any(
                 not isinstance(item, dict)
@@ -115,7 +115,6 @@ def _review_note(draft, occupied):
                 for item in sources
             )):
         return None
-    path = canonical_experience_path(path)
     occupied = {canonical_experience_path(value) for value in occupied}
     if legacy_experience_path(path) or path in occupied:
         title = experience_title(markdown)
@@ -705,7 +704,9 @@ def create_router(services, **kwargs):
                     **{key: draft[key] for key in ("draft_id", "skill_name", "path", "markdown", "sources")},
                     "path": published_path or candidate_path or (
                         experience_filename(experience_title(markdown), set())
-                        if legacy_experience_path(draft["path"]) and experience_title(markdown) else draft["path"]
+                        if legacy_experience_path(canonical_experience_path(draft["path"]))
+                        and experience_title(markdown)
+                        else canonical_experience_path(draft["path"])
                     ),
                     "connection_id": connection_id,
                     "target_candidate_id": (targets.get(scope) or {}).get("candidate_id", ""),

@@ -403,7 +403,7 @@ function DetailBody({ d, archiveId, initialTurn }: {
                 key={`${t.turn_num ?? "turn"}-${turnsPager.start + i}`}
                 ref={turnsPager.start + i === focus ? target : undefined}
                 className={`relative min-w-0 rounded-lg border p-4 pl-5 ${turnsPager.start + i === focus
-                  ? "scroll-mt-16 border-violet-400 bg-violet-50/60 ring-1 ring-violet-300" : "border-border bg-background"}`}
+                  ? "review-turn-focus scroll-mt-16 border-border bg-background" : "border-border bg-background"}`}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">

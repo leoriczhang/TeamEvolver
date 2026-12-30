@@ -147,7 +147,7 @@ async def test_pending_experience_on_previous_cloud_version_requires_review_befo
     pending = {"candidate_id": "old", "status": "open", "decision": {}, "validate_task_id": "",
                "base_version": 1, "detail": {
                    "baseline_identity": identity, "bundle_diff": {"files": [
-                       {"path": "references/experience/status.md", "status": "added"},
+                       {"path": "experience/status.md", "status": "added"},
                    ]},
                }}
     branch.candidates.live_for_skill.return_value = pending
@@ -157,7 +157,7 @@ async def test_pending_experience_on_previous_cloud_version_requires_review_befo
     monkeypatch.setattr(cycle, "groups", lambda items: {"stock": items})
     for record in branch.sessions:
         record["runtime"] = {"connection_id": "store"}
-    note = {"path": "references/experience/counts.md", "markdown": "# Counts\nCompare by unit.",
+    note = {"path": "experience/counts.md", "markdown": "# Counts\nCompare by unit.",
             "sources": [{"session_id": "s1", "turn": 1}]}
     branch.services.extras = {"skill_experience_distiller": AsyncMock(return_value=[note])}
     await branch.run_experience(versions={sid: [{"name": "stock", "skill_id": "native", "version": "2"}]
@@ -355,10 +355,10 @@ async def test_planner_timeout_keeps_distilled_notes_and_finishes_cycle(branch, 
     monkeypatch.setattr(cycle, "groups", lambda sessions: {name: sessions})
     branch.library.get_skill.return_value = {"version": 3}
     branch.library.read_version_bundle = AsyncMock(return_value={
-        "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `references/experience/`.\n",
+        "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `experience/`.\n",
     })
     notes = [{
-        "path": "references/experience/example.md", "markdown": "# Example\nReview the result.",
+        "path": "experience/example.md", "markdown": "# Example\nReview the result.",
         "sources": [{"session_id": "s1", "turn": 2}],
     }]
     branch.services.extras = {"skill_experience_distiller": AsyncMock(return_value=notes)}
@@ -380,10 +380,10 @@ async def test_experience_is_staged_before_planning_and_waits_for_manual_publica
     monkeypatch.setattr(cycle, "groups", lambda sessions: {name: sessions})
     branch.library.get_skill.return_value = {"version": 3}
     branch.library.read_version_bundle = AsyncMock(return_value={
-        "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `references/experience/`.\n",
+        "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `experience/`.\n",
     })
     notes = [{
-        "path": "references/experience/example.md", "markdown": "# Example\nTry this technique on long jobs.",
+        "path": "experience/example.md", "markdown": "# Example\nTry this technique on long jobs.",
         "sources": [{"session_id": "s1", "turn": 2}],
     }]
     distill = AsyncMock(return_value=notes)
@@ -436,7 +436,7 @@ async def test_first_reference_entry_keeps_full_replay_gate(branch, monkeypatch,
     branch.library.get_skill.return_value = {"version": 3}
     original = b"---\nname: existing\ndescription: Shared tasks\n---\nRequired workflow.\n"
     branch.library.read_version_bundle = AsyncMock(return_value={"SKILL.md": original})
-    note = {"path": "references/experience/example.md", "markdown": "# Example\nTry step A.",
+    note = {"path": "experience/example.md", "markdown": "# Example\nTry step A.",
             "sources": [{"session_id": "s1", "turn": 2}]}
     branch.services.extras = {"skill_experience_distiller": AsyncMock(return_value=[note])}
     await branch.run_experience()
@@ -467,7 +467,7 @@ async def test_invalid_note_path_reaches_neither_candidate_nor_planner(branch, m
 @pytest.mark.parametrize("error", [cycle.MethodologyOutputError("invalid signals array"),
                                    TimeoutError("model request budget exhausted")])
 async def test_bad_evidence_preserves_other_candidates_and_leaves_inputs_unconsumed(branch, monkeypatch, error):
-    entry = b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `references/experience/`.\n"
+    entry = b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `experience/`.\n"
     branch.library.get_skill.side_effect = lambda conn, name: {"version": 3} if name == "existing" else None
     branch.library.read_version_bundle = AsyncMock(return_value={"SKILL.md": entry})
     async def mine(*, name, **kwargs):
@@ -546,7 +546,7 @@ async def test_mixed_sources_do_not_skip_cross_session_synthesis(branch, runtime
 @pytest.mark.asyncio
 async def test_failed_evidence_does_not_retry_past_the_round_limit(branch, monkeypatch):
     branch.library.get_skill.side_effect = lambda conn, name: {"version": 3} if name == "existing" else None
-    entry = b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `references/experience/`.\n"
+    entry = b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `experience/`.\n"
     branch.library.read_version_bundle = AsyncMock(return_value={"SKILL.md": entry})
     branch.services.extras = {
         "skill_methodology_miner": AsyncMock(side_effect=TimeoutError("model request budget exhausted")),
@@ -564,12 +564,12 @@ async def test_formal_candidate_includes_staged_note_bytes(branch, monkeypatch, 
     name = "existing"
     monkeypatch.setattr(cycle, "groups", lambda sessions: {name: sessions})
     branch.library.get_skill.return_value = {"version": 3}
-    entry = b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `references/experience/`.\n"
-    path = "references/experience/preview.md"
+    entry = b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `experience/`.\n"
+    path = "experience/preview.md"
     published_note = b"# Preview\nInspect timing in a low cost draft."
     published = {"SKILL.md": entry, **({path: published_note} if overlap else {})}
     branch.library.read_version_bundle = AsyncMock(return_value=published)
-    notes = [{"path": "references/experience/example.md", "markdown": "# Example\nTry step A.",
+    notes = [{"path": "experience/example.md", "markdown": "# Example\nTry step A.",
               "sources": [{"session_id": "s1", "turn": 2}]}]
     branch.services.extras = {"skill_experience_distiller": AsyncMock(return_value=notes)}
     await branch.run_experience()
@@ -613,10 +613,10 @@ async def test_missing_cross_session_cases_preserves_formal_draft_without_enqueu
 
 @pytest.mark.asyncio
 async def test_promotion_removes_existing_note_in_the_formal_replay_candidate(branch, monkeypatch):
-    name, path = "existing", "references/experience/example.md"
+    name, path = "existing", "experience/example.md"
     monkeypatch.setattr(cycle, "groups", lambda sessions: {name: sessions})
     branch.library.get_skill.return_value = {"version": 3}
-    entry = "Optional: `references/experience/`."
+    entry = "Optional: `experience/`."
     branch.library.read_version_bundle = AsyncMock(return_value={
         "SKILL.md": f"---\nname: existing\ndescription: Shared tasks\n---\n{entry}\n".encode(),
         path: b"# Optional\nTry checking the handoff.",
@@ -640,7 +640,7 @@ async def test_automatic_experience_timeout_reuses_completed_windows(branch, mon
     monkeypatch.setattr(cycle, "groups", lambda sessions: {"existing": sessions})
     branch.library.get_skill.return_value = {"version": 3}
     branch.library.read_version_bundle = AsyncMock(return_value={
-        "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `references/experience/`.\n",
+        "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\nOptional: `experience/`.\n",
     })
     stored = {}
     branch.repo.branch.side_effect = lambda conn, task_id, key: stored.get(key)
@@ -663,13 +663,13 @@ async def test_automatic_experience_timeout_reuses_completed_windows(branch, mon
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model_valid", [True, False, "timeout"])
 async def test_topic_merge_keeps_sources_and_defers_invalid_results(branch, monkeypatch, model_valid):
-    name, old_path = "existing", "references/experience/subtitle-timing.md"
-    new_path, topic = "references/experience/shot-cuts.md", "references/experience/Narration and subtitles.md"
+    name, old_path = "existing", "experience/subtitle-timing.md"
+    new_path, topic = "experience/shot-cuts.md", "experience/Narration and subtitles.md"
     monkeypatch.setattr(cycle, "groups", lambda sessions: {name: sessions})
     branch.library.get_skill.return_value = {"version": 3}
     published = {
         "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\n"
-                    b"Optional: [Read timing](references/experience/subtitle-timing.md).\n",
+                    b"Optional: [Read timing](experience/subtitle-timing.md).\n",
         old_path: b"# Subtitle timing\nCheck sentence boundaries against subtitles.\n",
     }
     branch.library.read_version_bundle = AsyncMock(return_value=published)
@@ -709,7 +709,7 @@ async def test_topic_merge_keeps_sources_and_defers_invalid_results(branch, monk
     candidate = branch.candidates.create.call_args.kwargs
     bundle, batch = candidate["bundle"], candidate["detail"]["experience_batch"]
     if model_valid == "timeout":
-        assert {p for p in bundle if p.startswith("references/")} == {old_path, new_path}
+        assert {p for p in bundle if p.startswith("experience/")} == {old_path, new_path}
         assert new_path in batch["incorporated"].values()
         assert new_path not in batch.get("topic_paths", [])
         assert batch["sources"] == [
@@ -718,9 +718,9 @@ async def test_topic_merge_keeps_sources_and_defers_invalid_results(branch, monk
         assert retry.await_args.kwargs["payload"]["candidate_id"] == "candidate"
         assert retry.await_args.kwargs["payload"]["merge_topics"] is True
         return
-    assert {p for p in bundle if p.startswith("references/")} == {topic}
+    assert {p for p in bundle if p.startswith("experience/")} == {topic}
     assert b"Applicable scenarios" in bundle[topic] and b"Narration%20and%20subtitles.md" in bundle["SKILL.md"]
-    assert b"[Read timing](references/experience/Narration%20and%20subtitles.md)" in bundle["SKILL.md"]
+    assert b"[Read timing](experience/Narration%20and%20subtitles.md)" in bundle["SKILL.md"]
     assert set(batch["incorporated"].values()) == {topic}
     assert batch["sources"] == [{"path": topic, "sources": [old, new]}]
     assert cycle.recurring_experiences(batch, bundle, branch.sessions) == []
@@ -729,7 +729,7 @@ async def test_topic_merge_keeps_sources_and_defers_invalid_results(branch, monk
 @pytest.mark.asyncio
 @pytest.mark.parametrize("same_parent", [False, True])
 async def test_covered_experience_accumulates_sources_and_routes_to_formal_replay(branch, monkeypatch, same_parent):
-    name, path = "existing", "references/experience/handoff.md"
+    name, path = "existing", "experience/handoff.md"
     monkeypatch.setattr(cycle, "groups", lambda sessions: {name: sessions})
     monkeypatch.setattr(cycle, "submit_validation", queued := AsyncMock())
     for i, session in enumerate(branch.sessions):
@@ -742,7 +742,7 @@ async def test_covered_experience_accumulates_sources_and_routes_to_formal_repla
     )
     branch.library.get_skill.return_value = {"version": 3}
     markdown = "# Handoff\nVerify the artifact is accessible before delivery.\n"
-    entry = "Optional: `references/experience/`."
+    entry = "Optional: `experience/`."
     published = {"SKILL.md": f"---\nname: existing\ndescription: Shared tasks\n---\n{entry}\n".encode(),
                  path: markdown.encode()}
     branch.library.read_version_bundle = AsyncMock(return_value=published)
@@ -814,7 +814,7 @@ async def test_topics_only_can_start_from_published_bundle_without_an_open_candi
     name = "existing"
     head = {"name": name, "version": 3}
     branch.library.get_skill.return_value = {"version": 3}
-    paths = ["references/experience/overview.md", "references/experience/details.md"]
+    paths = ["experience/overview.md", "experience/details.md"]
     published = {
         "SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\n",
         paths[0]: b"# Overview\nMeasure the frame boundaries.\n",
@@ -833,7 +833,7 @@ async def test_topics_only_can_start_from_published_bundle_without_an_open_candi
         limits=config.bundle_limits, actor="tester", topics_only=True,
     )
     assert status == "candidate_created"
-    assert "references/experience/Subtitle timing.md" in bundle
+    assert "experience/Subtitle timing.md" in bundle
     assert not set(paths) & bundle.keys()
     assert branch.candidates.create.await_args.kwargs["base_version"] == 3
 
@@ -844,8 +844,8 @@ async def test_topics_only_revises_the_open_candidate_without_new_notes(branch):
     head = {"name": name, "version": 3}
     branch.library.get_skill.return_value = {"version": 3}
     published = {"SKILL.md": b"---\nname: existing\ndescription: Shared tasks\n---\n"
-                            b"Optional: `references/experience/`.\n"}
-    paths = ["references/experience/cuts.md", "references/experience/timing.md"]
+                            b"Optional: `experience/`.\n"}
+    paths = ["experience/cuts.md", "experience/timing.md"]
     current = {**published, paths[0]: b"# Cuts\nMeasure frame boundaries.\n",
                paths[1]: b"# Timing\nMeasure the subtitle offsets.\n"}
     branch.library.read_version_bundle = AsyncMock(return_value=published)
@@ -867,7 +867,7 @@ async def test_topics_only_revises_the_open_candidate_without_new_notes(branch):
         limits=config.bundle_limits, actor="tester", topics_only=True,
     )
     assert status == "merged_into_candidate"
-    assert "references/experience/Subtitle timing.md" in bundle
+    assert "experience/Subtitle timing.md" in bundle
     assert not set(paths) & bundle.keys()
     assert branch.candidates.rebase.await_args.kwargs["item"]["revision"] == 5
     branch.candidates.create.assert_not_awaited()
@@ -1435,7 +1435,7 @@ async def test_unverified_original_cannot_support_recurrence(branch, monkeypatch
 
     old, current = branch.sessions
     old["_evidence_window"] = "historical"
-    path = "references/experience/test.md"
+    path = "experience/test.md"
     batch = {"sources": [{"path": path, "sources": [{"session_id": s["session_id"]} for s in branch.sessions]}]}
     leads = recurrence.recurring_experiences(batch, {path: b"text"}, branch.sessions)
     row = {**old, "content_hash": "changed" if failure == "changed" else old["content_hash"]}

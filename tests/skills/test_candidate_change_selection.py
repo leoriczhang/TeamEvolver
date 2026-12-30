@@ -49,8 +49,8 @@ def test_business_group_keeps_same_file_and_cross_file_changes_together():
 
 
 def test_experience_index_is_rebuilt_from_the_notes_that_remain():
-    kept = "references/experience/Sources.md"
-    skipped = "references/experience/Ordering.md"
+    kept = "experience/Sources.md"
+    skipped = "experience/Ordering.md"
     base = {"SKILL.md": _skill_md("demo", "Write a weekly report.")}
     source = {kept: b"# Sources\nCheck the original numbers.", skipped: b"# Ordering\nMove summary last."}
     candidate = sync_experience_index({**base, **source}, base)
@@ -82,9 +82,9 @@ def test_experience_index_is_rebuilt_from_the_notes_that_remain():
 def test_preview_and_apply_selected_notes_then_publish_only_the_validated_revision(pg_env, tmp_path, monkeypatch):
     tenant = "default"
     repo, library = CandidateRepository(pg_env.tx), SkillLibraryRepository(pg_env.tx)
-    kept = "references/experience/Sources.md"
-    skipped = "references/experience/Ordering.md"
-    base = {"SKILL.md": _skill_md("demo", "Optional: read references/experience/ as needed.")}
+    kept = "experience/Sources.md"
+    skipped = "experience/Ordering.md"
+    base = {"SKILL.md": _skill_md("demo", "Optional: read experience/ as needed.")}
     proposal = {**base, kept: b"# Sources\nCheck the original numbers.", skipped: b"# Ordering\nMove summary last."}
 
     async def seed(conn):

@@ -205,10 +205,10 @@ MANUAL_DISTILL = (
 
 
 # 写入 Skill 的索引文案；旧文案用于识别并移除历史入口。
-INDEX_GUIDANCE = '按需查阅 `references/experience/`。定路线或专项开工前，打开所有命中的经验正文；索引只用于选读。'
+INDEX_GUIDANCE = '按需查阅 `experience/`。定路线或专项开工前，打开所有命中的经验正文；索引只用于选读。'
 
 LEGACY_INDEX_POINTER = (
     """## Optional reference experience
 
-Optional: when relevant, consult the notes in `references/experience/`. These notes do not change the Skill's required workflow or acceptance criteria."""
+Optional: when relevant, consult the notes in `experience/`. These notes do not change the Skill's required workflow or acceptance criteria."""
 )

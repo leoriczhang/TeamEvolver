@@ -35,8 +35,8 @@ def add_notes(target, notes, limits, *, published=None):
         normalized = normalize_experience_directory(target)
     except ValueError as exc:
         return None, [], str(exc)
-    seen = {body.strip() for files in (target, published or {}) for path, body in files.items()
-            if experience_path(path)}
+    seen = {body.strip() for files in (normalized, published or {}) for path, body in files.items()
+            if experience_path(canonical_experience_path(path))}
     occupied = set(normalized) | {canonical_experience_path(path) for path in (published or {})}
     additions = []
     for note in notes:
@@ -143,7 +143,8 @@ async def _topic_preview(
             conn, repo, head, live, published, target, notes,
         )
         current = ((live or {}).get("detail") or {}).get("experience_batch") or {}
-        topic_paths = set(prior.get("topic_paths", ())) | set(current.get("topic_paths", ()))
+        resolve = _experience_path_resolver(target, {})
+        topic_paths = {resolve(path) for record in (prior, current) for path in record.get("topic_paths", ())}
     try:
         bundle, additions, _ = add_notes(target, pending, limits, published=published)
         if bundle is None:
@@ -175,7 +176,9 @@ async def _topic_preview(
 
 
 async def _experience_inputs(conn, repo, head, live, published, target, notes):
-    previous = await repo.published_for_head(conn, head) if any(map(experience_path, published)) else None
+    previous = await repo.published_for_head(conn, head) if any(
+        experience_path(canonical_experience_path(path)) for path in published
+    ) else None
     prior = ((previous or {}).get("detail") or {}).get("experience_batch") or {}
     remembered = {**prior.get("incorporated", {}),
                   **((live or {}).get("detail", {}).get("experience_batch") or {}).get("incorporated", {})}

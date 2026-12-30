@@ -215,7 +215,7 @@ const SCOPE_EN: Record<string, { name: string; short: string; text: string; tag:
   experience: {
     name: "Experience branch",
     short: "Experience",
-    text: "Scope: only writes Markdown under references/experience/; lightweight check then direct publish",
+    text: "Scope: only writes Markdown under experience/; lightweight check then direct publish",
     tag: "Independent job",
   },
   skill: {

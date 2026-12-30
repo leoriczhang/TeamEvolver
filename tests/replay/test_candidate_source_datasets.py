@@ -54,7 +54,7 @@ class Model:
             "request_sources": [{"turn": 1, "quote": QUERY}], "final_reply_turn": 1,
             "checks": [{"kind": "output", "text": "两类温度用图示分别表达", "role": "user",
                         "turn": 1, "quote": QUERY, "evidence_mode": "video", "coverage": "both",
-                        "change_path": "references/experience/new.md"}],
+                        "change_path": "experience/new.md"}],
         }, ensure_ascii=False)
 
 
@@ -85,7 +85,7 @@ async def test_candidate_source_requires_real_deliveries_before_checklist_synthe
     ref = {
         "session_id": snapshot["session_id"], "native_session_id": "sesn-origin",
         "content_ref": "archive", "content_hash": session_payload_hash(snapshot),
-        "change": {"notes": {"references/experience/new.md": [1]}},
+        "change": {"notes": {"experience/new.md": [1]}},
     }
     candidate_scope = {"skill_name": "demo", "connection_id": "studio"}
     if len(snapshot["turns"]) < 3:
@@ -100,7 +100,7 @@ async def test_candidate_source_requires_real_deliveries_before_checklist_synthe
 @pytest.mark.asyncio
 async def test_candidate_source_iterates_one_real_request_and_does_not_use_the_model_query():
     case = await historical_case(Model(), source(), "demo",
-                                 candidate_change={"notes": {"references/experience/new.md": [1]}})
+                                 candidate_change={"notes": {"experience/new.md": [1]}})
     assert case["query"] == QUERY
     assert case["checks"][0]["text"] == "两类温度用图示分别表达"
     assert case["provenance"]["checklist_sources"]["H01"]["quote"] == QUERY
@@ -117,13 +117,13 @@ async def test_attachment_reference_before_the_task_is_not_replayed_as_query():
                 "request_sources": [{"turn": 2, "quote": QUERY}],
                 "checks": [{"kind": "output", "text": "区分两种温度", "role": "user",
                             "turn": 2, "quote": QUERY, "evidence_mode": "video", "coverage": "both",
-                            "change_path": "references/experience/new.md"}],
+                            "change_path": "experience/new.md"}],
             })
 
     archived = source()
     archived["turns"].insert(0, {"prompt_text": "https://example.org/fan"})
     case = await historical_case(AfterReference(), archived, "demo",
-                                 candidate_change={"notes": {"references/experience/new.md": [2]}})
+                                 candidate_change={"notes": {"experience/new.md": [2]}})
     assert case["query"] == QUERY and case["provenance"]["turn_num"] == 2
 
 
@@ -132,12 +132,12 @@ def candidate():
         "session_ids": ["archived-task", "no-archive"],
         "baseline_identity": {"backend": "managed-agents", "connection_id": "studio"},
         "bundle_diff": {"after_tree_sha256": "tree", "files": [
-            {"path": "references/experience/new.md", "status": "added"},
-            {"path": "references/experience/old.md", "status": "unchanged"},
+            {"path": "experience/new.md", "status": "added"},
+            {"path": "experience/old.md", "status": "unchanged"},
         ]},
         "experience_batch": {"sources": [
-            {"path": "references/experience/new.md", "sources": [{"session_id": "archived-task", "turn": 1}]},
-            {"path": "references/experience/old.md", "sources": [{"session_id": "unrelated", "turn": 1}]},
+            {"path": "experience/new.md", "sources": [{"session_id": "archived-task", "turn": 1}]},
+            {"path": "experience/old.md", "sources": [{"session_id": "unrelated", "turn": 1}]},
         ]},
     }}
 
@@ -156,7 +156,7 @@ def test_source_manifest_follows_exact_revision_and_excludes_unchanged_notes():
     item = candidate()
     refs = change_sources(item)
     assert set(refs) == {"archived-task", "no-archive"}
-    assert refs["archived-task"]["notes"] == {"references/experience/new.md": [1]}
+    assert refs["archived-task"]["notes"] == {"experience/new.md": [1]}
     assert source_dataset_id(item) != source_dataset_id({**item, "revision": 4})
 
 

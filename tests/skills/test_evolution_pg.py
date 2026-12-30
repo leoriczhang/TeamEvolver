@@ -402,7 +402,7 @@ def test_selected_session_experience_stages_without_an_existing_entry(pg_env, tm
         repo = CandidateRepository(pg_env.tx)
         assert candidate(pg_env, cid)["status"] == "open"
         bundle = _run(pg_env, "default", lambda conn: repo.read_bundle(conn, cid))
-        assert b"references/experience/" in bundle["SKILL.md"]
+        assert b"experience/" in bundle["SKILL.md"]
         assert bundle[result["notes"][0]["path"]] == result["notes"][0]["markdown"].encode()
         assert _run(pg_env, "default", lambda conn: library.read_current_bundle(conn, "video-demo"))[1] == {
             "SKILL.md": doc,

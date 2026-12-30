@@ -91,7 +91,7 @@
   <img src="./docs/assets/readme/flow-zh.svg" width="1000" alt="进化闭环流程图：会话入库、强制分析、按 Skill 分组后分三路并行（参考经验、技能进化、测试集），汇合到真实回放校验与审核发布，新版本回流到下一轮">
 </p>
 
-- **参考经验**：只改 `references/experience/` 下的 Markdown，走轻量检查与人工发布。
+- **参考经验**：只改 `experience/` 下的 Markdown，走轻量检查与人工发布。
 - **技能进化**：改 `SKILL.md`、脚本或其他文件，按分组走 improve / create / merge，必须过真实 A/B 回放。
 - **测试集**：与技能进化并行，只生成真实回放用例与 Checklist，不读取本轮候选。
 
@@ -111,7 +111,7 @@
 | 候选来源用例 | 至少一条改善，证明来源问题确实修好 |
 | 历史回归用例 | 所有选中用例均确认未退化；一处退化不能靠别处改善抵消 |
 | 材料缺失 / 不可判定 | 不算通过，不用于发布 |
-| 仅改 `references/experience/` | 可走轻量检查（不代表真实 Agent 跑过） |
+| 仅改 `experience/` | 可走轻量检查（不代表真实 Agent 跑过） |
 
 <a name="memory"></a>
 ## Agent Memory：记得住，也验证有没有用

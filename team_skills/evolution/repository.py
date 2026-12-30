@@ -151,7 +151,7 @@ class EvolutionRepository:
             "   (SELECT count(*) FROM jsonb_object_keys(result->'skills')) END AS groups,"
             " ARRAY(SELECT DISTINCT path FROM jsonb_each_text(CASE WHEN"
             " jsonb_typeof(result->'incorporated')='object' THEN result->'incorporated' ELSE '{}'::jsonb END)"
-            " AS paths(hash,path) WHERE left(path,22)='references/experience/' ORDER BY path LIMIT 6) AS files"
+            " AS paths(hash,path) WHERE starts_with(path,'experience/') ORDER BY path LIMIT 6) AS files"
             f" FROM {self.schema}.skill_commands WHERE command_id=$1 AND finished_at IS NOT NULL"
             " AND ($2::timestamptz IS NULL OR (finished_at,'result:final'::text) < ($2,$3::text))",
             command_id, before_at, before_id,
@@ -179,7 +179,7 @@ class EvolutionRepository:
             " ARRAY(SELECT DISTINCT path FROM jsonb_each_text(CASE WHEN"
             " jsonb_typeof(result #> '{experience,incorporated}')='object'"
             " THEN result #> '{experience,incorporated}' ELSE '{}'::jsonb END) AS paths(hash, path)"
-            " WHERE left(path,22)='references/experience/' ORDER BY path LIMIT 6) AS files"
+            " WHERE starts_with(path,'experience/') ORDER BY path LIMIT 6) AS files"
             f" FROM {self.schema}.skill_evolution_branches WHERE command_id=$1"
             " AND ($3::timestamptz IS NULL OR (created_at,'skill:' || branch_key) < ($3,$4::text))"
             " ORDER BY created_at DESC, branch_key DESC LIMIT $2",

@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from team_skills.candidates.change_evidence import prompt_changes, revision_evidence
+from team_skills.candidates.experience_layout import normalize_candidate
 from team_skills.config import BundleLimits
 from team_skills.evolution.repository import lock_key
 from team_skills.library.bundle import bundle_tree_sha256, diff_skill_bundles
@@ -44,7 +45,6 @@ from team_skills.library.repository import (
     assemble_bundle,
     bundle_metadata,
     put_blobs,
-    validate_bundle,
     validate_skill_name,
 )
 from teamevolver.database.transaction import TransactionManager
@@ -572,11 +572,12 @@ class CandidateRepository:
         skill_name = validate_skill_name(skill_name)
         if proposed_action not in {"create", "update"}:
             raise SkillLibraryError(f"invalid proposed_action: {proposed_action!r}")
-        clean = validate_bundle(skill_name, bundle, limits)
-        tree = bundle_metadata(skill_name, clean)["tree_sha256"]
         await lock_key(conn, tenant_id, f"candidate-skill:{skill_name}")
         await self._guard_routing_source(conn, skill_name)
         live = await self.live_for_skill(conn, skill_name)
+        clean, detail = normalize_candidate(skill_name, bundle, limits, detail, base_version=base_version,
+                                            previous=live["detail"] if live else None)
+        tree = bundle_metadata(skill_name, clean)["tree_sha256"]
         if live is not None:
             return await self._revise(
                 conn, tenant_id=tenant_id, item=live, bundle=clean, tree=tree,
@@ -679,7 +680,8 @@ class CandidateRepository:
             and item["decision"].get("status") != "accepted"
         )):
             raise CandidateStateError("Only an open Candidate may be fused")
-        clean = validate_bundle(item["skill_name"], bundle, limits)
+        clean, detail = normalize_candidate(item["skill_name"], bundle, limits, detail,
+                                            previous=item["detail"], base_version=base_version)
         revised = await self._revise(
             conn, tenant_id=tenant_id, item=item, bundle=clean, tree=bundle_tree_sha256(clean),
             detail=detail, base_version=base_version, actor=actor,
@@ -706,12 +708,13 @@ class CandidateRepository:
         if item["status"] in TERMINAL:
             raise CandidateStateError("processed candidates are read-only")
         self._check_revision(item, expected_revision)
-        clean = validate_bundle(item["skill_name"], bundle, limits)
+        clean, detail = normalize_candidate(item["skill_name"], bundle, limits, None,
+                                            previous=item["detail"], base_version=item["base_version"])
         tree = bundle_metadata(item["skill_name"], clean)["tree_sha256"]
         if tree == item["tree_sha256"]:
             return item
         return await self._revise(
-            conn, tenant_id=tenant_id, item=item, bundle=clean, tree=tree, detail=None,
+            conn, tenant_id=tenant_id, item=item, bundle=clean, tree=tree, detail=detail,
             base_version=int(item["base_version"]), actor=actor,
         )
 

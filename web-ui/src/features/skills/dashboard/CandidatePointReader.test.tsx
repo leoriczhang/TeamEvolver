@@ -28,7 +28,7 @@ const groups = [
     candidate_lines: [4, 4], source_scope: "revision", source_revision: 9, sources: [{ session_id: "second" }] }]),
   point(3, [{ id: "c", path: "SKILL.md", status: "deleted", text: "Removed.", baseline_lines: [4, 4] }]),
   point(4, [
-    { id: "n", path: "references/experience/Source.md", status: "added", text: "# Source\nVerify.",
+    { id: "n", path: "experience/Source.md", status: "added", text: "# Source\nVerify.",
       index_line: 5, source_scope: "experience", sources: [{ session_id: "second", turn: 51 }] },
     { id: "d", path: "SKILL.md", status: "added", candidate_lines: [3, 3] },
   ]),

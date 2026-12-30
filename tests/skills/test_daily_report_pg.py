@@ -197,7 +197,7 @@ def test_daily_report_preserves_revision_evidence_and_beijing_tenant_scope(pg_en
 
 @pytest.mark.postgres
 def test_daily_brief_reads_archived_note_bodies_and_does_not_repeat_publication(pg_env, tmp_path, monkeypatch):
-    prefix = "references/experience/"
+    prefix = "experience/"
     before = {"SKILL.md": _skill_md("demo", "Always transcode."), f"{prefix}existing.md": "Previous advice.",
               f"{prefix}old-name.md": "Same note after renaming."}
     note_paths = [f"{prefix}new-{i:02}.md" for i in range(22)]

@@ -14,7 +14,7 @@ from tests.support.postgres import _run
 from tests.support.skills import _skill_md
 
 ENTRY = "SKILL.md"
-NOTE = "references/experience/measurement.md"
+NOTE = "experience/measurement.md"
 
 
 def doc(text):
@@ -50,7 +50,7 @@ def test_modified_and_removed_blocks_have_correct_baseline_and_candidate_positio
 
 def test_note_uses_path_and_turn_without_leaking_another_notes_source():
     base = doc("Original.")
-    sibling = "references/experience/other.md"
+    sibling = "experience/other.md"
     bundle = sync_experience_index({
         **base, NOTE: b"# Compare\n\nCheck units.", sibling: b"# Review\n\nCheck time.",
     }, base)

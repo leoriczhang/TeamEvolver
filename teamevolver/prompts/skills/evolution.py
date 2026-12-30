@@ -38,8 +38,8 @@ SOP_EVOLUTION_FOCUS = """## 正式 Skill 规划：根据经验输入与会话证
 - 用上游独立生成的参考经验草稿定位可核查的做法，再核对 corroborated_methodologies 中的触发条件、
   步骤、验收、原话和当前 Skill 的覆盖。经验草稿不代表已经证明有效，也不是正式修改的决定。
   对照用户同一轮的并列要求和后续修订，逐项指出已有覆盖、指引缺口、未执行及缺少产物验证。
-  新增或更新 `references/experience/` 的 Markdown 由独立经验流程负责，不在本流程中生成。
-- 普通参考经验保留在 `references/experience/`。当有独立任务证据支持某类短请求应走固定路线，
+  新增或更新 `experience/` 的 Markdown 由独立经验流程负责，不在本流程中生成。
+- 普通参考经验保留在 `experience/`。当有独立任务证据支持某类短请求应走固定路线，
   在 `SKILL.md` 的对应阶段写可判定的场景入口：任务目标和主对象、何时命中、须读的现有正文链接、
   命中后必须做的动作、近邻例外及验收凭据。把具体做法、工具参数、例子放在所属 Skill 的参考正文；
   多阶段 SOP 由主 Skill 负责选路与交接，各专项只承担本阶段。首次增加入口也属于正式候选。
@@ -98,7 +98,7 @@ CROSS_CYCLE_TEMPLATE = (
 
 {payload}
 
-Evolution guidance: {guidance} Ground proposed edits in the listed Sessions. Read existing experience notes for matching scenarios; follow the Skill's required workflow and linked checks. Keep the evidence references and use full A/B for changes outside references/experience/.
+Evolution guidance: {guidance} Ground proposed edits in the listed Sessions. Read existing experience notes for matching scenarios; follow the Skill's required workflow and linked checks. Keep the evidence references and use full A/B for changes outside experience/.
 
 """
 )

@@ -8,8 +8,8 @@ from team_skills.library.experience_index import HEADING
 from team_skills.library.publication_policy import experience_only, experience_review_errors, full_ab_passed
 from team_skills.library.repository import SkillVersionConflict, require_validated_update
 
-ENTRY = b"---\nname: demo\ndescription: A demo skill\n---\n\nFor optional notes, see `references/experience/`.\n"
-NOTE = "references/experience/usage.md"
+ENTRY = b"---\nname: demo\ndescription: A demo skill\n---\n\nFor optional notes, see `experience/`.\n"
+NOTE = "experience/usage.md"
 BEFORE = {"SKILL.md": ENTRY, "scripts/run.py": b"print('hello')\n"}
 
 
@@ -56,7 +56,7 @@ def test_mixed_or_outside_changes_cannot_use_the_note_gate(path):
 
 
 def test_operator_release_may_skip_replay_only_with_a_recorded_decision():
-    after = {**BEFORE, "SKILL.md": ENTRY + b"\n\nOptional: see `references/experience/`.\n", NOTE: b"# Example"}
+    after = {**BEFORE, "SKILL.md": ENTRY + b"\n\nOptional: see `experience/`.\n", NOTE: b"# Example"}
     with pytest.raises(SkillVersionConflict):
         require_validated_update(BEFORE, after, "operator-release", {"operator_replay_skipped": True})
     with pytest.raises(SkillVersionConflict):
@@ -79,14 +79,14 @@ def test_checks_require_optional_pointer_and_reject_duplicate_or_secret_notes():
     assert experience_review_errors(BEFORE, {**BEFORE, NOTE: b"# Example"}) == []
     assert experience_review_errors(BEFORE, {**BEFORE, NOTE: b"\xff"})
     assert experience_review_errors(BEFORE, {**BEFORE, NOTE: b"password: example_123456"})
-    assert experience_review_errors(BEFORE, {**BEFORE, NOTE: b"Example", "references/experience/copy.md": b"Example\n"})
+    assert experience_review_errors(BEFORE, {**BEFORE, NOTE: b"Example", "experience/copy.md": b"Example\n"})
 
 
 def test_case_migration_preserves_native_references_and_requires_replay_for_entrypoint():
     from team_skills.evolution.experience.notes import review_bundle
 
     legacy = "References/Experience/usage.md"
-    baseline = {**BEFORE, "SKILL.md": ENTRY.replace(b"references/experience", b"References/Experience"),
+    baseline = {**BEFORE, "SKILL.md": ENTRY.replace(b"experience", b"References/Experience"),
                 legacy: b"# Usage\n", "references/contracts.md": b"# Native references\n"}
     migrated, status = review_bundle(baseline, [], max_file_bytes=4000, add_entry=True)
     assert status == "ready_for_review"
@@ -110,7 +110,7 @@ def test_existing_hash_notes_are_renamed_without_overwriting_and_links_follow():
     from team_skills.evolution.experience.notes import normalize_experience_paths
 
     legacy = "References/Experience/note-1234567890abcdef.md"
-    existing = "references/experience/Check-timing.md"
+    existing = "experience/Check-timing.md"
     note = b"# Check timing\n\nExisting archive body\n"
     bundle, renamed = normalize_experience_paths({
         legacy: note,
@@ -118,12 +118,12 @@ def test_existing_hash_notes_are_renamed_without_overwriting_and_links_follow():
         "SKILL.md": b"Optional: [note](References/Experience/note-1234567890abcdef.md#check-timing)",
         "references/list.md": b"[note](experience/note-1234567890abcdef.md)",
     })
-    target = "references/experience/Check-timing-2.md"
+    target = "experience/Check-timing-2.md"
     assert renamed[legacy] == target
     assert legacy not in bundle and bundle[target] == note
     assert bundle[existing].endswith(b"Different content\n")
     assert f"({target}#check-timing)".encode() in bundle["SKILL.md"]
-    assert b"(experience/Check-timing-2.md)" in bundle["references/list.md"]
+    assert b"(../experience/Check-timing-2.md)" in bundle["references/list.md"]
     assert normalize_experience_paths(bundle) == (bundle, {})
 
 
@@ -131,7 +131,7 @@ def test_experience_staging_keeps_a_single_scene_footer_with_working_links():
     from team_skills.config import BundleLimits
     from team_skills.evolution.experience.staging import _apply
 
-    terrain = "references/experience/地形研判.md"
+    terrain = "experience/地形研判.md"
     baseline = {
         "SKILL.md": ENTRY + f"\n{HEADING}\n\n- [`{NOTE}`]({NOTE})　适用场景：人工细化的原场景。\n".encode(),
         NOTE: "# Existing\n\n适用：原适用条件。\n".encode(),

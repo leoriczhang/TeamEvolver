@@ -16,7 +16,7 @@ from teamevolver.tenants.registry import TenantContext
 from tests.support.postgres import _run
 
 SOURCE = "sesn-20260112000000-example"
-REFERENCE = "/mnt/skills/video/references/experience/timing.md"
+REFERENCE = "/mnt/skills/video/experience/timing.md"
 VERSIONS = [{"name": "video", "skill_id": "skill-video", "version": 7}]
 
 
@@ -123,8 +123,8 @@ def test_home_statistics_reconcile_with_details_and_isolate_tenants(pg_env):
         await conn.execute(f"""
             INSERT INTO {schema}.skill_experience_topic_changes
                 (tenant_id,candidate_id,candidate_revision,path,source_session_ids,changed_at)
-            VALUES ('alpha','candidate',1,'references/experience/topic.md',ARRAY['original'],'2026-01-13T03:00:00Z'),
-                   ('alpha','candidate',2,'references/experience/topic.md',ARRAY['original'],'2026-01-13T04:00:00Z')
+            VALUES ('alpha','candidate',1,'experience/topic.md',ARRAY['original'],'2026-01-13T03:00:00Z'),
+                   ('alpha','candidate',2,'experience/topic.md',ARRAY['original'],'2026-01-13T04:00:00Z')
         """)
 
     async def seed_beta(conn):
@@ -254,7 +254,7 @@ def test_skill_ranking_merges_names_before_pagination_and_keeps_their_evidence(p
 @pytest.mark.postgres
 def test_experience_outputs_recover_dated_revision_diffs_without_double_counting(pg_env):
     schema = pg_env.schema
-    prefix = "references/experience/"
+    prefix = "experience/"
 
     def change(name, status):
         return {"path": f"{prefix}{name}.md", "status": status}
@@ -342,8 +342,8 @@ def test_experience_outputs_recover_dated_revision_diffs_without_double_counting
 def test_workbench_recovers_only_attributed_historical_changes(pg_env):
     schema = pg_env.schema
     services = build_services(role="api", tx=pg_env.tx)
-    path = "references/experience/topic.md"
-    unchanged_path = "references/experience/unchanged.md"
+    path = "experience/topic.md"
+    unchanged_path = "experience/unchanged.md"
     ids = ("old-auto", "old-manual", "only-batch", "unchanged", "no-receipt", "other-path", "already-covered")
 
     def note(session):

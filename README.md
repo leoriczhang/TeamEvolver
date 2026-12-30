@@ -91,7 +91,7 @@ Each round starts with session ingestion: forced analysis, grouping by reference
   <img src="./docs/assets/readme/flow-en.svg" width="1000" alt="Evolution loop: ingest, analyze, group by Skill into three parallel branches (experience, skill evolution, test sets), merge into True Replay and review/publish, with the new version feeding the next round">
 </p>
 
-- **Experience**: edits Markdown only under `references/experience/`; lightweight checks and manual publish.
+- **Experience**: edits Markdown only under `experience/`; lightweight checks and manual publish.
 - **Skill evolution**: edits `SKILL.md`, scripts or other files; runs improve / create / merge per group; must pass real A/B replay.
 - **Test sets**: runs in parallel with skill evolution; only generates True Replay cases and Checklist, never reads this round's candidates.
 
@@ -111,7 +111,7 @@ Every change must answer two questions: did it fill the missing requirement, and
 | Candidate source case | At least one improvement, proving the source issue is fixed |
 | Historical regression case | All selected cases confirmed with no regression; one regression cannot be offset by other improvements |
 | Missing materials / undecidable | Not a pass; cannot be used for publishing |
-| Only `references/experience/` changed | Lightweight check allowed (does not mean a real Agent ran it) |
+| Only `experience/` changed | Lightweight check allowed (does not mean a real Agent ran it) |
 
 <a name="memory"></a>
 ## Agent Memory: remembers, and proves it helps

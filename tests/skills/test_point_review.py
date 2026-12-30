@@ -17,8 +17,8 @@ from tests.support.postgres import _run
 from tests.support.skills import _skill_md
 
 ENTRY = "SKILL.md"
-NOTE = "references/experience/quality.md"
-EXTRA = "references/experience/scope.md"
+NOTE = "experience/quality.md"
+EXTRA = "experience/scope.md"
 
 
 def prepare(base, candidate, ids, *, edits=None, reasons=None, detail=None):

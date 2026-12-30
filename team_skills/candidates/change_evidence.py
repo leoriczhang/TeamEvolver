@@ -46,7 +46,7 @@ def prompt_changes(detail: dict, *, tree_sha256: str) -> dict | None:
 
 def _brief_evidence(changes):
     """Keep the complete new-note inventory independently of the diff preview limit."""
-    removed = [f for f in changes if f["status"] == "deleted" and experience_path(f["path"])]
+    removed = [f for f in changes if f["status"] == "deleted" and experience_path(canonical_experience_path(f["path"]))]
     removed_paths = {canonical_experience_path(f["path"]) for f in removed}
     removed_hashes = {f["old_sha256"] for f in removed if f.get("old_sha256")}
     notes = [

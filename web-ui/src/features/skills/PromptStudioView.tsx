@@ -26,7 +26,7 @@ type ScopeKey = "intake" | "group" | "experience" | "skill" | "dataset" | "publi
 const SCOPE_META: Record<ScopeKey, { name: string; color: string; text: string; branch?: boolean; tag: string }> = {
   intake: { name: "接入与分析", color: "#2f6fed", text: "作用范围：所有入库会话，每个 Session 必经", tag: "必选" },
   group: { name: "分组分流", color: "#4c5bd4", text: "作用范围：按被引用/注入的 Skill 分组，决定进入哪些分支", tag: "必选" },
-  experience: { name: "参考经验分支", color: "#0f9d7a", text: "作用范围：只写 references/experience/ 下的经验；轻量检查后可直接发布", branch: true, tag: "独立任务" },
+  experience: { name: "参考经验分支", color: "#0f9d7a", text: "作用范围：只写 experience/ 下的经验；轻量检查后可直接发布", branch: true, tag: "独立任务" },
   skill: { name: "技能进化分支", color: "#7b5ce0", text: "作用范围：改 SKILL.md 与技能包文件；按分组选择 evolve / create 路径", branch: true, tag: "按分组" },
   dataset: { name: "测试集分支", color: "#c07a12", text: "作用范围：只生成回放用例与 Checklist，不读取本轮候选、不改技能", branch: true, tag: "并行" },
   publish: { name: "验证与发布", color: "#d0476f", text: "作用范围：真回放、Checklist 裁判与发布；未通过转人工复核", tag: "门禁" },

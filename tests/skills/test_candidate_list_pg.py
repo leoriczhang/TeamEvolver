@@ -27,8 +27,8 @@ def test_compact_list_keeps_metadata_without_loading_evidence(pg_env):
         }}],
         "current_skill": {"bundle": "z" * 1_000_000},
         "bundle_diff": {"files": [
-            {"path": "references/experience/old.md", "status": "deleted"},
-            {"path": "references/experience/topic.md", "status": "added"},
+            {"path": "experience/old.md", "status": "deleted"},
+            {"path": "experience/topic.md", "status": "added"},
         ]},
     }
 
@@ -44,7 +44,7 @@ def test_compact_list_keeps_metadata_without_loading_evidence(pg_env):
             "rationale": detail["rationale"], "static_validation": detail["static_validation"],
         }
         assert len(json.dumps(rows[0], default=str)) < 2_000
-        assert json.loads(rows[0]["changed_paths"]) == ["references/experience/topic.md"]
+        assert json.loads(rows[0]["changed_paths"]) == ["experience/topic.md"]
         async def blockers():
             row = (await repo.list(conn, compact=True))[0][0]
             assert row["case_connection_ids"] == ["studio"]

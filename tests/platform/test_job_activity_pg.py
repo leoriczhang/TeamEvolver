@@ -175,7 +175,7 @@ def test_finished_experience_stays_in_calendar_and_checkpoints_page_before_preci
                            datetime(2026, 1, 5, tzinfo=timezone.utc))
         await evolution.finish(conn, "past-experience", {
             "status": "completed", "candidate_id": "candidate-final",
-            "incorporated": {"digest": "references/experience/task.md"},
+            "incorporated": {"digest": "experience/task.md"},
         })
         await conn.execute(
             f"UPDATE {pg_env.schema}.skill_commands SET finished_at=$1 WHERE command_id='past-experience'",
@@ -192,7 +192,7 @@ def test_finished_experience_stays_in_calendar_and_checkpoints_page_before_preci
     latest = client.get(endpoint).json()
     assert latest["truncated"] and len(latest["events"]) == 100
     assert latest["events"][-1]["candidate"] == "candidate-final"
-    assert latest["events"][-1]["files"] == ["references/experience/task.md"]
+    assert latest["events"][-1]["files"] == ["experience/task.md"]
     first = latest["events"][0]
     older = client.get(endpoint, params={"before_at": first["at"], "before_id": first["id"]}).json()
     assert not older["truncated"] and len(older["events"]) == 3
