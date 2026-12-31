@@ -233,6 +233,14 @@ describe("candidate detail completeness", () => {
     expect(onPublish).toHaveBeenCalledWith("auto", 4);
   });
 
+  it("allows an explicit full comparison for an experience-only candidate", () => {
+    const onEvaluate = vi.fn();
+    show(candidate, { recommended_publish: true, replay: { verdict: "accept", validation_method: "experience_only" } },
+      { onEvaluate });
+    fireEvent.click(screen.getByRole("button", { name: "对参考经验执行 A/B 评估" }));
+    expect(onEvaluate).toHaveBeenCalledWith(true, "full_ab");
+  });
+
   it("separates one completed Candidate scope from an undetermined A/B comparison", () => {
     const onEvaluate = vi.fn();
     show(candidate, {

@@ -7,10 +7,30 @@ For API calls and read-back steps, see [Evolve, Evaluate and Publish](../api/05-
 ## From Session to Candidate
 
 - In **Settings → Evolution Settings → Run Policy**, check the eligible Session count, minimum independent Session and user counts, and the manual or automatic evolution policy. **Run Evolution Now** starts one batch.
-- Skill evolution gathers evidence by relevant Skill and proposes changes. A group can still be skipped after meeting the minimum counts. See **Operations and Audit → Evolution Audit** for the reason.
+- Skill evolution gathers evidence by relevant Skill and proposes changes. A group can still be skipped after meeting the minimum counts. See **Operations and Audit → Evolution History** for the reason.
 - When new Sessions alone fall short, automatic evolution can use previously consumed conversations from the same tenant and developer runtime if neither used a team Skill. The model must identify a shared method and check whether published Skills or open Candidates already cover it. The original receipt and independent Session and user thresholds stay unchanged. If no shared method is found, the new Session remains pending.
 - Experience distillation can run independently. See the [three trigger modes](../guides/01-configuration.md#how-do-the-three-experience-distillation-modes-differ). Notes live in `experience/` inside the Skill, with an entry in `SKILL.md` pointing to notes by use case. They go into the same Skill's pending Candidate and ship with its new version.
 - The experience directory sits alongside `SKILL.md`. When creating or revising a Candidate, TE moves misplaced experience files up from the reference directory and updates local links and sources. A name collision with different content stops the merge. Published versions keep their original contents.
+
+### Split a Skill into independently verifiable files
+
+Give each file a decision that the Agent can select, apply and check independently. Keep routing, handoffs, required actions and final acceptance criteria in `SKILL.md`. Link to specialist methods in `references/`, repeatable operations in `scripts/` and templates in `assets/` at the relevant decision point. See `examples/skills/compare-eval-runs/` in the repository.
+
+A reference note describes when it applies, what to do and how to check the result. Citations and validation plans stay in the review record.
+
+| When the decision becomes possible | Directory | Example |
+|---|---|---|
+| From the task or inputs | `experience/task/` | Investigate regressions even if the net score is flat |
+| At a specific step | `experience/stage/` | State paired coverage when writing the conclusion |
+| After an intermediate result or error | `experience/state/` | Resolve duplicate task IDs before counting retries |
+
+Existing flat notes under `experience/` continue to work. Small flat collections retain direct links. With trigger folders, more than 12 automatic index rows or more than 1,400 characters across those rows, TE switches to directory guidance and preserves curated scene links. Search by object or symptom, then read the relevant note. All files remain individually accessible.
+
+In **Evolution → Sessions**, open **Skill file access** in the archived Session. Filter by relative path, call ID, unit ID or action. Expand a row for the thread, version basis and file digest when available. Clients use the managed install ledger. MA uses the recorded bindings and looks up digests only in matching snapshots. TE records search hits, reads and script runs separately. Missing receipts leave adoption unknown.
+
+Planning prioritizes files with a matching content digest and a read or execution receipt. Repeated trials count once per independent task. A Candidate with a `knowledge_delta` shows the old behavior, proposed change, boundary and verification plan. When research cannot identify a unique section, choose the section and preview again before staging. Automatic placement skips ambiguous targets.
+
+During evolution, `search_bundle_files` performs a literal search within the editable snapshot using `prefix`, `query` and `offset`. Matches cannot substitute for a `read_bundle_file` receipt. Check the source, the current file and execution outcomes before making or promoting a change.
 
 ### How TE distinguishes successful practice from repeated trials
 

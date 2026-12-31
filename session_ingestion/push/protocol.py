@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from teamevolver.client.file_access import MAX_EVENTS
+from teamevolver.skill_files import paired_calls, valid_receipt
+
 SESSION_SCHEMA = "teamevolver.agent-session.v2"
 CAPTURE_SOURCES = {"skill-report", "native-trajectory", "trae-hooks", "trae-rollout", "qwenwork-hooks",
                    "qwenwork-journal", "antigravity-hooks", "zcode-journal", "cursor-hooks"}
@@ -11,7 +14,7 @@ CAPTURE_GAPS = {"delegated-trace-unavailable", "tool-result-unattributed", "tool
                 "desktop-completion-unconfirmed"}
 CLIENT_TURN_FIELDS = {"turn_num", "client_turn_id", "timestamp", "prompt_text", "response_text", "tool_calls",
                       "tool_results", "used_skills", "injected_skills", "skill_refs", "context_usage", "models",
-                      "capture", "evolution_eligible"}
+                      "capture", "evolution_eligible", "skill_file_events"}
 THREAD_FIELDS = (CLIENT_TURN_FIELDS - {"client_turn_id", "context_usage", "evolution_eligible"}) | {
     "session_thread_id", "agent_id", "agent_name", "parent_tool_call_id", "parent_session_thread_id", "trace_id",
 }
@@ -58,6 +61,7 @@ def normalize_session_envelope(payload: dict[str, Any]) -> dict[str, Any]:
         raise AgentProtocolError("V2 session turns must be a non-empty list of objects")
     for turn in turns:
         _capture(turn.get("capture"), runtime_type)
+        _file_events(turn)
         if "evolution_eligible" in turn and type(turn["evolution_eligible"]) is not bool:
             raise AgentProtocolError("turn.evolution_eligible must be boolean")
         if "models" in turn and (not isinstance(turn["models"], list) or
@@ -78,6 +82,22 @@ def normalize_session_envelope(payload: dict[str, Any]) -> dict[str, Any]:
             key: value for key, value in {**context, "user_id": user_id}.items() if key != "external_subject"
         },
     }
+
+
+def _file_events(record):
+    if "skill_file_events" not in record:
+        return
+    items = record["skill_file_events"]
+    if not isinstance(items, list) or len(items) > MAX_EVENTS:
+        raise AgentProtocolError("Invalid Skill file event list")
+    if not items:
+        return
+    if not isinstance(record.get("tool_calls"), list) or not isinstance(record.get("tool_results"), list):
+        raise AgentProtocolError("File access requires paired tool results")
+    calls = paired_calls(record)
+    for receipt in items:
+        if not valid_receipt(receipt) or receipt["event_id"] not in calls:
+            raise AgentProtocolError("Invalid or unpaired Skill file event")
 
 
 def _capture(value, runtime_type):
@@ -145,6 +165,7 @@ def _delegated_threads(turn, runtime):
         for field in ("tool_calls", "tool_results", "skill_refs", "used_skills", "injected_skills", "models"):
             if field in item and not isinstance(item[field], list):
                 raise AgentProtocolError("Invalid delegated thread evidence list")
+        _file_events(item)
         _capture(item.get("capture"), str(runtime.get("type", "")).strip().lower())
         seen[item["session_thread_id"]] = {call["id"] for call in item.get("tool_calls", [])
                                            if isinstance(call, dict) and isinstance(call.get("id"), str)}

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from session_ingestion.queries import SessionQueries
 from team_skills.candidates.repository import CandidateRepository, CandidateStateError
-from team_skills.candidates.research_edits import defaults, format_line, insert_edits
+from team_skills.candidates.research_edits import defaults, format_line, insert_edits, placement, similar_instructions
 from team_skills.config import load_skills_config
 from team_skills.evolution.history import candidate_baseline_bundle
 from team_skills.evolution.kernel.helpers import parse_skill_content
@@ -34,7 +34,8 @@ def planned_edits(result, material, files, base, context, sessions, limits):
         return material, files
     selected = linked_methodologies(result, context.get("corroborated_methodologies") or [], sessions)
     allowed = {m["methodology_id"]: [e["session_id"] for e in m["evidence"]] for m in selected}
-    links = []
+    links = {}
+    written = set(base.get("SKILL.md", b"").decode().splitlines())
     # IDs remain the one-based ordinals in the source report, even if a method was omitted.
     for index, row in enumerate(rows, 1):
         method = row.get("methodology_id")
@@ -43,10 +44,12 @@ def planned_edits(result, material, files, base, context, sessions, limits):
         if not row.get("skill_rule") and not all(row.get(k) for k in ("topic", "procedure", "test", "limit")):
             continue
         try:
-            line = format_line(defaults([row])[0])
-            if line in base.get("SKILL.md", b"").decode().splitlines():
+            edit = defaults([row])[0]
+            text = edit["text"]
+            if format_line(edit) in written:
                 continue
-            if rule := next((e for e in links if format_line(e) == line), None):
+            # Match manual previews: different evidence titles can support a single action.
+            if rule := links.get(text):
                 rule["ids"].append(index)
                 rule["sources"].append(row)
                 rule["session_ids"] = list(dict.fromkeys(rule["session_ids"] + allowed[method]))
@@ -57,11 +60,11 @@ def planned_edits(result, material, files, base, context, sessions, limits):
         except SkillLibraryError:
             # Unusable model fields remain advisory. Never silently attribute them to the file.
             continue
-        links.append({**rule, "ids": [index]})
+        links[text] = {**rule, "ids": [index]}
     if links:
         material.update(parse_skill_content(material["name"], files["SKILL.md"].decode()))
         material = attach_bundle_payload(material, files, preserve_entrypoint=True)
-        material["_research_links"] = links
+        material["_research_links"] = list(links.values())
     return material, files
 
 
@@ -144,7 +147,15 @@ async def propose_report(services, tenant, actor, *, job, revision, edits=None, 
                 if identity and (identity.get("version") != version or not identity.get("skill_id")):
                     raise CandidateStateError("候选缺少可核对的 MA 基线")
             findings = report["findings"]
-            changes = edits if edits is not None else defaults(findings)
+            options = []
+            changes = edits
+            if edits is None:
+                changes, options, unresolved = await asyncio.to_thread(placement, current, findings)
+                overlaps = await asyncio.to_thread(similar_instructions, current, changes)
+                if (unresolved or overlaps) and preview is None:
+                    return {"status": "placement", "skill_name": name, "sections": options, "edits": changes,
+                            "overlaps": overlaps,
+                            "findings": len(findings), "changes": len(changes)}
 
             def prepare():
                 files, links = insert_edits(current, findings, edits=changes, report_id=job,
@@ -161,7 +172,7 @@ async def propose_report(services, tenant, actor, *, job, revision, edits=None, 
                        "candidate_revision": live["revision"] if live else 0, "changes": len(links),
                        "findings": len(findings), "pinned": pinned}
             if preview is None:
-                return {**summary, "status": "preview", "edits": changes}
+                return {**summary, "status": "preview", "edits": changes, "sections": options}
             if preview != token:
                 raise CandidateStateError("候选、报告或修改内容已变化，请重新预览")
             async with tx.tenant_tx(tenant) as conn:

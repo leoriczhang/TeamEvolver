@@ -175,7 +175,15 @@ async def submit_validation(conn, services, *, tenant_id: str, candidate_id: str
                     else await SkillLibraryRepository(services.tx).read_version_bundle(
                         conn, item["skill_name"], item["base_version"], local=True,
                     ))
-    lightweight = not plan.get("connection_id") and experience_only(baseline, bundle)
+    notes_only = not plan.get("connection_id") and experience_only(baseline, bundle)
+    # A reviewer may opt into a controlled comparison for one experience file.
+    # Never downgrade that revision's result (including a rejection) on retry or release.
+    review = item.get("evaluation") or {}
+    reviewed_ab = (review.get("candidate_revision") == expected and (
+        review.get("validation_method") == "full_ab"
+        or (review.get("replay") or {}).get("validation_method") == "full_ab"
+    ))
+    lightweight = notes_only and requested_method != "full_ab" and not reviewed_ab
     if mode == "evaluate" and (not lightweight or release_inputs) and (
         lookup := services.extras.get("ma_disabled_replay_connections")
     ):
@@ -186,11 +194,12 @@ async def submit_validation(conn, services, *, tenant_id: str, candidate_id: str
         experience_path(path) and path in bundle for path in changed_paths(baseline, bundle)
     ):
         raise CandidateStateError("Candidates adding experience require a manual publication action")
-    if lightweight and mode == "auto":
-        review = item.get("evaluation") or {}
-        if (review.get("validation_method") != "experience_only"
-                or review.get("candidate_revision") != expected or review.get("recommended_publish") is not True):
-            raise CandidateStateError("Review the experience diff and run lightweight checks before publication")
+    if notes_only and mode == "auto":
+        approved = (full_ab_passed(review.get("replay") or {}) if reviewed_ab
+                    else review.get("validation_method") == "experience_only")
+        if (not approved or review.get("candidate_revision") != expected
+                or review.get("recommended_publish") is not True):
+            raise CandidateStateError("Review the experience diff and validate this revision before publication")
     if not lightweight and not confirmation:
         if requested_method == "candidate_execution":
             raise SkillLibraryError(REPLAY_REQUIRED)
@@ -347,7 +356,8 @@ async def _run_selected_validation(task, services, p):
     bundle = decode_bundle_payload(p["bundle"]) if not confirmation or forced else {}
     baseline = decode_bundle_payload(p["baseline"]) if p.get("baseline") else {}
     plan = p["detail"].get("routing_merge") or {}
-    lightweight = not plan.get("connection_id") and experience_only(baseline, bundle)
+    lightweight = (not plan.get("connection_id") and experience_only(baseline, bundle)
+                   and p.get("validation_method") != "full_ab")
     hands_off = p["actor"] == "evolution" and any(
         experience_path(path) and path in bundle for path in changed_paths(baseline, bundle)
     )
@@ -442,6 +452,8 @@ async def _run_selected_validation(task, services, p):
         "ma_records": p.get("ma_records") or {}, "required_targets": p.get("required_targets") or [],
         "ma_errors": p.get("ma_errors") or {},
     }
+    if p.get("validation_method") == "full_ab":
+        job["validation_method"] = "full_ab"
     source_coverage = job["replay_sampling"] if p.get("release_inputs") else None
     if p.get("source_dataset_id"):
         inputs = await source_evaluation_inputs(task, services, p)
@@ -648,7 +660,8 @@ async def publish_candidate(conn, task, services, p, item, bundle, verdict, *, s
     baseline = decode_bundle_payload(p["baseline"]) if p["baseline"] else {}
     replay = (item.get("evaluation") or {}).get("replay") or {}
     plan = item["detail"].get("routing_merge") or {}
-    lightweight = not plan.get("connection_id") and experience_only(baseline, bundle)
+    lightweight = (not plan.get("connection_id") and experience_only(baseline, bundle)
+                   and replay.get("validation_method") != "full_ab")
     forced = p["mode"] in {"confirm", "force"} and bool(p.get("operator_decision")) and p["actor"] != "evolution"
     # Old callers keep their response shape. New confirmation records use the
     # actual Checklist state instead of a synthetic validation verdict.

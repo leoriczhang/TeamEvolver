@@ -67,6 +67,12 @@ Pass the accepted `job_id` to `GET /api/skill-evolution/jobs/{job_id}/result`. F
 | Verify rollout | Read Candidate details again; for MA also use `GET /api/ma/connections/{connection_id}/releases` and the resource list | Check the origin, validation result, publisher and version. If the result reports a separate `ma.skill` job, read `GET /api/ma/skill-jobs/{job_id}`. For MA, verify each member's bound version. Custom Agents pull and load the version using [`GET /sync/skills`](./04-skill-sync.md). |
 | Restore older content (optional) | `GET /api/skills/{name}/versions` → `POST /api/skills/{name}/rollback?target_version=2` | Replace `2` with the target version. If a Candidate is returned, follow the same evaluation, publication and read-back steps. Creating a rollback Candidate leaves the live version unchanged. |
 
+### Stage research findings
+
+First send `job_id` and the current configuration `revision` to `POST /api/skill-evolution/research/candidate`. If the status is `placement`, choose a unique title from `sections`, review similar lines listed in `overlaps`, and state what action should change. Preserve the source IDs and titles in `edits`, adjust `text` and `section` as needed, then request another preview. Similarity prompts review and cannot overwrite existing rules. Multiple sources can support one edit.
+
+When the status is `preview`, send the same request with the returned `preview` fingerprint to stage a revision. If the Candidate changed, preview again. Staging does not publish the revision.
+
 ## 4. Datasets and Replay results
 
 | Operation | API | Input and confirmation |

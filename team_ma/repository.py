@@ -172,6 +172,18 @@ class MARepository:
             connection_id, kind, after, min(max(1, limit), 100),
         )]
 
+    async def file_manifests(self, conn, connection_id, versions):
+        """Only cached metadata for the exact historical versions, never fetch the current cloud head."""
+        if not versions:
+            return {}
+        rows = await conn.fetch(
+            f"SELECT skill_id,version,metadata->'files' AS files FROM {self.schema}.ma_skill_snapshots "
+            "WHERE connection_id=$1 AND (skill_id,version) IN (SELECT * FROM unnest($2::text[], $3::int[]))",
+            connection_id, [s for s, v in versions], [int(v) for s, v in versions],
+        )
+        return {(r["skill_id"], str(r["version"])): {file["path"]: file for file in unpack(r["files"])}
+                for r in rows if r["files"]}
+
     async def all_resources(self, conn, connection_id, *, kind):
         output, after = [], ""
         for _ in range(20):

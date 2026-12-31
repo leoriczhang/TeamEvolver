@@ -23,6 +23,7 @@ import { fmtTime } from "@/lib/format";
 import { useEffect,useRef,useState } from "react";
 import SessionToolCalls from "./SessionToolCalls";
 import SessionStages from "./SessionStages";
+import SkillFileEvents from "@/features/sessions/components/SkillFileEvents";
 import SessionSkillVersions from "./SessionSkillVersions";
 
 export type SessTab = "detail" | "process";
@@ -384,6 +385,7 @@ function DetailBody({ d, archiveId, initialTurn }: {
         </p>)}
       </div>}
       <SessionSkillVersions rows={Array.isArray(d.skill_versions) ? d.skill_versions : []} />
+      <SkillFileEvents events={d.skill_file_events} />
       {d.system_prompt && (
         <details className="rounded-lg border border-border p-3">
           <summary className="cursor-pointer text-xs font-semibold">查看完整 System Prompt</summary>

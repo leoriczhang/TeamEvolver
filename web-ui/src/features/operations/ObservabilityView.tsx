@@ -12,8 +12,9 @@ import { useEffect,useState } from "react";
 export default function ObservabilityView({ active, user }: { active: boolean; user?: UserProfile | null }) {
   const [form, setForm] = useState<LangfuseTracingConfig>({ enabled: false, host: "", sample_rate: 1, capture_content: true });
   const [busy, setBusy] = useState("");
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    if (active) api<LangfuseTracingConfig>("/api/langfuse-tracing-config").then(setForm).catch(e => toastErr("读取观测配置失败", e.message));
+    if (active) api<LangfuseTracingConfig>("/api/langfuse-tracing-config").then(data => { setForm(data); setLoaded(true); }).catch(e => toastErr("读取观测配置失败", e.message));
   }, [active]);
   async function run(test: boolean) {
     setBusy(test ? "test" : "save");
@@ -34,20 +35,20 @@ export default function ObservabilityView({ active, user }: { active: boolean; u
       toastOk(test ? "观测连接正常" : "全局观测配置已保存");
     } catch (e: any) { toastErr("观测配置操作失败", e.message); } finally { setBusy(""); }
   }
-  const disabled = user?.platform_role !== "platform_admin" || !!busy;
-  return <div className="mx-auto max-w-[1000px] space-y-5 p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold">全局链路观测 Langfuse</h2>
+  const disabled = !loaded || user?.platform_role !== "platform_admin" || !!busy;
+  return <div className="ops-panel space-y-5 p-5">
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold">Langfuse 连接</h2>
       <Pill tone={form.status?.initialized ? "green" : "gray"}>{form.status?.initialized ? "已初始化" : "未初始化"}</Pill></div>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={disabled} checked={form.enabled} onChange={e => setForm({ ...form, enabled: e.target.checked })} />上报进化与团队 Memory 链路</label>
     <div className="grid gap-4 sm:grid-cols-2">
       {(["host", "public_key", "secret_key", "environment", "release"] as const).map(key => <label key={key} className="min-w-0 text-xs">
-        {{ host: "观测 Host", public_key: "Public Key", secret_key: "Secret Key", environment: "Environment", release: "Release" }[key]}
+        {{ host: "服务地址", public_key: "Public Key", secret_key: "Secret Key", environment: "环境", release: "发布版本" }[key]}
         {(key === "secret_key" && form.secret_key_present) || (key === "public_key" && form.public_key_present) ? "（已配置，留空保留）" : ""}
         <Input className="mt-2" type={key.includes("key") ? "password" : "text"} disabled={disabled} value={form[key] || ""} onChange={e => setForm({ ...form, [key]: e.target.value })} />
       </label>)}
-      <label className="text-xs">采样率<Input className="mt-2" type="number" min={0} max={1} step={0.05} disabled={disabled} value={form.sample_rate ?? 1} onChange={e => setForm({ ...form, sample_rate: Number(e.target.value) })} /></label>
+      <label className="text-xs">采样率（0 到 1）<Input className="mt-2" type="number" min={0} max={1} step={0.05} disabled={disabled} value={form.sample_rate ?? 1} onChange={e => setForm({ ...form, sample_rate: Number(e.target.value) })} /></label>
     </div>
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={disabled} checked={!!form.capture_content} onChange={e => setForm({ ...form, capture_content: e.target.checked })} />采集模型输入与输出</label>
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={disabled} checked={!!form.capture_content} onChange={e => setForm({ ...form, capture_content: e.target.checked })} />采集模型输入与输出正文</label>
     <div className="flex flex-wrap gap-2"><Button disabled={disabled} onClick={() => run(false)}><Save className="size-4" />保存全局观测配置</Button>
       <Button variant="outline" disabled={disabled} onClick={() => run(true)}><PlugZap className="size-4" />测试观测连接</Button></div>
   </div>;

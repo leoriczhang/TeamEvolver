@@ -28,6 +28,30 @@ curl --fail-with-body -X POST http://127.0.0.1:52127/ingest_session \
 
 每轮可在 `turns[].models` 上报实际调用记录中的模型名称数组。同一轮使用多个模型时全部列出。会话页汇总各轮模型，详情按轮展示；没有调用证据的轮次显示「未记录」，不会沿用会话级模型或分析模型。
 
+### skill_file_events
+
+主轮与子线程都可以附带 `skill_file_events`，每条轨迹每轮最多 128 项。每项的 `event_id` 对应同一轮或同一子线程中配对的成功工具调用和结果。只传包内相对路径。字段约束见 [Session Schema](../../schemas/agent-session-v2.schema.json)。示例片段如下。
+
+```json
+{
+  "tool_calls": [{"id": "r1", "function": {"name": "Read", "arguments": "{\"path\":\"references/pairing.md\"}"}}],
+  "tool_results": [{"tool_call_id": "r1", "content": "按题号配对", "has_error": false}],
+  "skill_file_events": [{
+    "name": "compare-eval-runs", "skill_id": "skill-01", "version": 2,
+    "event_id": "r1", "path": "references/pairing.md", "kind": "reference",
+    "action": "read", "scope": "excerpt", "basis": "install"
+  }]
+}
+```
+
+`search/match` 表示返回命中，可附 `line`。`read/full` 表示全文匹配，`read/excerpt` 表示未确认全文。`execute/process` 仅用于脚本调用。`basis` 为正文匹配 `content`、安装记录 `install`、挂载快照 `snapshot` 或未知 `unknown`。版本冲突时传 `version: null`，不推定当前版本。
+
+`file_sha256` 对应文件原始字节。`unit_id` 是辅助定位标识。本机连续安装时，路径不变或内容唯一且原样移动可沿用标识。跨设备、分拆、合并、改名同时改写时，不能仅凭标识判定同源。开发客户端只识别受管目录中的可核对访问。未支持的 Shell 表达式、无返回和失败调用可能没有文件事件。启用工具正文省略时仍可上报相对路径与摘要，事件本身不包含匹配的正文或命令。
+
+`GET /api/sessions/{session_id}/content` 同时返回带 `turn` 和 `thread` 的文件访问明细。回执是轨迹线索，不能单独证明方法被采纳。
+
+旧版 MA 归档如果保留了可配对的工具调用和历史挂载，在详情页也能临时还原访问线索。还原不修改原始归档，也不从当前版本补文件摘要。仅返回加载状态的 Skill 调用不记为全文读取。
+
 ### context_usage
 
 通过 [Agent Context](./02-context-workspace.md) 读取内容后，可在对应轮次的 `context_usage` 记录 `context_snapshot_id`、`memory_refs` 和 `skill_refs`。每条引用使用 `context_ref` 和 `operation`（`retrieved`、`injected`、`read` 或 `selected`）。引用需属于当前租户、用户及提供的快照。

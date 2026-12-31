@@ -266,6 +266,9 @@ async def test_agent_and_worker_use_same_bundle_edit_policy(branch, monkeypatch,
         "evidence_classification": {"team_skill": [{"claim": "Record the verification step"}]},
     }
     chat = AsyncMock(side_effect=[
+        json.dumps({"type": "tool_calls", "calls": [
+            {"tool": "read_bundle_file", "args": {"path": path}} for path in (keep, retired)
+        ]}),
         json.dumps({"type": "final", "decision": decision}),
         '{"type":"final","decision":{"action":"skip","rationale":"Deletion is unavailable"}}',
     ])
@@ -273,12 +276,12 @@ async def test_agent_and_worker_use_same_bundle_edit_policy(branch, monkeypatch,
                      config_overrides={"bundle_allow_delete": allow_delete})
 
     if allow_delete:
-        chat.assert_awaited_once()
+        assert chat.await_count == 2
         written = branch.candidates.create.call_args.kwargs["bundle"]
         assert written[keep] == b"# Verified procedure\n"
         assert retired not in written
     else:
-        assert chat.await_count == 2
+        assert chat.await_count == 3
         assert "Bundle file deletion is disabled" in chat.call_args.args[0][-1]["content"]
         branch.candidates.create.assert_not_awaited()
 
@@ -1527,7 +1530,9 @@ async def test_corroborated_research_is_materialized_in_candidate_entry_not_only
     branch.services.extras = {"skill_methodology_miner": AsyncMock(return_value=[method])}
     supported = {"methodology_id": "method-1", "review": "checked", "topic": "首屏",
                  "skill_title": "先做对照", "skill_rule": "保持相同输入，换一组数据后复测。"}
-    research = AsyncMock(return_value=[supported, {**supported, "methodology_id": "other", "skill_rule": "无关建议"}])
+    corroboration = {**supported, "skill_title": "重新对比", "limit": "只适用于可比输入"}
+    unrelated = {**supported, "methodology_id": "other", "skill_rule": "无关建议"}
+    research = AsyncMock(return_value=[supported, unrelated, corroboration])
     monkeypatch.setattr(cycle, "research", research)
     answer = proposal()
     answer["evidence_classification"]["team_skill"] = [
@@ -1537,5 +1542,7 @@ async def test_corroborated_research_is_materialized_in_candidate_entry_not_only
                      config_overrides={"research_enabled": True, "auto_evaluate": False})
     saved = branch.candidates.create.await_args.kwargs
     text = saved["bundle"]["SKILL.md"].decode()
-    assert supported["skill_rule"] in text and "无关建议" not in text
-    assert saved["detail"]["research_links"][0]["sources"] == [supported]
+    assert text.count(supported["skill_rule"]) == 1 and "无关建议" not in text
+    link, = saved["detail"]["research_links"]
+    assert link["sources"] == [supported, corroboration] and link["ids"] == [1, 3]
+    assert corroboration["limit"] not in text

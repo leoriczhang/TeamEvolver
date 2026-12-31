@@ -1,5 +1,21 @@
 import type { BundleDiff,Candidate,StaticValidation } from "@/features/skills/api/client";
 
+export type FileObservation = {
+  state: "absent" | "unknown" | "read" | "execute" | "search";
+  event_id?: string; turn?: number; thread?: string; scope?: string;
+  followup_path?: string; followup_event_id?: string;
+};
+export type FileImpact = {
+  skill_name: string; changed_count: number; reported_count: number;
+  other_inputs?: { candidate: number; baseline: number; tie: number; undetermined: number };
+  cases: Array<{
+    case_id: string;
+    origin: "historical" | "overlap" | "reused_input" | "other_session" | "source" | "unknown";
+    files: Array<{ path: string; baseline: FileObservation; candidate: FileObservation;
+      signal: "combined" | "uncontrolled" | "unobserved" | "baseline" | "candidate" | "tie" }>;
+  }>;
+};
+
 export interface EvalResult {
   status?: string;
   candidate_revision?: number;
@@ -10,6 +26,7 @@ export interface EvalResult {
   summary_only?: boolean;
   replay_details_omitted?: boolean;
   replay?: {
+    file_impact?: FileImpact;
     validation_method?: "experience_review" | "experience_only" | "candidate_execution" | "full_ab";
     baseline_mode?: "original_session";
     validation_scope?: string;

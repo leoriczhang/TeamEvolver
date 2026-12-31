@@ -9,6 +9,8 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from teamevolver.prompts.shared.skill_writing import SKILL_WRITING
+
 from .repository import digest
 from .research_events import _decode, _field, proposed_findings
 from .research_inputs import clean
@@ -39,7 +41,7 @@ COLLECT = """任务阶段 COLLECT。只处理当前 question。结合 alternativ
 用短而精确的引文。每项建议都填入当前 question 的 methodology_id。缺少私有材料不能靠外部搜索补足。
 搜索摘要只用于定位，须用 web_fetch 读原文。quote 是该 URL 本轮成功回执中的连续原文，空白合并后 16–160 字符。
 visual 必须是本轮实际提供的画面，注明位置或时点。reference 和 visual 只允许指定网址。读不到不得猜测。
-procedure 写可执行步骤，limit 写不适用条件，test 用新样本比较原做法与改法，给出会判失败的观察。
+procedure 直接写出做法，影响操作的条件随步骤说明。limit 单独说明适用边界，test 用新样本比较效果。
 可做文字顺序或内容实验时给出 trial（否则省略），用同一新任务制作真实的两份文字小样，checks 用 before、
 contains 或 absent，before 必须提供 b。改版必须通过所有检查且至少改善一项。不要声称已经运行实际作品。
 没有可靠证据时返回空数组和具体缺口。
@@ -74,9 +76,13 @@ SYNTHESIZE = """任务阶段 SYNTHESIZE。只使用 reviewed 中已经过复核�
 先回到首轮任务和用户纠正，逐题比较，不要让最后一个子问题淹没原始目标。每道题的 reviewed_ids
 指向已复核材料。每道有材料的题须选择至少一条有价值的建议，或在 deferred 按题号给出暂缓理由。
 去掉重复，跨题按价值排序，优先直接解决用户纠正的建议。不能引入新事实、来源或方法。禁止声称已通过回放。
-每条入选建议另外写可直接加入 SKILL.md 的简短操作规则，明确适用场景、动作和失败检查，禁止论文介绍、
-网页原文、链接、代码和案例专有名词。多条依据支持同一操作时复用完全相同的 skill_title 和 skill_rule。
-返回 {"selection":[{"id":1,"rationale":"采用原因和验证办法","skill_title":"操作标题","skill_rule":"条件、做法和验收"}],
+把采用理由、局限和验证方案写在 rationale 或 decision。skill_title 和 skill_rule 会直接进入 SKILL.md。
+如果 skill_outline 有唯一适用的操作章节，把含井号的标题原样填入 skill_section。无法定位时留空，不猜章节。
+把会改变动作的限制写进 skill_rule，不能依赖审阅者才能看到的说明。
+用自己的话写一条具体做法，多条证据指向同一操作时复用相同的标题和正文。只有提醒而没有新做法时暂缓。
+""" + SKILL_WRITING + """
+返回 {"selection":[{"id":1,"rationale":"采用原因和验证办法","skill_section":"原有章节标题",
+"skill_title":"简短动作","skill_rule":"下一次怎样做"}],
 "deferred":[{"question_id":2,"reason":"该题所有建议均暂缓的具体原因"}],
 "decision":"跨题概括先改什么、暂缓什么和原因，标明风险"}。id 仅引用 reviewed 编号，不要照抄示例。
 每个理由在300字内，decision 500字内。"""
@@ -208,6 +214,8 @@ def decode_output(study, message):
                     and (why := _field(item, "rationale", 350))):
                 title, rule = _field(item, "skill_title", 80), _field(item, "skill_rule", 350)
                 edit = {"skill_title": title, "skill_rule": rule} if title and rule else {}
+                if edit and (section := _field(item, "skill_section", 140)):
+                    edit["skill_section"] = section
                 chosen.setdefault(index, {"id": index, "why": why, "edit": edit})
         if raw["selection"] and not chosen:
             raise ValueError("invalid study references")

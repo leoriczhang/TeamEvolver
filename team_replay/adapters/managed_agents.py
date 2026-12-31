@@ -672,6 +672,7 @@ class ManagedAgentsSession:
                 if key in root_config
             }, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
             "skills": copy.deepcopy(actual_agent.get("skills") or []),
+            "skill_mounts": copy.deepcopy(replacement),
             "materials": material_proofs,
             **({"online_skill_versions": self.record["live_skill_versions"]}
                if "live_skill_versions" in self.record else {}),

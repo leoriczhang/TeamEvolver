@@ -101,6 +101,11 @@ def _established_title(markdown):
     return experience_title(markdown) if headings and not set(headings) & _GENERIC else ""
 
 
+def _trigger_root(path):
+    directory = path.rpartition("/")[0] + "/"
+    return directory if directory in ("experience/task/", "experience/stage/", "experience/state/") else ""
+
+
 def _topic_plans(groups, paths, established, repeated):
     plans, seen = [], set()
     for group in groups:
@@ -130,6 +135,8 @@ def _topic_plans(groups, paths, established, repeated):
     result = []
     for title, members, rename in plans:
         ids = [i for i in paths if i in members]
+        if len({_trigger_root(paths[i]) for i in ids} - {""}) > 1:
+            continue  # Same titles at different decision points must stay individually discoverable.
         titles = {established[i] for i in ids if established.get(i)}
         # A single existing topic is a stable anchor. When joining two existing
         # topics, either old title may cover only one branch of the new article.
@@ -353,10 +360,16 @@ def apply_experience_topics(bundle, groups, limits):
             raise MethodologyOutputError("Topic title is repeated or exceeds the file size limit")
         titles.add(title.casefold())
         seen.update(paths)
-        default = experience_filename(title, set())
+        roots = {_trigger_root(p) for p in paths} - {""}
+        if len(roots) > 1:
+            raise MethodologyOutputError("不同触发时机的参考经验应分别保留")
+        directory = next(iter(roots), "experience/")
+        default = experience_filename(title, set(), directory=directory)
         if default in bundle and default not in paths:
             raise MethodologyOutputError("Include the existing Topic when updating its title")
-        dest = default if default in paths else experience_filename(title, set(bundle) | set(result))
+        dest = default if default in paths else experience_filename(
+            title, set(bundle) | set(result), directory=directory,
+        )
         for path in paths:
             result.pop(path)
             if path != dest:

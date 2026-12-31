@@ -37,6 +37,7 @@ from team_skills.evolution.agent.contract import (
 from team_skills.evolution.agent.tools import ToolContext, ToolRegistry, build_protocol_appendix
 from team_skills.evolution.experience.recurrence import CONTEXT_KEY, cites_recurrence
 from team_skills.evolution.kernel.enums import DecisionAction
+from team_skills.evolution.knowledge_units import delta_errors
 from team_skills.evolution.session_processing import supports_method, task_groups
 from teamevolver.evidence import MODEL_EVIDENCE_BYTES, bounded_evidence, byte_size, dumps
 from teamevolver.prompts.skills.agent import (
@@ -654,7 +655,7 @@ async def run_skill_agent(
         if (not errors and stage != "merge"
                 and normalized.get("action") not in {DecisionAction.SKIP, DecisionAction.MERGE}):
             errors = (_unsupported_claims(normalized, methods, ctx, limited=limited, researched=researched)
-                      or _unread_experiences(normalized, recurring, ctx))
+                      or _unread_experiences(normalized, recurring, ctx) or delta_errors(normalized, ctx))
             evidence_rejected |= bool(errors)
         if not errors:
             finalized, errors = _accept_final(normalized, ctx, stage)
@@ -678,6 +679,7 @@ async def run_skill_agent(
 
     fallback = _best_effort(stage, skill_name, ctx, plan_record)
     if (fallback and not evidence_rejected
+            and not delta_errors(fallback, ctx)
             and not _unsupported_claims(fallback, methods, ctx, limited=limited, researched=researched)
             and not _unread_experiences(fallback, recurring, ctx)):
         return {**fallback, "agent_audit": audit}

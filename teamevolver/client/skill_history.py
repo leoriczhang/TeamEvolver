@@ -45,7 +45,45 @@ def close_install(profile, target, receipt, document, ended):
     path = _path(profile)
     history = read_json(path, {})
     record = {k: receipt[k] for k in ("skill_id", "name", "local_name", "version", "installed_at") if k in receipt}
+    if receipt.get("file_manifest"):
+        record["file_manifest"] = receipt["file_manifest"]
     record.update(document_hashes(document), removed_at=ended)
     prior = history.get(str(target), [])
     history[str(target)] = [*prior, record][-MAX_PER_PATH:]
     atomic_json(path, history)
+
+
+def file_manifest(skill_id, files, previous=None):
+    """Carry identity through edits and unambiguous byte-identical moves, never a guessed split."""
+    from collections import Counter
+
+    from .file_access import file_kind, unit_id
+
+    previous = previous or {}
+    entries = {}
+    for path, data in files.items():
+        if not file_kind(path):
+            continue
+        item = {"sha256": hashlib.sha256(data).hexdigest()}
+        if len(data) <= 512_000 and b"\x00" not in data:
+            item.update(document_hashes(data))
+        entries[path] = item
+    counts = Counter(item["sha256"] for item in entries.values())
+    old_counts = Counter(item["sha256"] for item in previous.values())
+    removed = {entry["sha256"]: entry for path, entry in previous.items() if path not in entries}
+    retained = set()
+    for path, item in entries.items():
+        old = previous.get(path)
+        sha = item["sha256"]
+        if not old and counts[sha] == old_counts[sha] == 1:
+            old = removed.get(sha)
+        if old and old.get("unit_id"):
+            item["unit_id"] = old["unit_id"]
+            retained.add(item["unit_id"])
+    for path, item in entries.items():
+        if "unit_id" not in item:
+            value = unit_id(skill_id, path)
+            if value in retained:  # The original path has been re-used after a move.
+                value = unit_id(skill_id, path + "\0" + item["sha256"])
+            item["unit_id"] = value
+    return entries

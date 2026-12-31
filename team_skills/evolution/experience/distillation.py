@@ -229,7 +229,9 @@ async def distill_batches(llm, *, name, published, sources, evidence_key, prompt
 
     async def review(batch):
         selected = {row["id"]: signals[row["id"]] for row in batch}
-        payload = {**published_context(name, known), evidence_key: batch}
+        priority = {event["path"] for row in batch for event in row.get("skill_file_events", [])
+                    if event.get("name") == name and event.get("action") == "read" and event.get("path")}
+        payload = {**published_context(name, known, priority=priority), evidence_key: batch}
         if any(r.get("trace_coverage") for r in batch):
             payload["evidence_limits"] = (
                 "缺失的工具记录不能由推测补齐。点名或读取不证明版本、执行或成功。仅将用户纠正用于适用边界、"
@@ -297,16 +299,22 @@ def opening_user_requests(sessions):
             for s in sessions if (turns := experience_user_inputs(s)) and turns[0]["turn"] == 1}
 
 
-def published_context(name, published):
+def published_context(name, published, *, priority=()):
     notes = {}
-    for path, data in sorted(published.items()):
-        if not experience_path(path):
+    selected = {path for path in published if experience_path(path)}
+    remaining = 24_000
+    for path in sorted(selected, key=lambda p: (p not in priority, p)):
+        data = published[path]
+        snippet = data.decode("utf-8", errors="replace")[:1200]
+        if len(path) + len(snippet) > remaining:
             continue
-        notes[path] = data.decode("utf-8", errors="replace")[:1200]
+        notes[path] = snippet
+        remaining -= len(path) + len(snippet)
     return {
         "skill": name,
         "skill_md": published["SKILL.md"].decode("utf-8", errors="replace")[:36000],
         "existing_notes": notes,
+        **({"omitted_note_count": len(selected) - len(notes)} if len(notes) < len(selected) else {}),
     }
 
 
@@ -346,7 +354,11 @@ def render_notes(published, sources, signals, proposed, quotes, *, track_recurre
             previous_keys = by_body[body]["signal_ids"]
             previous_keys.extend(key for key in keys if key not in previous_keys)
             continue
-        path = experience_filename(title, used)
+        trigger = row.get("trigger")
+        if trigger is not None and trigger not in ("task", "stage", "state"):
+            continue
+        directory = f"experience/{trigger}/" if trigger else "experience/"
+        path = experience_filename(title, used, directory=directory)
         seen.add(body)
         by_body[body] = {"path": path, "markdown": markdown, "sources": refs, "signal_ids": keys}
         result.append(by_body[body])

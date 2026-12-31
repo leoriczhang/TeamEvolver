@@ -3,10 +3,10 @@
 import { api } from "@/api/client";
 import AuditView from "@/features/skills/AuditView";
 import "@testing-library/jest-dom/vitest";
-import { act,cleanup,fireEvent,render,screen,within } from "@testing-library/react";
+import { act,cleanup,fireEvent,render,screen } from "@testing-library/react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
-vi.mock("@/api/client", () => ({ api: vi.fn() }));
+vi.mock("@/api/client", () => ({ api: vi.fn(), getActiveTenantId: () => "test" }));
 const mockedApi = vi.mocked(api);
 
 const completedCycle = {
@@ -32,9 +32,13 @@ const completedCycle = {
 };
 
 function expectStat(label: string, value: number) {
-  const card = screen.getByText(label).parentElement;
-  expect(card).not.toBeNull();
-  expect(within(card!).getByText(String(value), { exact: true })).toBeVisible();
+  expect(screen.getByLabelText("进化记录统计")).toHaveTextContent(
+    label === "任务" ? `${value} 条任务` : `${label} ${value}`,
+  );
+}
+
+function expandTask() {
+  fireEvent.click(screen.getByRole("button", {expanded: false}));
 }
 
 describe("AuditView", () => {
@@ -45,19 +49,21 @@ describe("AuditView", () => {
     mockedApi.mockResolvedValue({ reachable: true, cycles: [completedCycle] });
     render(<AuditView active />);
 
-    expect(await screen.findByText("knowledge-15001")).toBeVisible();
+    expect(await screen.findByText(/knowledge-15001/)).toBeVisible();
+    expect(screen.queryByText(completedCycle.command_id)).toBeNull();
+    expandTask();
     expect(screen.getByText("knowledge-15002")).toBeVisible();
     expect(screen.getByText(completedCycle.command_id, { exact: false })).toBeVisible();
     expect(document.body).toHaveTextContent(new Date(completedCycle.created_at).toLocaleString("zh-CN", { hour12: false }));
     expect(document.body).toHaveTextContent(new Date(completedCycle.finished_at).toLocaleString("zh-CN", { hour12: false }));
-    expectStat("周期数", 1);
+    expectStat("任务", 1);
     expectStat("涉及会话", 9);
-    expectStat("排队候选", 0);
+    expectStat("生成候选", 0);
     expect(screen.getByText(/9 会话 \/ 2 技能组/)).toBeVisible();
     expect(screen.getAllByText("跳过", { exact: true })).toHaveLength(2);
-    expect(screen.getByText(/不同用户.*不足/)).toBeVisible();
+    expect(screen.getByText("不同用户数不足")).toBeVisible();
     expect(screen.getByText(/独立会话 2 \/ 最少 2.*不同用户 1 \/ 最少 2/)).toBeVisible();
-    expect(screen.getByText(/不同.*Session.*不足|不同会话.*不足/)).toBeVisible();
+    expect(screen.getByText("独立会话数不足")).toBeVisible();
     expect(screen.queryByText(/planner 判断当前 Skill 无需优化/)).not.toBeInTheDocument();
   });
 
@@ -71,6 +77,8 @@ describe("AuditView", () => {
       return Promise.resolve(settings);
     });
     render(<AuditView active canManage />);
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name:"证据门槛"}));
     const sessions = await screen.findByRole("spinbutton", { name: "最少独立会话数" });
     const users = screen.getByRole("spinbutton", { name: "最少不同用户数" });
     const save = screen.getByRole("button", { name: "保存门槛" });
@@ -85,6 +93,7 @@ describe("AuditView", () => {
     expect(JSON.parse(String(request?.[1]?.body))).toEqual({
       revision: 7, evolve: { min_group_sessions: 3, min_group_users: 1 },
     });
+    fireEvent.click(screen.getByText("已跳过"));
     expect(screen.getByText(/独立会话 2 \/ 最少 2.*不同用户 1 \/ 最少 2/)).toBeVisible();
   });
 
@@ -106,11 +115,13 @@ describe("AuditView", () => {
     });
     render(<AuditView active />);
 
-    expect(await screen.findByText("knowledge-15001")).toBeVisible();
+    expect(await screen.findByText(/knowledge-15001/)).toBeVisible();
     expectStat("涉及会话", 4);
-    expectStat("排队候选", 1);
+    expectStat("生成候选", 1);
     expect(screen.getByText(/4 会话 \/ 1 技能组/)).toBeVisible();
-    expect(screen.getByText("candidate-15001-r2", { exact: false })).toBeVisible();
+    expect(screen.getByRole("link", {name: "查看候选 r2"})).toHaveAttribute(
+      "href", "?view=candidates&candidate=candidate-15001-r2&tenant=test");
+    expandTask();
     expect(screen.getByText("Clarify the brand positioning example.")).toBeVisible();
     expect(screen.queryByText("无变更", { exact: true })).not.toBeInTheDocument();
   });
@@ -125,11 +136,13 @@ describe("AuditView", () => {
     });
     render(<AuditView active />);
 
-    expect(await screen.findByText("legacy-skill")).toBeVisible();
-    expectStat("周期数", 1);
+    expect(await screen.findByText(/legacy-skill/)).toBeVisible();
+    expandTask();
+    expectStat("任务", 1);
     expectStat("涉及会话", 3);
     expectStat("上传技能", 1);
-    expectStat("排队候选", 0);
+    expectStat("生成候选", 0);
+    fireEvent.click(screen.getByText("来源会话（1）"));
     expect(screen.getByText("legacy-session")).toBeVisible();
     expect(screen.getByText("Legacy audit evidence.")).toBeVisible();
   });
@@ -145,12 +158,73 @@ describe("AuditView", () => {
     });
     render(<AuditView active />);
 
-    expect(await screen.findByText("knowledge-15001")).toBeVisible();
-    expectStat("周期数", 1);
+    expect(await screen.findByText(/knowledge-15001/)).toBeVisible();
+    expectStat("任务", 1);
     expectStat("涉及会话", 9);
-    expectStat("排队候选", 0);
+    expectStat("生成候选", 0);
     expect(screen.queryByText(/ov-bootstrap:directory-check/)).not.toBeInTheDocument();
     expect(screen.queryByText(/model-test:connection-check/)).not.toBeInTheDocument();
+  });
+
+  it("distinguishes skipped merges, staged candidates and dependency checks and filters their reasons", async () => {
+    const onLogs = vi.fn();
+    mockedApi.mockResolvedValue({ cycles: [
+      { command_id: "routing:auto:one", result: { status: "no_merge", target: "delivery",
+        reason: "文档编辑仍需独立入口", sources: ["writing", "slides"] } },
+      { command_id: "routing:new", result: { status: "candidate", candidate_id: "review-1" } },
+      { command_id: "routing:peers:two", result: { status: "partial", peers: [
+        { name: "first", status: "staged", candidate_id: "review-2", revision: 3 },
+        { name: "second", status: "compatible_draft", candidate_id: "review-3", revision: 2 },
+        { name: "docs", status: "blocked", reason: "与其他变更冲突" },
+      ] } },
+    ] });
+    render(<AuditView active onOpenTaskLogs={onLogs} />);
+    expect(await screen.findByText("自动归并")).toBeVisible();
+    expect(screen.getByText("未归并")).toBeVisible();
+    expect(screen.getByText("文档编辑仍需独立入口")).toBeVisible();
+    expect(screen.getByText("生成 1 个归并候选")).toBeVisible();
+    expect(screen.getByText("部分完成")).toBeVisible();
+    expect(screen.getByText("检查 3 个技能 · 生成 1 个联动候选 · 1 个受阻")).toBeVisible();
+    expectStat("生成候选", 2);
+    expect(screen.queryByText(/未生成候选|0 会话/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("执行状态"), {target: {value: "attention"}});
+    expect(screen.queryByText("自动归并")).toBeNull();
+    fireEvent.click(screen.getByText("查执行日志"));
+    expect(onLogs).toHaveBeenCalledWith("routing:peers:two");
+    expandTask();
+    expect(screen.getByText("已有兼容候选")).toBeVisible();
+    expect(screen.getByRole("link", {name: "查看候选 r2"})).toHaveAttribute("href", "?view=candidates&candidate=review-3&tenant=test");
+    fireEvent.click(screen.getByText("清空筛选"));
+    fireEvent.change(screen.getByLabelText("任务类型"), {target: {value: "merge"}});
+    expectStat("任务", 2);
+    fireEvent.change(screen.getByRole("searchbox"), {target: {value: "独立入口"}});
+    expectStat("任务", 1);
+    expect(screen.getByText("自动归并")).toBeVisible();
+    expect(mockedApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains exact server session filtering and marks empty responses as pending", async () => {
+    mockedApi.mockImplementation(path => path.startsWith("/history?")
+      ? Promise.resolve({cycles: [{command_id:"evolve:retry:1", result:{}}]})
+      : Promise.resolve({status:"running"}));
+    render(<AuditView active />);
+    expect(await screen.findByText("进化重试")).toBeVisible();
+    expect(screen.getByText("运行中")).toBeVisible();
+    expect(screen.queryByText("未生成候选")).toBeNull();
+    fireEvent.change(screen.getByLabelText("搜索范围"), {target:{value:"session"}});
+    fireEvent.change(screen.getByRole("searchbox"), {target:{value:" a/b "}});
+    fireEvent.click(screen.getByRole("button", {name:"查询"}));
+    expect(await screen.findByText("运行中")).toBeVisible();
+    expect(mockedApi).toHaveBeenCalledWith("/history?limit=50&session_id=a%2Fb");
+  });
+
+  it("does not confuse a failed history request with empty results", async () => {
+    mockedApi.mockRejectedValueOnce(new Error("服务不可用")).mockResolvedValue({cycles: []});
+    render(<AuditView active />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("服务不可用");
+    expect(screen.queryByText("暂无进化记录")).toBeNull();
+    fireEvent.click(screen.getByText("刷新"));
+    expect(await screen.findByText("暂无进化记录")).toBeVisible();
   });
 
   it("refreshes a running task until the persisted result arrives and then stops polling", async () => {
@@ -176,10 +250,10 @@ describe("AuditView", () => {
     expect(historyReads).toBe(1);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-    expect(screen.getByText("已完成 · 全部分组跳过")).toBeVisible();
-    expect(screen.getByText("knowledge-15001")).toBeVisible();
+    expect(screen.getByText("2 个分组全部跳过")).toBeVisible();
+    expect(screen.getByText(/knowledge-15001/)).toBeVisible();
     expectStat("涉及会话", 9);
-    expectStat("排队候选", 0);
+    expectStat("生成候选", 0);
     expect(historyReads).toBe(2);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
@@ -209,10 +283,11 @@ describe("AuditView", () => {
     expect(historyReads).toBe(2);
 
     await act(async () => { finishPoll({ cycles: [completedCycle] }); });
-    expect(screen.getByText("已完成 · 全部分组跳过")).toBeVisible();
+    expect(screen.getByText("2 个分组全部跳过")).toBeVisible();
     expectStat("涉及会话", 9);
-    expect(screen.getByText(/不同用户.*不足/)).toBeVisible();
-    expect(screen.getByText(/不同.*Session.*不足|不同会话.*不足/)).toBeVisible();
+    expandTask();
+    expect(screen.getByText("不同用户数不足")).toBeVisible();
+    expect(screen.getByText("独立会话数不足")).toBeVisible();
 
     await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
     expect(historyReads).toBe(2);
@@ -232,7 +307,7 @@ describe("AuditView", () => {
     await act(async () => {});
 
     expect(screen.getByText(label, { exact: true })).toBeVisible();
-    expect(screen.getByText(/任务错误：UPSTREAM_UNAVAILABLE/)).toBeVisible();
+    expect(screen.getByText(/任务错误 · UPSTREAM_UNAVAILABLE/)).toBeVisible();
     expect(screen.queryByText(/已完成 ·/)).not.toBeInTheDocument();
     expect(screen.queryByText(/0 会话 \/ 0 技能组/)).not.toBeInTheDocument();
 
@@ -248,6 +323,7 @@ describe("AuditView", () => {
     render(<AuditView active />);
 
     expect(await screen.findByText("状态待确认", { exact: true })).toBeVisible();
+    expandTask();
     expect(screen.getByText(completedCycle.command_id, { exact: false })).toBeVisible();
     expect(screen.queryByText("运行中", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByText(/已完成 ·/)).not.toBeInTheDocument();
@@ -259,7 +335,7 @@ describe("AuditView", () => {
     expect(mockedApi).not.toHaveBeenCalled();
 
     view.rerender(<AuditView active />);
-    expect(await screen.findByText("knowledge-15001")).toBeVisible();
+    expect(await screen.findByText(/knowledge-15001/)).toBeVisible();
     expect(mockedApi).toHaveBeenCalledTimes(1);
 
     view.rerender(<AuditView active={false} />);

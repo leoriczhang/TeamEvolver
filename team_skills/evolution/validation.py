@@ -13,6 +13,7 @@ from team_replay.config import DEFAULT_REPLAY_CONFIG
 from team_replay.contracts import skill_replay_spec
 from team_replay.datasets.candidate_selection import dataset_groups
 from team_replay.datasets.historical import is_historical
+from team_replay.file_trace import file_impact
 from team_replay.historical import HistoricalReplayPending, waiting_result
 from team_replay.policy import select_replay_cases
 from team_replay.runner import aggregate_results
@@ -40,7 +41,9 @@ class TrueReplayValidator:
             "max_interactions", config.get("replay_max_interactions", DEFAULT_REPLAY_CONFIG["max_interactions"]),
         ))})
         if not spec.cases:
-            return {"verdict": "inconclusive", "runtime_gate": {"status": "inconclusive"}}
+            return {"verdict": "inconclusive", "runtime_gate": {"status": "inconclusive"},
+                    "validation_method": job.get("validation_method", "full_ab"), "ab_completed": 0,
+                    "ab_verdict": "not_run", "reason": "No eligible replay case"}
         saved = dict(cached or {})
         targets_by_case = job.get("ma_records") or {}
         concurrency = config.get("concurrency")
@@ -259,6 +262,7 @@ class TrueReplayValidator:
         else:
             verdict = summary.get("verdict") or "inconclusive"
         return {
+            **({"file_impact": impact} if (impact := file_impact(job, spec.cases, by_case)) else {}),
             **summary, "verdict": verdict, "accepted": verdict == "accept", "runtime_gate": gate,
             "reason": ({"accept": "Selected Candidate checklist satisfied",
                         "reject": "Selected Candidate violated execution rules",

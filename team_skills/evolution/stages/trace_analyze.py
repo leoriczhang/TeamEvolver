@@ -214,7 +214,7 @@ def build_trace_payload(
                 ) if key in child}
                 for child in evidence["agent_threads"]
             ]
-        for key in ("tool_calls", "tool_results", "tool_observations", "used_skills", "skill_refs",
+        for key in ("tool_calls", "tool_results", "tool_observations", "used_skills", "skill_refs", "skill_file_events",
                     "agent_threads", "delegation_events", "session_thread_id", "agent_name",
                     "parent_trace_id", "parent_turn_num", "parent_tool_call_id", "event_ids", "capture"):
             if evidence.get(key):
@@ -285,7 +285,7 @@ def _build_results(
                 "analyzed_at": analyzed_at,
                 **{key: turn[key] for key in (
                     "session_thread_id", "agent_name", "parent_trace_id", "parent_turn_num",
-                    "used_skills", "skill_refs",
+                    "used_skills", "skill_refs", "skill_file_events",
                 ) if turn.get(key)},
             }
         )

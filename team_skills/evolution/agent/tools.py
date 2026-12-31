@@ -36,6 +36,7 @@ from teamevolver.prompts.skills.agent import (
 from teamevolver.prompts.skills.agent import (
     TOOL_DOCS as _TOOL_DOCS,
 )
+from teamevolver.skill_files import access_hints
 
 # Per-part read caps (chars). Effect first, but bounded so one runaway
 # observation cannot blow the context window.
@@ -190,6 +191,7 @@ async def _tool_read_session(ctx: ToolContext, args: dict) -> dict:
         "session_id": session_id,
         "part": part,
         "content": text,
+        **({"skill_file_events": hints} if (hints := access_hints(session, limit=32, budget=4800)) else {}),
         "truncated": truncated,
         "source_contract": contract,
     }
@@ -250,9 +252,39 @@ async def _tool_read_skill(ctx: ToolContext, args: dict) -> dict:
         out["note"] += " published_skill_md 是发布时的基线。content 中尚未发布的改动不构成现行规则。"
     if ctx.editable_files:
         out["editable_files"] = {
-            path: len(text) for path, text in sorted(ctx.editable_files.items())
+            path: len(ctx.editable_files[path]) for path in sorted(ctx.editable_files)[:32]
         }
+        if len(ctx.editable_files) > 32:
+            out.update(editable_count=len(ctx.editable_files), lookup="search_bundle_files")
     return out
+
+
+async def _tool_search_bundle_files(ctx: ToolContext, args: dict) -> dict:
+    """Literal search on the read-only, already scoped snapshot. Search is not a read receipt."""
+    query, prefix = args.get("query", ""), args.get("prefix", "")
+    offset = args.get("offset", 0)
+    if (not isinstance(query, str) or not isinstance(prefix, str) or len(query) > 160 or len(prefix) > 512
+            or not (query.strip() or prefix.strip()) or type(offset) is not int or offset < 0):
+        return {"ok": False, "error": "提供查询词或目录前缀，并使用非负整数 offset"}
+    term = query.strip().casefold()
+    matches = []
+    for path, content in sorted(ctx.editable_files.items()):
+        if not path.startswith(prefix.strip()):
+            continue
+        if not term:
+            matches.append({"path": path, "chars": len(content)})
+            continue
+        for i, line in enumerate(content.splitlines(), 1):
+            pos = line.casefold().find(term)
+            if pos >= 0:
+                matches.append({"path": path, "line": i, "excerpt": line[max(0, pos-64):pos+len(term)+96]})
+                break
+        else:
+            if term in path.casefold():
+                matches.append({"path": path, "chars": len(content)})
+    end = offset + 12
+    return {"ok": True, "hits": matches[offset:end], "total": len(matches),
+            **({"next_offset": end} if end < len(matches) else {})}
 
 
 async def _tool_read_bundle_file(ctx: ToolContext, args: dict) -> dict:
@@ -261,7 +293,7 @@ async def _tool_read_bundle_file(ctx: ToolContext, args: dict) -> dict:
         return {
             "ok": False,
             "error": f"该路径不可编辑或不存在：{path}",
-            "available": sorted(ctx.editable_files),
+            "available": sorted(ctx.editable_files)[:32],
         }
     ctx.read_bundle_paths.add(path)
     return {"ok": True, "path": path, "content": ctx.editable_files[path]}
@@ -393,6 +425,7 @@ _STAGE_TOOLS: dict[str, list[str]] = {
         "search_sessions",
         "read_skill",
         "read_bundle_file",
+        "search_bundle_files",
         "propose_edits",
         "check_generalization",
     ],
@@ -418,6 +451,7 @@ class ToolRegistry:
             "search_sessions": _tool_search_sessions,
             "read_skill": _tool_read_skill,
             "read_bundle_file": _tool_read_bundle_file,
+            "search_bundle_files": _tool_search_bundle_files,
             "read_library_skill": _tool_read_library_skill,
             "read_candidate": _tool_read_candidate,
             "propose_edits": _tool_propose_edits,

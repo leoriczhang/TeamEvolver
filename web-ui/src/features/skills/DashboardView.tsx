@@ -234,7 +234,7 @@ export default function DashboardView({
     <div className="workspace-page overview-page">
       {mode === "sessions" && <>
       <div className="workspace-tools">
-        <Button variant="outline" size="sm" onClick={() => onNavigate?.("filter-audit")}>过滤审计</Button>
+        {canManage && <Button variant="outline" size="sm" onClick={() => onNavigate?.("filter-audit")}>会话过滤</Button>}
         <Button variant="outline" size="sm" onClick={sessions.reload}>刷新</Button>
       </div>
       {datasetSelection && <DatasetSelectionDialog

@@ -15,6 +15,7 @@ from typing import Any
 
 from session_ingestion.skill_versions import turn_records, used_skill_names
 from team_skills.evolution.kernel.helpers import compact_tool_calls, compact_tool_observations
+from teamevolver.skill_files import access_hints
 
 logger = logging.getLogger(__name__)
 
@@ -272,6 +273,8 @@ def _build_session_payload(session: dict) -> dict[str, Any]:
                     "parent_tool_call_id", "used_skills"):
             if t.get(key):
                 interaction[key] = t[key]
+        if hints := access_hints({"turns": [t]}):
+            interaction["skill_file_events"] = hints
         if t.get("skill_refs"):
             interaction["skill_refs"] = [
                 {key: value for key, value in ref.items() if key != "event_ids"}

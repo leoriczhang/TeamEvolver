@@ -75,7 +75,9 @@ PLAN_SCHEMA = (
 
 EVIDENCE_SCHEMA = (
     '"evidence_classification": {"team_skill": [{"claim": "...", "supporting_session_ids": ["..."], '
-    '"causal_link": "...", "methodology_id": "<仅在引用结构化方法时填写>"}], "user_memory": [], '
+    '"causal_link": "...", "methodology_id": "<仅在引用结构化方法时填写>", '
+    '"knowledge_delta": {"operation": "refine", "paths": ["SKILL.md"], "before": "原做法", '
+    '"after": "预期行为", "check": "可观察的验证", "boundary": "适用限制"}}], "user_memory": [], '
     '"task_requirement": [], "agent_runtime": [], "insufficient_evidence": []}'
 )
 
@@ -91,6 +93,11 @@ TOOL_DOCS = {
     "read_skill": (
         """- {"tool": "read_skill", "args": {}}
   读取当前（含已暂存编辑的）skill 正文——byte-exact。propose_edits 的 old_string/anchor 必须从这份正文逐字节复制。同时列出可编辑 bundle 文件。"""
+    ),
+    "search_bundle_files": (
+        """- {"tool": "search_bundle_files", "args": {"query": "字幕", "prefix": "experience/", "offset": 0}}
+  在本轮可编辑的文件路径和正文中按字面搜索。query 或 prefix 至少给一个，按 next_offset 翻页。
+  命中仅用于定位，改动或晋升前仍须用 read_bundle_file 核对正文。"""
     ),
     "read_bundle_file": (
         """- {"tool": "read_bundle_file", "args": {"path": "scripts/run.py"}}

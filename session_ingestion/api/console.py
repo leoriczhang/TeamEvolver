@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from teamevolver.admin.authorization import require_tenant_admin
 from teamevolver.security.agent_principal import normalize_user_id
+from teamevolver.skill_files import display_events
 from teamevolver.tenants.registry import current_tenant_id
 
 from ..conversation_page import combine, conversation_page
@@ -273,6 +274,7 @@ def create_router(services):
             "turns": [{**t, "models": models} for t, models in zip(
                 (t for t in turns if isinstance(t, dict)), projection.models_by_turn, strict=True)],
             "skill_versions": projection.versions,
+            "skill_file_events": await asyncio.to_thread(display_events, session, names),
             "trace_coverage": await asyncio.to_thread(trace_coverage, session),
             "available_skills": projected.get("available_skills"), "used_skills": projected["used_skills"],
             "user_alias": meta.get("user_display_name") or row["user_id"],

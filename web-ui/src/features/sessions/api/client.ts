@@ -116,7 +116,25 @@ export interface SessionSkillVersion {
   event_ids?: string[];
 }
 
+export interface SkillFileEvent {
+  name: string;
+  skill_id: string;
+  path: string;
+  version: string | number | null;
+  action: "search" | "read" | "execute";
+  scope: "full" | "excerpt" | "match" | "process";
+  basis: "content" | "install" | "snapshot" | "unknown";
+  kind: "experience" | "entry" | "script" | "reference" | "asset";
+  event_id: string;
+  turn: number;
+  thread?: string;
+  line?: number;
+  unit_id?: string;
+  file_sha256?: string;
+}
+
 export interface SessionDetail {
+  skill_file_events?: SkillFileEvent[];
   trace_coverage?: {
     unpaired_calls: number; unpaired_results: number; empty_results: number; truncated_results: number;
     failed_results: number; partial_tracks: number; turns_without_tools: number;

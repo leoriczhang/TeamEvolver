@@ -17,9 +17,11 @@ import { recordedCandidateEvaluation, recordedStaticValidation, type Candidate, 
 import ReplayBlockerNotice from "./ReplayBlockerNotice";
 import { candidateBaseline } from "@/features/skills/provenance";
 import CandidateFeedbackControls from "@/features/skills/dashboard/CandidateFeedback";
+import KnowledgeChanges from "./KnowledgeChanges";
 import ResearchFindings from "./ResearchFindings";
 import CandidateExecutionSources from "./CandidateExecutionSources";
 import CandidateChangeSelection from "./CandidateChangeSelection";
+import FileImpactPanel from "./FileImpactPanel";
 import CandidateReplayEvidence,{ EfficiencyTable } from "./CandidateReplayEvidence";
 import { toastErr,toastOk } from "@/lib/toast";
 import { useEffect,useRef,useState,type ReactNode } from "react";
@@ -419,30 +421,7 @@ export default function CandidateModal({
           <strong>本版目标与验收标准</strong>　{activeCand.research_goal}
         </p>}
         {activeCand?.research_summary ? <p>已将 {activeCand.research_summary.findings} 条建议写成 {activeCand.research_summary.changes} 项正文修改，可在各项下查看依据。</p> : <ResearchFindings rows={activeCand?.external_research} />}
-        {activeCand?.evidence_classification && (
-          <div>
-            <div className="mb-1.5 text-xs font-semibold text-muted-foreground">证据归属</div>
-            <div className="flex flex-wrap gap-1.5">
-              <Pill tone="green">
-                团队 SOP {activeCand.evidence_classification.team_skill?.length || 0}
-              </Pill>
-              <Pill tone="blue">
-                用户 Memory 候选 {activeCand.evidence_classification.user_memory?.length || 0}
-              </Pill>
-              <Pill tone="gray">
-                当前任务 {activeCand.evidence_classification.task_requirement?.length || 0}
-              </Pill>
-              <Pill tone="gray">
-                运行时问题 {activeCand.evidence_classification.agent_runtime?.length || 0}
-              </Pill>
-            </div>
-            {(activeCand.evidence_classification.user_memory?.length || 0) > 0 && (
-              <div className="mt-1.5 text-xs text-muted-foreground">
-                Memory 项仅为候选，不会随团队 Skill 发布。
-              </div>
-            )}
-          </div>
-        )}
+        {activeCand?.evidence_classification && <KnowledgeChanges evidence={activeCand.evidence_classification} />}
     </>;
     const validationSummary = activeEv && activeEv.status !== "blocked" && !publicationPending && !evaluationRunning && <>
         <div className="my-4 rounded-lg border border-border bg-surface-subtle p-3 text-xs">
@@ -700,6 +679,7 @@ export default function CandidateModal({
     </>;
     const validation = <>
         {validationSummary}
+        {validationSummary && rep.file_impact && <FileImpactPanel report={rep.file_impact} />}
         {activeEv && !publicationPending && !evaluationRunning && <SecTitle>{experienceOnly ? "参考经验检查明细" : reviewed ? "历史评估明细" : historicalReplay
           ? "回放明细（原会话 vs 候选）" : lightweight ? "候选执行明细" : "🔁 A/B 回放明细（基线 vs 候选）"}</SecTitle>}
         {experienceOnly && !publicationPending && !evaluationRunning && activeEv?.status !== "blocked"
@@ -709,7 +689,12 @@ export default function CandidateModal({
         </Button>}
         {replayError && <div role="alert" className="text-xs text-destructive">{replayError}</div>}
 
-        {activeEv && <div className="mt-3.5 flex items-center gap-2">
+        {activeEv && <div className="mt-3.5 flex flex-wrap items-center gap-2">
+          {!readOnly && experienceOnly && <Button variant="outline" size="sm"
+            disabled={evaluationRunning || publicationPending || editing || replayBlocked || selectingChanges}
+            onClick={() => { setOverride(null); onEvaluate(true, "full_ab"); }}>
+            对参考经验执行 A/B 评估
+          </Button>}
           {!readOnly && (
             <Button
               variant="outline"

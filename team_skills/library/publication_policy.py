@@ -92,3 +92,15 @@ def experience_review_errors(baseline, candidate):
             errors.append(f"Duplicate experience file: {path}")
         seen[body] = path
     return errors
+
+
+def formal_bundle_allowed(before, after, published):
+    """Formal planning may delete a published note as part of its promotion."""
+    changed = changed_paths(before, after)
+    experience_changes = {path for path in changed if experience_directory(path)}
+    return not experience_changes or (
+        bool(changed - experience_changes)
+        and before.get("SKILL.md") != after.get("SKILL.md")
+        and all(experience_path(path) and path not in after and path in published
+                for path in experience_changes)
+    )

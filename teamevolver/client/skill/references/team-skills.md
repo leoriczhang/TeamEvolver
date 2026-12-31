@@ -78,3 +78,16 @@ are separate from this client configuration. If the user asks why no new
 candidate appeared, point them to the TE console (**Evolution Settings → Runtime
 Policy**) and show the configured profile status; do not claim evolution is on
 merely because reporting is enabled.
+
+## File access evidence
+
+Keep the published directory structure. Use the file that fits the current
+decision and check its stated conditions before following the instructions.
+An experience note can apply at task selection, at a specific stage, or only
+after an observable state change. Search results are leads. Open the relevant
+note or reference to see its constraints.
+
+For managed installs the client can report relative file paths, action types,
+call IDs and available version digests even when tool bodies are omitted.
+Search hits, reads and script runs are separate observations. None establishes
+a quality improvement by itself. Do not open unrelated files to generate receipts.

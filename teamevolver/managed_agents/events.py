@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import re
 
+from teamevolver.client.file_access import search_only
+
 PREVIEW = {"event_start", "event_delta", "bridge.ready"}
 TOOL_USES = {"agent.tool_use", "agent.mcp_tool_use", "agent.custom_tool_use"}
 THREAD_MESSAGES = {"agent.thread_message_sent", "agent.thread_message_received", "session.thread_created"}
@@ -114,6 +116,8 @@ def _new_turn(prompt="", timestamp=None):
 
 def _used_skill_names(arguments, names, paths, tool_name=""):
     """Resolve recorded file paths; the model still judges semantic relevance."""
+    if search_only(str(tool_name), arguments):
+        return []
     raw = json.dumps(arguments, ensure_ascii=False)
     found = set()
     if tool_name == "skill" and isinstance(arguments, dict):
@@ -198,7 +202,8 @@ def turns(events, skill_names=None, skill_paths=None, *, root_thread=""):
                 call = next((c for c in current["tool_calls"] if c["id"] == call_id), {})
                 output = {"tool_call_id": call_id, "tool_name": (call.get("function") or {}).get("name", ""),
                           "content": text(event), "has_error": event.get("is_error") is True
-                          or event.get("has_error") is True, **identity}
+                          or event.get("has_error") is True or event.get("exit_code") not in (None, 0, "0")
+                          or event.get("status") in ("error", "failed"), **identity}
                 for target in targets:
                     target["tool_results"].append(output)
                     if output["has_error"]:

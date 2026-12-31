@@ -31,11 +31,14 @@ def unpack(value: Any) -> Any:
 
 
 def evidence_projection(session: dict, *, retain_user_turns: bool = False) -> dict:
+    from itertools import islice
+
     from session_ingestion.trace_coverage import trace_coverage
     from team_skills.evolution.experience.distillation import experience_user_inputs
     from team_skills.evolution.requests import request_key, title_hint, user_turns
     from team_skills.evolution.session_processing import independent_session_id
     from team_skills.evolution.source_context import source_contract
+    from teamevolver.skill_files import session_events
     return {
         "session_id": session["session_id"], "content_hash": session["content_hash"],
         "user_alias": session.get("user_alias", ""),
@@ -52,6 +55,7 @@ def evidence_projection(session: dict, *, retain_user_turns: bool = False) -> di
             "_experience_user_inputs": experience_user_inputs(session), "_trace_coverage": trace_coverage(session)}
            if retain_user_turns else {}),
         "_source_contract": source_contract(session),
+        **({"_skill_file_events": evidence} if (evidence := list(islice(session_events(session), 64))) else {}),
     }
 
 

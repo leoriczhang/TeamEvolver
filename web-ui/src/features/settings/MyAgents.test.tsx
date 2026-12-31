@@ -30,8 +30,9 @@ it.each(["90", "permanent"])("issues a revocable %s Key without sending the raw 
   const button = screen.getByRole("button", { name: "生成个人 Key" }) as HTMLButtonElement;
   await waitFor(() => expect(button.disabled).toBe(false));
   const expiry = screen.getByRole("combobox", { name: "有效期" }) as HTMLSelectElement;
-  expect(expiry.value).toBe("90");
-  if (validity === "permanent") fireEvent.change(expiry, { target: { value: validity } });
+  expect(expiry.value).toBe("permanent");
+  if (validity === "90") fireEvent.change(expiry, { target: { value: validity } });
+  expect(expiry.value).toBe(validity);
   fireEvent.click(button);
   const token = ((await screen.findByLabelText("个人 Key")) as HTMLInputElement).value;
   expect(token).toMatch(/^tevc_[\w-]{43}$/);

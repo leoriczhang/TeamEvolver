@@ -15,7 +15,7 @@ RefreshCw,
 Search,
 X,
 } from "lucide-react";
-import { useCallback,useEffect,useMemo,useState } from "react";
+import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -117,6 +117,7 @@ export default function PlatformAssetsView({ active }: { active: boolean }) {
   const [viewMode, setViewMode] = useState<"preview" | "source">("preview");
   const [loading, setLoading] = useState(false);
   const [contentLoading, setContentLoading] = useState(false);
+  const latest = useRef(0);
 
   const loadTree = useCallback(async () => {
     setLoading(true);
@@ -179,13 +180,10 @@ export default function PlatformAssetsView({ active }: { active: boolean }) {
       : [],
     [selected, visibleEntries],
   );
-  const totalObjects = (data?.sources || []).reduce(
-    (total, source) => total + source.object_count,
-    0,
-  );
-
   async function openEntry(entry: PlatformAssetEntry) {
+    const request = ++latest.current;
     if (entry.is_dir) {
+      setContentLoading(false);
       setSelected(entry);
       setContent(null);
       setExpanded((previous) => {
@@ -204,109 +202,51 @@ export default function PlatformAssetsView({ active }: { active: boolean }) {
       const result = await api<PlatformAssetContent>(
         `/api/platform-assets/content?uri=${encodeURIComponent(entry.uri)}`,
       );
-      setContent(result);
+      if (request === latest.current) setContent(result);
     } catch (error: any) {
-      toastErr("读取平台资产失败", error.message);
+      if (request === latest.current) toastErr("读取平台资产失败", error.message);
     } finally {
-      setContentLoading(false);
+      if (request === latest.current) setContentLoading(false);
     }
   }
 
   function chooseSource(next: SourceFilter) {
+    latest.current++;
+    setContentLoading(false);
     setSourceFilter(next);
     setSelected(null);
     setContent(null);
   }
 
   return (
-    <div className="w-full px-4 pb-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border py-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-border bg-muted p-0.5" role="tablist" aria-label="平台资产存储分区">
-            {[
-              { key: "all" as const, label: "全部" },
-              { key: "session" as const, label: "Session 流水" },
-              { key: "skill" as const, label: "Skill 产物" },
-            ].map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                role="tab"
-                aria-selected={sourceFilter === item.key}
-                onClick={() => chooseSource(item.key)}
-                className={cn(
-                  "h-7 rounded-md px-3 text-[11px] font-semibold transition-colors",
-                  sourceFilter === item.key
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <Pill tone="gray">租户 {data?.tenant_id || "default"} · 只读</Pill>
-          <span className="text-xs text-muted-foreground">
-            {totalObjects.toLocaleString()} 个对象
-          </span>
+    <div className="min-w-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="ops-filters !flex-wrap !p-0" role="tablist" aria-label="平台资产存储分区">
+          {(["all", "session", "skill"] as const).map(key => {
+            const sources = (data?.sources ?? []).filter(source => key === "all" || source.id === key);
+            const count = sources.reduce((sum, source) => sum + source.object_count, 0);
+            const label = { all: "全部", session: "会话归档", skill: "Skill 产物" }[key];
+            return <button key={key} type="button" role="tab" aria-selected={sourceFilter === key}
+              aria-label={label} onClick={() => chooseSource(key)}>{label}
+              {data && <b>{count.toLocaleString()}{sources.some(source => source.truncated) ? "+" : ""}</b>}
+            </button>;
+          })}
         </div>
         <Button variant="outline" size="sm" disabled={loading} onClick={() => void loadTree()}>
-          <RefreshCw className={cn("size-4", loading && "animate-spin")} />
-          刷新
+          <RefreshCw className={cn("size-4", loading && "animate-spin")} />刷新
         </Button>
       </div>
-
-      <div className="mb-3 grid gap-3 md:grid-cols-2">
-        {(data?.sources || []).map((source) => (
-          <button
-            key={source.id}
-            type="button"
-            onClick={() => chooseSource(source.id)}
-            className={cn(
-              "grid min-h-[92px] grid-cols-[40px_1fr_auto] items-start gap-3 rounded-lg border p-3 text-left transition-colors",
-              sourceFilter === source.id
-                ? "border-accent/40 bg-accent-soft"
-                : "border-border bg-surface hover:bg-muted/40",
-            )}
-          >
-            <span className={cn(
-              "grid size-10 place-items-center rounded-md",
-              source.backend === "postgres"
-                ? "bg-blue-100 text-blue-700"
-                : "bg-emerald-100 text-emerald-700",
-            )}>
-              {source.backend === "postgres"
-                ? <Database className="size-5" />
-                : <HardDrive className="size-5" />}
-            </span>
-            <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-bold">{source.label}</span>
-                <Pill tone={source.error ? "red" : source.backend === "postgres" ? "blue" : "green"}>
-                  {source.backend_label}
-                </Pill>
-              </span>
-              <span className="mt-1 block text-[11px] leading-5 text-muted-foreground">
-                {source.error || source.description}
-              </span>
-            </span>
-            <span className="text-right">
-              <span className="block text-xl font-bold">{source.object_count}</span>
-              <span className="text-[10px] text-muted-foreground">对象</span>
-            </span>
-          </button>
-        ))}
+      <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+        {visibleSources.map(source => <span key={source.id} title={source.description}>
+          {source.label} · <span className={source.error ? "text-destructive" : ""}>{source.error || source.backend_label}</span>
+        </span>)}
       </div>
-
-      <div
-        className="grid min-h-[560px] overflow-hidden rounded-lg border border-border bg-surface lg:grid-cols-[minmax(290px,0.82fr)_minmax(420px,1.35fr)] xl:grid-cols-[minmax(290px,0.82fr)_minmax(420px,1.35fr)_minmax(260px,0.68fr)]"
-        style={{ height: "clamp(560px, calc(100vh - 290px), 790px)" }}
-      >
+      <div className="ops-asset-grid grid overflow-hidden rounded-lg border border-border bg-surface">
         <section className="flex min-h-0 flex-col border-r border-border">
           <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <FolderOpen className="size-4 text-amber-600" />
-              资产树
+              文件与目录
               <span className="text-[11px] font-normal text-muted-foreground">
                 {visibleEntries.filter((entry) => !entry.is_dir).length}
               </span>
@@ -364,7 +304,7 @@ export default function PlatformAssetsView({ active }: { active: boolean }) {
                 {selected?.name || "内容预览"}
               </div>
               <div className="truncate font-mono text-[10px] text-muted-foreground">
-                {selected?.key || "从左侧选择资产"}
+                {selected?.key || "选择文件或目录"}
               </div>
             </div>
             {selected && !selected.is_dir && content?.is_text && (
@@ -404,7 +344,7 @@ export default function PlatformAssetsView({ active }: { active: boolean }) {
               </div>
             ) : !selected ? (
               <div className="flex h-full items-center justify-center p-8">
-                <Empty>选择目录查看对象统计，或选择文件查看内容。</Empty>
+                <Empty>选择文件即可预览，选择目录可查看统计。</Empty>
               </div>
             ) : selected.is_dir ? (
               <DirectorySummary entry={selected} descendants={selectedDescendants} />
@@ -422,7 +362,7 @@ export default function PlatformAssetsView({ active }: { active: boolean }) {
           </footer>
         </section>
 
-        <aside className="hidden min-h-0 flex-col bg-surface-subtle/40 xl:flex">
+        <aside className="min-h-0 flex-col bg-surface-subtle/40">
           <header className="flex h-12 shrink-0 items-center border-b border-border px-3 text-sm font-semibold">
             存储信息
           </header>

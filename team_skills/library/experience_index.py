@@ -9,9 +9,13 @@ from team_skills.library.publication_policy import (
     experience_path,
     safe_experience_markdown,
 )
-from teamevolver.prompts.experience.distillation import INDEX_GUIDANCE, LEGACY_INDEX_POINTER
+from teamevolver.prompts.experience.distillation import DIRECTORY_GUIDANCE, INDEX_GUIDANCE, LEGACY_INDEX_POINTER
 
 HEADING = SCENE_INDEX_HEADING
+# Presentation budget only. Never truncate a note or discard curated scene links.
+_INLINE_ROWS = 12
+_INLINE_CHARS = 1400
+_TRIGGER_DIRS = ("experience/task/", "experience/stage/", "experience/state/")
 _SECTION = re.compile(rf"(?m)^{re.escape(HEADING)}[ \t]*\n(.*?)(?=^#{{1,2}}[ \t]|\Z)", re.S)
 _ENTRY = re.compile(r"(?m)^- \[`[^`\n]+`\]\(<?([^)>\n]+)>?\)[ \t　]+适用场景[：:]\s*(\S[^\n]*)$")
 _WHEN = r"适用(?:场景|情形|条件)?|Applicable (?:scenarios?|situations?)|When to use"
@@ -71,7 +75,7 @@ def sync_experience_index(bundle, baseline):
     base = _SECTION.sub("", entry).strip("\n")
     if not _SECTION.search(entry) and base.endswith(LEGACY_INDEX_POINTER):
         base = base[:-len(LEGACY_INDEX_POINTER)].rstrip("\n")
-    lines = []
+    lines, curated = [], []
     for path in dict.fromkeys([*prior_rows, *current_rows, *sorted(notes)]):
         if path not in notes:
             continue
@@ -84,6 +88,19 @@ def sync_experience_index(bundle, baseline):
         if not scene:
             scene = f"与「{path.rsplit('/', 1)[-1][:-3]}」对应的任务。"
         target = experience_link_target(path)
-        lines.append(f"- [`{target}`]({target})　适用场景：{scene}")
-    footer = f"\n\n{HEADING}\n\n{INDEX_GUIDANCE}\n\n" + "\n".join(lines) if lines else ""
+        line = f"- [`{target}`]({target})　适用场景：{scene}"
+        lines.append(line)
+        if old_scene == scene and old_scene != _summary(notes[path]):
+            curated.append(line)
+    # A stage tree has its own discoverable namespace. Keep entry bytes stable as
+    # notes grow. A legacy flat list switches to directory lookup only at scale.
+    compact = (any(path.startswith(_TRIGGER_DIRS) for path in notes) or len(lines) > _INLINE_ROWS
+               or sum(map(len, lines)) > _INLINE_CHARS)
+    guide = INDEX_GUIDANCE
+    if compact:
+        guide += "\n\n" + DIRECTORY_GUIDANCE
+        lines = curated
+    footer = f"\n\n{HEADING}\n\n{guide}" if notes else ""
+    if lines:
+        footer += "\n\n" + "\n".join(lines)
     return {**bundle, "SKILL.md": (base.rstrip("\n") + footer + "\n").encode()}

@@ -6,6 +6,7 @@ from session_ingestion.skill_versions import turn_records
 from team_skills.evolution.stages.trace_analyze import _tool_error_signals
 from teamevolver.client.read_receipts import nonzero_exit, omitted
 from teamevolver.logging_runtime import redact
+from teamevolver.skill_files import access_hints
 
 _SIGNALS = {
     "research": re.compile(
@@ -163,4 +164,5 @@ def turn_evidence(turn, production=None):
         "tool_receipts": [{"tool": excerpt(r.get("tool_name"), 80), "result": excerpt(r.get("content"), 180)}
                           for r in results[-4:]],
         **({"production_receipts": production} if production else {}),
+        **({"skill_file_events": hints} if (hints := access_hints({"turns": [turn]})) else {}),
     }

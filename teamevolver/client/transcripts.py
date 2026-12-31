@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .file_access import add_receipt
 from .local import ClientError, fingerprint
 
 RUNTIMES = ("codex", "claude-code", "deepseek-harness", "opencode", "cursor", "qoder", "hermes-agent", "pi-agent",
@@ -670,11 +671,22 @@ def project_turns(turns, root, since):
 
 
 def adapt_turn(turn, num, mode, known, *, injected=None, catalog=(), legacy_refs=False):
-    calls, results, refs = [], [], []
+    calls, results, refs, files = [], [], [], []
+    file_events = None if legacy_refs else getattr(known, "file_events", None)
 
     def observe(name, args, result, event_id):
         found = known(turn, name, args, result)
-        for ref in [found] if isinstance(found, dict) else found or []:
+        observed = [found] if isinstance(found, dict) else list(found or [])
+        if file_events and event_id in turn.calls and 0 < len(clean(event_id)) <= 512:
+            for receipt in file_events(turn, name, args, result, observed):
+                receipt = {**receipt, "event_id": clean(event_id)}
+                if receipt in files:
+                    continue
+                if not add_receipt(files, receipt):
+                    break
+                if receipt["action"] != "search" and receipt["kind"] != "entry" and receipt.get("version"):
+                    observed.append({**receipt, "source": "tool-path"})
+        for ref in observed:
             entry = {"name": ref["name"], "used": True, "source": ref.get("source", "tool-path"),
                      "event_id": clean(event_id)}
             if ref.get("skill_id"):
@@ -718,6 +730,8 @@ def adapt_turn(turn, num, mode, known, *, injected=None, catalog=(), legacy_refs
                              "status": "partial" if partial else "native", "unpaired_tool_calls": unpaired}
         if gaps:
             result["capture"]["gaps"] = list(dict.fromkeys(gaps))
+    if files:
+        result["skill_file_events"] = files
     if refs:
         result["used_skills"] = list(dict.fromkeys(ref["name"] for ref in refs))
     if catalog or refs:
@@ -745,6 +759,7 @@ def envelope(runtime, ident, user, turns, *, known=lambda *args: None, tool_cont
                 current.pop("version", None)
         return ref
 
+    lookup.file_events = getattr(known, "file_events", None)
     source = fingerprint(runtime, ident)
     rows = []
     for n, turn in enumerate(turns, 1):

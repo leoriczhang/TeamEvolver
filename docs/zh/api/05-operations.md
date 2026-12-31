@@ -67,6 +67,12 @@
 | 确认发布生效 | 重新读取候选详情；MA 再查 `GET /api/ma/connections/{connection_id}/releases` 和资源列表 | 核对内容来源、验证结论、发布人和版本。若业务结果返回独立 `ma.skill` 任务，再查 `GET /api/ma/skill-jobs/{job_id}`。MA 以成员绑定版本为准；通用 Agent 通过 [`GET /sync/skills`](./04-skill-sync.md) 拉取并加载。 |
 | 恢复旧版内容（可选） | `GET /api/skills/{name}/versions` → `POST /api/skills/{name}/rollback?target_version=2` | 用实际目标版本替换 `2`。返回候选后，按同一流程评估、发布并回读；创建回滚候选不会切换线上版本。 |
 
+### 研究建议写入候选
+
+`POST /api/skill-evolution/research/candidate` 先提交 `job_id` 和当前配置 `revision`。返回 `status=placement` 时，从 `sections` 选择与操作对应的唯一标题，检查 `overlaps` 提示的近似行，补充有增量的做法。保留 `edits` 中的来源编号和标题，按需修改 `text` 和 `section`，再请求预览。仅按文本近似提示复核，不自动覆盖旧规则。多个来源可以归入同一项。
+
+收到 `status=preview` 后，用相同请求附上返回的 `preview` 指纹，得到待审修订。候选变动后必须重新预览。此操作不会发布。
+
 ## 4. 数据集和回放结果
 
 | 操作 | API | 输入和验收 |

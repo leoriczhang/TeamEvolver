@@ -6,15 +6,12 @@ import shlex
 from pathlib import Path
 
 from . import bundles, skill_history
+from .file_access import READ_TOOLS, SEARCH_TOOLS, SHELL_TOOLS, SKILL_TOOLS, Access, accesses, file_kind, search_only
 from .local import ClientError, read_json
 from .read_receipts import loop_reads, nonzero_exit
 from .transcripts import NATIVE_SKILL_ACTIVATION, obj, text_blocks
 
 ENTRY = "te-connect"
-SKILL_TOOLS = {"skill", "skill_view", "load_skill", "activate_skill", "skill_load", "use_skill", "get_skill"}
-READ_TOOLS = {"read", "read_file", "file_read", "view_file", "readfile", "open_file"}
-SHELL_TOOLS = {"exec_command", "bash", "shell", "run_command", "runcommand", "terminal", "shell_command",
-               "run_terminal_cmd"}
 READERS = {"cat", "sed", "head", "tail", "less", "more", "awk", "grep", "rg", "nl", "bat"}
 END_OF_COMMAND = {";", "&&", "||", "|", "&"}
 _MD_NAME = re.compile(r"^name\s*:\s*['\"]?([a-z0-9][a-z0-9_.-]{0,127})['\"]?\s*$", re.I | re.M)
@@ -278,7 +275,7 @@ def observer(profile, runtime=None, *, managed_only=False, legacy=False, batch=N
             if not managed_only:
                 return [{"name": skill, "source": "skill-tool"}]
             return []
-        if not text:
+        if not text or not legacy and search_only(tool, args):
             return []
         observations = []
         if not legacy and tool in SHELL_TOOLS:
@@ -311,6 +308,8 @@ def observer(profile, runtime=None, *, managed_only=False, legacy=False, batch=N
                 observations.append({**entry, "source": "tool-path"})
         return observations
 
+    if not legacy:
+        observe.file_events = _file_observer(by_path, batch, runtime)
     return observe
 
 
@@ -323,3 +322,102 @@ def _activation_path(value):
         except (OSError, ValueError):
             pass
     return None
+
+
+def _file_observer(by_path, batch, runtime):
+    """Match result-backed operations only against this profile's managed installs."""
+    from .transcripts import clean
+
+    def eligible(target, turn):
+        for ref in by_path[target]:
+            if not _in_window(ref, turn, actual=True) or not batch.valid(target, ref):
+                continue
+            manifest = ref.get("file_manifest")
+            if manifest is None and "removed_at" not in ref:
+                # Upgrade old ledger entries only from a reverified managed tree.
+                try:
+                    files = bundles.local_files(target)
+                except (ClientError, OSError):
+                    continue
+                if bundles.hash_tree(files) != bundles._local_digest(ref):
+                    continue
+                manifest = ref["file_manifest"] = skill_history.file_manifest(ref["skill_id"], files)
+            yield ref, manifest or {}
+
+    def events(turn, name, args, result, observed):
+        tool = _tool(name)
+        if tool not in READ_TOOLS | SHELL_TOOLS | SEARCH_TOOLS | SKILL_TOOLS:
+            return
+        raw = _result_text(result)
+        if nonzero_exit(raw):
+            return
+        if isinstance(result, dict) and (result.get("exit_code") not in (None, 0, "0") or result.get("is_error")):
+            return
+        args = _args(args)
+        text = _read_text(result, runtime=runtime)
+        try:
+            cwd = str(Path(turn.cwd).resolve()) if turn.cwd and Path(turn.cwd).is_absolute() else ""
+        except (OSError, ValueError, RuntimeError):
+            return
+        # One grep can return many hits in one tree. Recheck it once for this tool result.
+        checked = {}
+        if tool in SKILL_TOOLS:
+            # A successful native activation may return only a status. Require
+            # an exact document or body witness from the existing observer.
+            if not text or len(observed) != 1 or not observed[0].get("version"):
+                return
+            identity = observed[0]
+            candidates = {target for target, ref in batch.entries
+                          if ref.get("skill_id") == identity.get("skill_id")
+                          and ref.get("version") == identity.get("version")
+                          and _matches_document(target, ref, text, body=True)}
+            if len(candidates) != 1:
+                return
+            ops = [Access(str(candidates.pop() / "SKILL.md"), "read", "excerpt")]
+        else:
+            ops = accesses(tool, args, text, cwd, raw=raw, success=True)
+        for op in ops:
+            try:
+                path = Path(op.path).expanduser() if op.path.startswith("~/") else Path(op.path)
+            except (OSError, ValueError, RuntimeError):
+                continue
+            if not path.is_absolute():
+                continue
+            target = next((parent for parent in path.parents if parent in by_path), None)
+            if target is None:
+                continue
+            rel = path.relative_to(target).as_posix()
+            kind = file_kind(rel)
+            if not kind or (op.action == "execute" and kind != "script") or clean(rel) != rel:
+                continue
+            if target not in checked:
+                checked[target] = list(eligible(target, turn))
+            matches = [(ref, files[rel]) for ref, files in checked[target] if rel in files]
+            if not matches or len({r["skill_id"] for r, _ in matches}) != 1:
+                continue
+            proof, scope = "install", op.scope
+            conflicting_read = False
+            if op.action == "read":
+                digest = skill_history.digest((op.body or text).replace("\r\n", "\n"))
+                exact = [(r, e) for r, e in matches if e.get("document_sha256") == digest]
+                if exact:
+                    matches, proof, scope = exact, "content", "full"
+                elif tool in SKILL_TOOLS:
+                    matches = [(r, e) for r, e in matches if e.get("body_sha256") == digest]
+                    if not matches:
+                        continue
+                elif tool in READ_TOOLS and not any(k in args for k in (
+                    "offset", "limit", "range", "start_line", "end_line", "startLine", "endLine",
+                )):
+                    # Unexpected full-file content cannot pin a release merely by its install window.
+                    conflicting_read = True
+            ref, entry = matches[0]
+            versions = {(r.get("version"), e["sha256"]) for r, e in matches}
+            pinned = not conflicting_read and len(versions) == 1 and bool(ref.get("version"))
+            yield {"name": ref["name"], "skill_id": ref["skill_id"], "version": ref.get("version") if pinned else None,
+                   "path": rel, "kind": kind, "action": op.action, "scope": scope,
+                   "basis": proof if pinned else "unknown",
+                   **({"line": op.line} if op.line else {}),
+                   **({"file_sha256": entry["sha256"], "unit_id": entry["unit_id"]} if pinned else {})}
+
+    return events

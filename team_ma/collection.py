@@ -25,6 +25,8 @@ from teamevolver.managed_agents.events import (
     turns,
 )
 from teamevolver.runtime import TaskAttemptStopped
+from teamevolver.skill_files import bind_native
+from teamevolver.skill_files import session_events as file_events
 from teamevolver.storage.postgres import PostgresObjectStore
 
 from .commands import connection_resource, enqueue
@@ -314,6 +316,32 @@ async def collect_one(task, services, client, connection, session_id, excluded):
     if not new_turns or not any(t.get("response_text") or len(t["messages"]) > 1 for t in new_turns):
         return "empty"
     projected = turns(accepted_events, skill_names, skill_paths, root_thread=root_thread)
+    mounts = {
+        working + "/" + str(path["workspace_prefix"]).strip("/") + "/":
+            (binding["skill_name"], str(path["bundle_prefix"]).strip("/") + "/")
+        for path in binding.get("paths") or []
+        if working and binding.get("skill_name") and path.get("workspace_prefix") and path.get("bundle_prefix")
+    }
+    graph = runtime.get("agent_graph") or {}
+    bind_native(projected, graph, skill_names, mounts=mounts)
+    observed = {(e["skill_id"], e["version"]) for e in file_events({"turns": projected})
+                if e.get("version") and int(e["version"]) <= 2**31 - 1}
+    activated = {ref.get("name") for t in projected for ref in t.get("skill_refs", [])
+                 if ref.get("source") == "skill-tool"}
+    for agent in (graph.get("agents") or {}).values():
+        for ref in agent.get("skills") or []:
+            sid, version = ref.get("skill_id"), str(ref.get("version") or "")
+            if (sid and skill_names.get(sid) in activated and version.isascii() and version.isdecimal()
+                    and len(version) <= 10 and 0 < int(version) <= 2**31 - 1):
+                observed.add((sid, version))
+    if observed:
+        async with services.tx.tenant_tx(task.tenant_id) as conn:
+            manifests = await repo.file_manifests(conn, task.subject_id, sorted(observed))
+        if manifests:
+            for turn in projected:
+                for track in (turn, *turn.get("agent_threads", [])):
+                    track.pop("skill_file_events", None)
+            bind_native(projected, graph, skill_names, mounts=mounts, manifests=manifests)
     user_id = submission["user_id"]
     raw = await save_object(services, task.tenant_id, "events", canonical(accepted_events).encode())
     source_materials, missing = await materials(
@@ -343,7 +371,7 @@ async def collect_one(task, services, client, connection, session_id, excluded):
         "turns": projected, "messages": [m for t in projected for m in t["messages"]],
         "business_time": projected[0]["timestamp"], "timestamp": projected[0]["timestamp"],
         "source_materials": source_materials, "metrics": metrics(accepted_events),
-        "meta": {"ma_connection_id": task.subject_id, "ma_parent_session_id": session_id,
+        "meta": {"ma_connection_id": task.subject_id, "ma_parent_session_id": session_id, "file_evidence_revision": 1,
                  "ma_range_id": range_id, "ma_end_event_id": end["id"],
                  "business_time": projected[0]["timestamp"], "pulled_at": record["last_pulled_at"],
                  "user_id": user_id, "user_attribution": submission["user_attribution"],

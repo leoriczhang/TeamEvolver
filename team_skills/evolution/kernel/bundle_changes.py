@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import PurePosixPath
 from typing import Iterable, Mapping
 
@@ -14,6 +15,7 @@ from team_skills.library.bundle import (
     normalize_bundle_rel_path,
 )
 from team_skills.library.experience_index import has_scene_index, sync_experience_index
+from teamevolver.skill_files import session_events
 
 
 class BundleChangeError(ValueError):
@@ -41,6 +43,20 @@ def _validate_editable_path(path: str, extensions: set[str]) -> str:
     if suffix not in extensions:
         raise BundleChangeError(f"Bundle path is not editable: {rel_path}")
     return rel_path
+
+
+def observed_files(sessions, name, bundle):
+    """Only prioritize observed reads/executions of unchanged bytes. Do not turn this into admission."""
+    hashes = {}
+    for session in sessions:
+        for event in session_events(session, skill=name):
+            path = event["path"]
+            if path not in bundle or event["kind"] == "entry" or event["action"] == "search":
+                continue
+            if path not in hashes:
+                hashes[path] = hashlib.sha256(bundle[path]).hexdigest()
+            if event.get("file_sha256") == hashes[path]:
+                yield path
 
 
 def select_editable_files(

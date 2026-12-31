@@ -21,20 +21,33 @@ def nonzero_exit(text):
     return any(m[1] != "0" for m in _EXIT.finditer(text[:512].split("\nOutput:\n", 1)[0]))
 
 
-def loop_reads(command, output):
-    """Yield delimited documents only when the invocation and output agree."""
+def delimited_reads(command, output):
+    """Only explicit paths in a delimited cat loop, without evaluating the command."""
     if not isinstance(command, str) or not isinstance(output, str) or len(command) > 48000:
         return
-    if "SKILL.md" not in command or not _READER.search(command) or nonzero_exit(output):
+    if not _READER.search(command) or nonzero_exit(output):
         return
     text = output[:512_000].replace("\r\n", "\n")
     markers = list(_HEADER.finditer(text))
     for index, marker in enumerate(markers[:64]):
         path = marker["path"]
-        if not path.endswith("/SKILL.md") or "/skills/" not in path:
+        if "/skills/" not in path or "/../" in path:
+            continue
+        prefix, _, leaf = path.rpartition("/skills/")
+        name, _, rel = leaf.partition("/")
+        if not name or not rel or prefix + "/skills/" + name not in command or "/" + rel not in command:
             continue
         end = markers[index + 1].start() if index + 1 < len(markers) else len(text)
         body = text[marker.end():end].strip()
+        if body and not omitted(body) and not re.match(r"(?i)^cat:", body):
+            yield path, body
+
+
+def loop_reads(command, output):
+    """Yield delimited documents only when the invocation and output agree."""
+    for path, body in delimited_reads(command, output):
+        if not path.endswith("/SKILL.md"):
+            continue
         front = _FRONT.match(body)
         if not front or "\n---" not in body[:8192]:
             continue

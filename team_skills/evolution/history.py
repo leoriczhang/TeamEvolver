@@ -123,6 +123,8 @@ def detail_evaluation(evaluation: dict | None) -> dict | None:
         result["replay"]["checklist"] = {
             side: checklist_evidence(report) for side, report in replay["checklist"].items()
         }
+    if replay.get("file_impact"):
+        result["replay"]["file_impact"] = replay["file_impact"]
     result["replay"]["case_count"] = len(replay.get("cases") or [])
     return result
 
@@ -317,7 +319,8 @@ async def candidate_payload(conn, tx, item: dict, *, compact: bool = False, incl
     if disabled_replay is not None:
         paths = (item.get("validation_paths") or payload.get("changed_paths") or []) if compact else [
             f["path"] for f in diff["files"] if f["status"] != "unchanged"]
-        needs_execution = not (paths and all(map(experience_path, paths)))
+        full = ((item.get("evaluation") or {}).get("replay") or {}).get("validation_method") == "full_ab"
+        needs_execution = full or not (paths and all(map(experience_path, paths)))
         ids = validation_connections(item) if disabled_replay and needs_execution else set()
         payload["replay_blockers"] = [{"connection_id": k, "name": disabled_replay[k]}
                                       for k in sorted(ids & disabled_replay.keys())]

@@ -372,7 +372,9 @@ def _install(profile, root, bundles, *, names, preview, entrypoint, owners, cont
                 result["backup"] = str(backup)
             else:
                 _replace(target, files, expected=old, allow_unmanaged=allow_unmanaged, remember=remember)
+            previous = old.get("file_manifest") if old and old.get("skill_id") == result["skill_id"] else None
             index[str(target)] = {**{k: v for k, v in result.items() if k != "backup"},
+                                  "file_manifest": skill_history.file_manifest(result["skill_id"], files, previous),
                                   "installed_at": installed_at or time.time(),
                                   **skill_history.document_hashes(files["SKILL.md"])}
             if "local_name" in result:

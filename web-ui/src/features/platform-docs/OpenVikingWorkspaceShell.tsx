@@ -142,7 +142,7 @@ return (
       {!config?.enabled ? (
         <div className="p-8">
           <Empty>
-            请先在“运行状态”中启用 OpenViking，并配置本地部署或云端 endpoint。
+            请先在“运行与审计 → 运行总览”中启用 OpenViking，并配置本地部署或云端 endpoint。
           </Empty>
         </div>
       ) : (

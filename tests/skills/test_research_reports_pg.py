@@ -401,7 +401,10 @@ def test_report_stages_real_review_points_and_preserves_the_published_skill(setu
     assert detail["review_status"] == "open" and detail["replay_verdict"] == ""
     assert "先展示对比第1版" in detail["candidate_skill_md"] and REFERENCE not in detail["candidate_skill_md"]
     assert "先展示对比第1版" in detail["skill_diff"]
-    assert any(g.get("research") for g in detail["change_groups"])
+    research, = [r for g in detail["change_groups"] for r in g.get("research", [])]
+    source, = research["sources"]
+    assert source["test"] and source["test"] not in detail["candidate_skill_md"]
+    assert source["limit"] and source["limit"] not in detail["candidate_skill_md"]
     assert set(detail["session_ids"]) == ({"s1", "prior"} if existing else {"s1"})
     assert _run(e.pg, "default", lambda c: library.read_current_bundle(c, name))[1] == base
     pending = _run(e.pg, "default", lambda c: repo.read_bundle(c, value["candidate_id"]))

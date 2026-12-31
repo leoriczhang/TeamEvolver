@@ -29,6 +29,8 @@ const outcomes: Record<string, string> = {
   baseline_unavailable: "暂时无法读取基线", skill_unmounted: "Skill 未挂载", skill_unavailable: "Skill 不可用",
   draft_retained: "保留草稿", completed: "已完成", failed: "执行失败", historical_waiting: "等待远端返回",
   assessment_pending: "待验收", checklist_incomplete: "验收项未全部满足",
+  no_merge: "未归并", candidate: "已生成候选", stopped: "已停止", skipped: "已跳过",
+  blocked: "处理受阻", stale: "已过期", empty: "没有可用结果", ready: "已就绪", evaluated: "已完成评估",
   partial: "部分完成",
   accept: "通过", reject: "未通过", inconclusive: "无法确定",
 };

@@ -24,3 +24,13 @@ When full A/B uses both kinds of cases, it pins the selected cases and dataset r
 Browse the two types separately in **Validation → Datasets**. Use **Evolution → Candidate Replay Records** to inspect runs, Candidate versions, source Sessions, Checklists and outputs. See [Evolution and Publishing](./02-evolution-loop.md) for publication status.
 
 MA uses its [integration settings](../agent-integrations/02-managed-agents.md) to prepare Replay environments. For a custom Agent, an administrator can bind a [Replay Adapter](../api/03-replay-branch.md). For API calls and read-back options, see [Datasets and Replay Results](../api/05-operations.md#4-datasets-and-replay-results).
+
+## Inspect a single file change
+
+Open **File-level replay evidence** on a Candidate to compare access by case. A directional result requires one changed file, a comparable A/B pair and a related read or script execution. Candidate-only runs, original Session comparisons, search hits alone and multiple changes do not establish individual impact. A later run of a script named by a read file is a trace to inspect. Missing receipts leave access unknown.
+
+Check source tasks first and then historical cases. TE flags overlap with source Session IDs. Different Sessions can still repeat the same task, so examine inputs and nearby counterexamples before concluding that the change transfers. When independent selection is available, retain the intended change and its dependencies in a new revision and validate again. File evidence does not change the existing publication gates.
+
+When source inputs are identifiable, TE checks recorded original Session IDs, requests and material digests for overlap. Other inputs are summarized separately as Candidate wins, baseline wins, ties or undetermined. Up to 64 trackable changed files are detailed. Semantic paraphrases may still overlap, and separate inputs do not prove transfer across users.
+
+For a change limited to reference notes, a lightweight check remains the default. To evaluate a note on its own, select **Run A/B for reference notes** after the check, or send `{"validation_method":"full_ab"}` to `POST /api/skill-candidates/{candidate_id}/evaluate`. Automatic retries keep the full A/B method for a revision already evaluated that way. Missing cases or observations leave the comparison inconclusive. A failed A/B cannot be replaced by a lightweight check to publish the same revision through the validation gate. Explicit operator confirmation is recorded separately.

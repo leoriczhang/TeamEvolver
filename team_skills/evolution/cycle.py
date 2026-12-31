@@ -27,7 +27,11 @@ from team_skills.evolution.experience.recurrence import (
 )
 from team_skills.evolution.experience.staging import experience_batch, published_experience_batch
 from team_skills.evolution.history import evolution_feedback, skill_payload
-from team_skills.evolution.kernel.bundle_changes import materialize_bundle_changes, select_editable_files
+from team_skills.evolution.kernel.bundle_changes import (
+    materialize_bundle_changes,
+    observed_files,
+    select_editable_files,
+)
 from team_skills.evolution.kernel.enums import NO_SKILL_KEY, DecisionAction
 from team_skills.evolution.methodology import MethodologyOutputError, TurnSignalCache
 from team_skills.evolution.owned_failures import repair_only, repeated_owned_failures
@@ -47,7 +51,13 @@ from team_skills.evolution.session_processing import (
 )
 from team_skills.evolution.source_datasets import single_connection
 from team_skills.library.bundle import candidate_skill_bundle, diff_skill_bundles, encode_bundle_payload
-from team_skills.library.publication_policy import changed_paths, experience_directory, experience_only, experience_path
+from team_skills.library.publication_policy import (
+    changed_paths,
+    experience_directory,
+    experience_only,
+    experience_path,
+    formal_bundle_allowed,
+)
 from team_skills.library.repository import SkillLibraryRepository
 from teamevolver.observability.langfuse import private_trace_content
 from teamevolver.observability.task_logs import record_task_log
@@ -70,18 +80,6 @@ class PlanningDeferred(Exception):
 
 class CandidateChangedDuringPlanning(PlanningDeferred):
     """The live Candidate no longer matches the proposal's input."""
-
-
-def _check_formal_bundle(before, after, published):
-    """Formal planning may delete a published note as part of its promotion."""
-    changed = changed_paths(before, after)
-    experience_changes = {path for path in changed if experience_directory(path)}
-    return not experience_changes or (
-        bool(changed - experience_changes)
-        and before.get("SKILL.md") != after.get("SKILL.md")
-        and all(experience_path(path) and path not in after and path in published
-                for path in experience_changes)
-    )
 
 
 def _native_identity(head):
@@ -173,7 +171,7 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
                 if head and head.get("backend") == "managed-agents":
                     material["_baseline_bundle"] = encode_bundle_payload(target_published)
                     material["_target_native_identity"] = _native_identity(head)
-            if not _check_formal_bundle(bundle, files, target_published):
+            if not formal_bundle_allowed(bundle, files, target_published):
                 return _nonformal(result)
             if (head["version"] if head else 0) != target["base_version"]:
                 raise CandidateStateError("selected Candidate published baseline changed")
@@ -223,7 +221,8 @@ async def _prepare_branch(task, services, *, name, planning, current, names, con
             editable_paths=target_editable, **config.bundle_edit_options,
         )
         files = candidate_skill_bundle(material)
-        if not _check_formal_bundle(target_bundle, files, target_published) or experience_only(target_published, files):
+        if (not formal_bundle_allowed(target_bundle, files, target_published)
+                or experience_only(target_published, files)):
             return _nonformal(result)
         if files == target_bundle:
             return ({"action": DecisionAction.SKIP, "rationale": "Formal proposal did not change the Skill",
@@ -630,6 +629,7 @@ async def _cycle(task, services, p, config, planner, case_synthesizer, payloads,
             }
         editable = select_editable_files(
             working_bundle, extensions=config.get("bundle_text_extensions"),
+            priority_paths=observed_files(planning, name, working_bundle),
             max_file_bytes=config.get("bundle_edit_max_bytes"),
             max_prompt_bytes=config.get("bundle_prompt_max_bytes"),
         )

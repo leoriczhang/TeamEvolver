@@ -31,6 +31,30 @@ For these clients the report is a transport receipt. TE groups received turns by
 
 Current clients include a `client_turn_id` per native turn and bind the batch ID to its range. `GET /api/sessions/page?grouped=true` pages original conversations before expanding their archive batches. The default API remains archive-based. For coverage, `GET /api/session-intake/push-status` additionally accepts `batch_starts` (up to 40 comma-separated legacy starting IDs), optional `source_id`, and `after_batch` for pagination; `external_id` is the first starting ID. `received` and `archived` contain turn fingerprints, never messages. A local preview is neither a receipt nor an archive.
 
+### skill_file_events
+
+A turn or child thread may include up to 128 file receipts. Each `event_id` must identify a call with a successful result on that same track. Use bundle-relative paths. See the [Session Schema](../../schemas/agent-session-v2.schema.json).
+
+```json
+{
+  "tool_calls": [{"id": "r1", "function": {"name": "Read", "arguments": "{\"path\":\"references/pairing.md\"}"}}],
+  "tool_results": [{"tool_call_id": "r1", "content": "Pair by task ID", "has_error": false}],
+  "skill_file_events": [{
+    "name": "compare-eval-runs", "skill_id": "skill-01", "version": 2,
+    "event_id": "r1", "path": "references/pairing.md", "kind": "reference",
+    "action": "read", "scope": "excerpt", "basis": "install"
+  }]
+}
+```
+
+Use `search/match` for returned hits with optional `line`, `read/full` for verified full text, `read/excerpt` when completeness is unknown and `execute/process` for a script run. The `basis` values are `content`, `install`, `snapshot` and `unknown`. Send a null version for ambiguous bindings.
+
+`file_sha256` identifies the original bytes. The local install ledger can preserve the auxiliary `unit_id` across edits at the same path and unique byte-identical moves. Do not infer lineage across devices, splits, merges or simultaneous moves and rewrites from that ID alone. The client tracks managed bundles. Unsupported shell expressions, missing results and failures can leave gaps. When tool content is omitted, relative paths and digests can still be reported. Receipt metadata excludes commands and matched text.
+
+`GET /api/sessions/{session_id}/content` returns file receipts with `turn` and `thread`. An access alone does not establish adoption.
+
+The console can project older MA receipts from paired tools and frozen bindings on demand. This leaves the archive untouched and never imports file digests from a newer release. A status-only activation is not a full read.
+
 ### context_usage
 
 After reading content through [Agent Context](./02-context-workspace.md), record `context_snapshot_id`, `memory_refs` and `skill_refs` in the turn's `context_usage`. Each reference uses `context_ref` and `operation` (`retrieved`, `injected`, `read` or `selected`). References must belong to the current tenant, user and supplied snapshot.

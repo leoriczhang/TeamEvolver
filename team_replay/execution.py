@@ -7,11 +7,13 @@ import time
 from itertools import count
 from typing import Any, Callable, Mapping
 
+from teamevolver.client.file_access import add_receipt
 from teamevolver.prompts.replay.continuations import SERVICE_RECOVERY
 from teamevolver.runtime import TaskAttemptStopped
 from teamevolver.storage.artifacts import deduplicate_artifacts
 
 from ._util import stable_hash
+from .file_trace import trace_files
 from .hooks import (
     RUNTIME_METRICS,
     ReplayAdapterFactory,
@@ -97,6 +99,9 @@ def run_branch(
                 else:
                     totals[key] = totals.get(key, 0) + round_metrics[key]
             result["messages"].extend(copy.deepcopy(list(observation.messages)))
+            for event in trace_files(context.treatment.skill, observation.messages,
+                                     result.get("execution_snapshot"), turn):
+                add_receipt(result.setdefault("skill_file_events", []), event)
             result["artifacts"] = deduplicate_artifacts([*result["artifacts"], *observation.artifacts])
             if observation.trace_id:
                 result["trace_ids"].append(observation.trace_id)

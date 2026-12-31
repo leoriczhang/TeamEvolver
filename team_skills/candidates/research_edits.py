@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from difflib import SequenceMatcher
 
 from team_skills.library.experience_index import HEADING
 from team_skills.library.repository import SkillLibraryError
@@ -43,8 +44,9 @@ def defaults(findings):
     """The model can condense several compatible findings into the exact same rule."""
     by_text = {}
     for index, row in enumerate(findings, 1):
-        rule = row.get("skill_rule") or f'{row["procedure"]} 验收时，{row["test"]} 适用边界为{row["limit"]}'
-        title = row.get("skill_title") or row.get("topic") or "执行与验收"
+        # The review panel retains tests, limitations and counterexamples in sources.
+        rule = (row.get("skill_rule") or row["procedure"]).strip()
+        title = row.get("skill_title") or row.get("topic") or "做法"
         by_text.setdefault(rule, {"ids": [], "title": title, "text": rule, "before": ""})["ids"].append(index)
     return list(by_text.values())
 
@@ -53,19 +55,111 @@ def format_line(edit):
     return f'- **{edit["title"]}**　{edit["text"]}'
 
 
+def _action_text(line):
+    # Compare the instruction, independent of its list marker, display title and punctuation.
+    line = re.sub(r"^\s*(?:[-+*]|\d+[.)])\s+", "", line)
+    line = re.sub(r"^\*\*[^*]+\*\*[\s　:：]*", "", line)
+    return " ".join(line.casefold().split()).rstrip("。.!！")
+
+
+def similar_instructions(bundle, edits):
+    """Return review hints, not semantic equivalence. Never rewrite an old rule based on similarity."""
+    text = bundle[ENTRY].decode()
+    end, _ = _sections(text)
+    parts = text[:end].splitlines()
+    lines, fenced, meta = [], False, True
+    for number, part in enumerate(parts, 1):
+        if meta:
+            meta = number == 1 or part.strip() != "---"
+            continue
+        if part.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        elif not fenced and not part.startswith("#") and len(part) <= 600:
+            normalized = _action_text(part)
+            if len(normalized) >= 12:
+                lines.append((number, normalized))
+    matches = []
+    for index, edit in enumerate(edits):
+        new = _action_text(edit["text"])
+        if not 12 <= len(new) <= 600:
+            continue
+        matcher = SequenceMatcher(None, "", new)
+        for number, original in lines:
+            if original == new:
+                continue  # Exact duplicates have their own validation error.
+            matcher.set_seq1(original)
+            if matcher.real_quick_ratio() >= .70 and matcher.quick_ratio() >= .70 and matcher.ratio() >= .70:
+                matches.append({"edit": index, "line": number})
+                break
+    return matches
+
+
+def _sections(text):
+    headings = list(_headings(text))
+    end = next((offset for label, offset in headings if label == HEADING), len(text))
+    body = [(name, i) for name, i in headings if i < end]
+    # Insert immediately before the next real heading (including a subsection),
+    # never inside a fenced block or the generated experience index.
+    positions = defaultdict(list)
+    for i, (label, _) in enumerate(body):
+        positions[label].append(body[i + 1][1] if i + 1 < len(body) else end)
+    return end, positions
+
+
+def _label(value):
+    return re.sub(r"^(?:#+\s*|\d+[.、)\s]+)+", "", value).strip().casefold()
+
+
+def _section_for(edit, findings, positions):
+    if "section" in edit and not isinstance(edit["section"], str):
+        raise SkillLibraryError("无效的研究改动位置")
+    if edit.get("before") or edit.get("section"):
+        return edit.get("section", "")
+    if not positions:
+        return ""
+    sources = [findings[n-1] for n in edit["ids"]]
+    # The research model sees the redacted outline. Only an exact unique heading is actionable.
+    selected = {r.get("skill_section") for r in sources if isinstance(r.get("skill_section"), str)
+                and r["skill_section"]}
+    if selected:
+        return next(iter(selected)) if len(selected) == 1 else ""
+    if len(positions) == 1 and next(iter(positions)).startswith("# "):
+        return next(iter(positions))
+    for hints in ([edit["title"], *(r.get("topic") for r in sources)], [edit["text"]]):
+        matches = [label for label in positions if len(key := _label(label)) >= 2
+                   and any(key in _label(hint) for hint in hints if isinstance(hint, str))]
+        if matches:
+            return matches[0] if len(matches) == 1 else ""
+    return ""
+
+
+def placement(bundle, findings):
+    text = bundle[ENTRY].decode()
+    _, positions = _sections(text)
+    edits = defaults(findings)
+    choices = [label for label, offsets in positions.items() if len(offsets) == 1]
+    for edit in edits:
+        label = _section_for(edit, findings, positions)
+        if label in choices:
+            edit["section"] = label
+    return edits, choices, bool(positions and any(not edit.get("section") for edit in edits))
+
+
 def insert_edits(bundle, findings, *, report_id, session_ids, edits=None):
     """Insert plain text only. The complete cited rows live outside the distributable Skill."""
     text = bundle[ENTRY].decode()
-    points = list(_headings(text))
-    end = next((i for name, i in points if name == HEADING), len(text))
-    points = [(n, i) for n, i in points if i <= end]
-    edits = defaults(findings) if edits is None else edits
+    end, positions = _sections(text)
+    if edits is None:
+        edits = defaults(findings)
+        if similar_instructions(bundle, edits):
+            raise SkillLibraryError("已有相近操作，请核对增量后在原步骤调整")
     if not isinstance(edits, list) or not edits or len(edits) > len(findings):
         raise SkillLibraryError("需要提供研究改动")
-    mapped, additions, occupied = set(), defaultdict(list), set(text.splitlines())
+    mapped, additions = set(), defaultdict(list)
+    occupied = {_action_text(line) for line in text[:end].splitlines()}
     links = []
     for edit in edits:
-        if not isinstance(edit, dict) or set(edit) - {"ids", "title", "text", "before"}:
+        if not isinstance(edit, dict) or set(edit) - {"ids", "title", "text", "before", "section"}:
             raise SkillLibraryError("无效的研究改动字段")
         ids = edit.get("ids")
         if (not isinstance(ids, list) or not ids
@@ -73,15 +167,22 @@ def insert_edits(bundle, findings, *, report_id, session_ids, edits=None):
                 or len(set(ids)) != len(ids) or mapped.intersection(ids)):
             raise SkillLibraryError("每条研究建议应关联一项改动，编号不能重复或越界")
         mapped.update(ids)
-        anchor = edit.get("before", "")
-        places = [i for n, i in points if n == anchor] if anchor else [end]
-        if len(places) != 1:
-            raise SkillLibraryError("未找到唯一的插入位置，请刷新候选后再试")
         rule = {"title": _plain(edit.get("title"), 160), "text": _plain(edit.get("text"), 1300)}
         line = format_line(rule)
-        if line in occupied:
+        key = _action_text(line)
+        if not key or key in occupied:
             raise SkillLibraryError("正文已有相同的研究改动，请勿重复写入")
-        occupied.add(line)
+        occupied.add(key)
+        anchor = edit.get("before", "")
+        section = _section_for(edit, findings, positions)
+        if not isinstance(anchor, str) or not isinstance(section, str) or (anchor and section):
+            raise SkillLibraryError("无效的研究改动位置")
+        if anchor:
+            places = [i for label, i in _headings(text) if label == anchor and i <= end]
+        else:
+            places = positions.get(section, []) if section or positions else [end]
+        if len(places) != 1:
+            raise SkillLibraryError("未找到唯一的插入位置，请选择对应的操作章节")
         additions[places[0]].append(line)
         links.append({**rule, "report_id": report_id, "session_ids": list(session_ids),
                       "ids": ids, "sources": [findings[i-1] for i in ids]})
