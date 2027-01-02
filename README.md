@@ -88,17 +88,17 @@ Most Agents start from zero every session: the same follow-up question, the same
 
 In the citation example, a rule specific to research belongs in the Skill. An instruction for every task belongs in the system prompt. A team’s preferred sources can live in memory. Each change has its own review path.
 
-| Research area | What you can try in TeamEvolver |
-| --- | --- |
-| [**Skill optimization**](./docs/en/concepts/02-evolution-loop.md)<br>Skill 优化 | Use feedback from independent tasks to revise `SKILL.md`, scripts and references. Inspect which files the Agent actually read or ran. |
-| [**Skill discovery and generation**](./docs/en/guides/03-console.md)<br>Skill 发现与自动生成 | Find recurring procedures in sessions, propose a new Skill or merge overlapping ones. Skill Mining can also turn source materials into Skills with OpenViking. |
-| [**Skill RSI**](./docs/en/concepts/02-evolution-loop.md)<br>递归自我改进 | Trace recursive self-improvement across Skill versions. Each published version becomes the next baseline. Reviewers’ reasons for rejecting edits inform later proposals. |
-| [**Harness evolution**](./docs/en/concepts/01-architecture.md)<br>Harness 自进化 | Use harness engineering to improve Skills, instructions and memory in a self-evolving harness. TE leaves the Agent runtime, tool implementations and model weights in place. |
-| [**System prompt optimization**](./docs/en/agent-integrations/02-managed-agents.md)<br>Prompt 自进化 | For Managed Agents, prompt evolution starts with session-based edits to the entry Agent’s system prompt. Review the diff, publish selected changes and verify the live version. |
-| [**Experience distillation**](./docs/en/concepts/02-evolution-loop.md)<br>经验蒸馏 | Turn successful trajectories into procedural memory. A Skill can point to a short note about when to apply a method and how to check the result. |
-| [**Agent memory and context engineering**](./docs/en/concepts/03-memory.md)<br>智能体记忆与上下文工程 | Keep personal preferences separate from shared team knowledge. Compare memory snapshots with Memory Replay and maintain team memory with DreamCycle. |
-| [**Agent evaluation and replay**](./docs/en/concepts/04-true-replay.md)<br>Agent 评测与回放 | Test continual learning with real tasks. Run A/B regression tests on both recent failures and previously successful cases to catch regressions hidden by an average score. |
-| [**Research-assisted skill evolution**](./docs/en/guides/01-configuration.md)<br>深度研究辅助技能进化 | Use Ark Managed Agents to investigate a correction, check outside sources and look for counterexamples. Preview proposed edits before staging a Skill Candidate. |
+| Research area | What you can try in TeamEvolver | Guide |
+| --- | --- | --- |
+| Skill optimization · Skill 优化 | Compare how an Agent handles the same task before and after a change to `SKILL.md`, a script or a reference. Check which files it actually used. | [Evolution](./docs/en/concepts/02-evolution-loop.md) |
+| Skill discovery and generation · Skill 发现与自动生成 | Find recurring procedures in sessions, propose a new Skill or merge overlapping ones. Skill Mining can also turn source materials into Skills with OpenViking. | [Skill Mining](./docs/en/guides/03-console.md) |
+| Skill RSI · 递归自我改进 | Trace recursive self-improvement across Skill versions. Each published version becomes the next baseline. Reviewers’ reasons for rejecting edits inform later proposals. | [Review](./docs/en/concepts/02-evolution-loop.md) |
+| Harness evolution · Harness 自进化 | Use a self-evolving harness to improve Skills, instructions and memory. TE leaves the Agent runtime, tool implementations and model weights in place. | [Architecture](./docs/en/concepts/01-architecture.md) |
+| System prompt optimization · Prompt 自进化 | For Managed Agents, prompt evolution starts with edits suggested from real sessions. Review the system prompt diff, publish selected changes and verify the live version. | [Managed Agents](./docs/en/agent-integrations/02-managed-agents.md) |
+| Experience distillation · 经验蒸馏 | Turn successful trajectories into procedural memory. A Skill can point to a short note about when to apply a method and how to check the result. | [Experience](./docs/en/concepts/02-evolution-loop.md) |
+| Agent memory and context engineering · 智能体记忆与上下文工程 | Keep personal preferences separate from shared team knowledge. Compare memory snapshots with Memory Replay and maintain team memory with DreamCycle. | [Team Memory](./docs/en/concepts/03-memory.md) |
+| Agent evaluation and replay · Agent 评测与回放 | Test continual learning with real tasks. Run A/B regression tests on both recent failures and previously successful cases to catch regressions hidden by an average score. | [True Replay](./docs/en/concepts/04-true-replay.md) |
+| Research-assisted skill evolution · 深度研究辅助技能进化 | Use Ark Managed Agents to investigate a correction, check outside sources and look for counterexamples. Preview proposed edits before staging a Skill Candidate. | [Deep research](./docs/en/guides/01-configuration.md) |
 
 <a name="loop"></a>
 ## How one evolution loop closes

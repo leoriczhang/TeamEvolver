@@ -88,17 +88,17 @@
 
 以补充原始出处为例，调研任务特有的核查步骤可以写进 Skill，所有任务都要遵守的要求可以写进入口 Agent 的系统提示词，团队常用的来源则可以放进记忆。三类改动分别管理。
 
-| 研究方向 | 在 TeamEvolver 里可以怎么做 |
-| --- | --- |
-| [**Skill 优化**](./docs/zh/concepts/02-evolution-loop.md)<br>Skill optimization | 从独立任务中提取反馈，优化 Skill 的入口、脚本和参考资料。可逐文件核对 Agent 读过什么、运行过什么。 |
-| [**Skill 发现与自动生成**](./docs/zh/guides/03-console.md)<br>Skill discovery and generation | 从会话中发现重复做法，提出新建或合并建议。配置 OpenViking 后，还能用 Skill 挖掘将资料转成技能包。 |
-| [**递归自我改进**](./docs/zh/concepts/02-evolution-loop.md)<br>Skill RSI | 在 Skill 层做递归自我改进（Recursive Self-Improvement）。新版成为下一轮基线，驳回理由也会进入后续规划。 |
-| [**Harness 自进化**](./docs/zh/concepts/01-architecture.md)<br>Harness evolution | 可以分别改进 Agent 的技能、指令和记忆。TE 保留原有运行时、工具实现和模型权重。 |
-| [**Prompt 自进化**](./docs/zh/agent-integrations/02-managed-agents.md)<br>System prompt optimization | 为方舟或 BytePlus Managed Agents 的入口 Agent 自动生成系统提示词优化建议。人工勾选差异并发布后，TE 回读线上版本。 |
-| [**经验蒸馏**](./docs/zh/concepts/02-evolution-loop.md)<br>Experience distillation | 从成功轨迹中提炼做法，形成可复用的程序性记忆。Skill 按场景引用经验，说明何时使用、如何验证。 |
-| [**智能体记忆与上下文工程**](./docs/zh/concepts/03-memory.md)<br>Agent memory and context engineering | 区分个人偏好和团队共识。用 Memory Replay 比较记忆快照，用 DreamCycle 维护团队记忆。 |
-| [**Agent 评测与回放**](./docs/zh/concepts/04-true-replay.md)<br>Agent evaluation and replay | 用真实任务检验持续学习的效果。对新失败用例和历史成功用例做 A/B 回归测试，逐条排查平均分掩盖的退化。 |
-| [**深度研究辅助技能进化**](./docs/zh/guides/01-configuration.md)<br>Research-assisted skill evolution | 用方舟 Managed Agents 调研纠正意见、核对外部来源、寻找反例。预览研究建议后再生成 Skill 候选。 |
+| 研究方向 | 在 TeamEvolver 里可以怎么做 | 指南 |
+| --- | --- | --- |
+| Skill 优化 · Skill optimization | 从独立任务中提取反馈，优化 Skill 的入口、脚本和参考资料。可逐文件核对 Agent 读过什么、运行过什么。 | [进化流程](./docs/zh/concepts/02-evolution-loop.md) |
+| Skill 发现与自动生成 · Skill discovery and generation | 从会话中发现重复做法，提出新建或合并建议。配置 OpenViking 后，还能用 Skill 挖掘将资料转成技能包。 | [技能挖掘](./docs/zh/guides/03-console.md) |
+| 递归自我改进 · Skill RSI | 在 Skill 层做递归自我改进（Recursive Self-Improvement）。新版成为下一轮基线，驳回理由也会进入后续规划。 | [候选审核](./docs/zh/concepts/02-evolution-loop.md) |
+| Harness 自进化 · Harness evolution | 可以分别改进 Agent 的技能、指令和记忆。TE 保留原有运行时、工具实现和模型权重。 | [系统架构](./docs/zh/concepts/01-architecture.md) |
+| Prompt 自进化 · System prompt optimization | 为方舟或 BytePlus Managed Agents 的入口 Agent 自动生成系统提示词优化建议。人工勾选差异并发布后，TE 回读线上版本。 | [MA 接入](./docs/zh/agent-integrations/02-managed-agents.md) |
+| 经验蒸馏 · Experience distillation | 从成功轨迹中提炼做法，形成可复用的程序性记忆。Skill 按场景引用经验，说明何时使用、如何验证。 | [经验提炼](./docs/zh/concepts/02-evolution-loop.md) |
+| 智能体记忆与上下文工程 · Agent memory and context engineering | 区分个人偏好和团队共识。用 Memory Replay 比较记忆快照，用 DreamCycle 维护团队记忆。 | [团队记忆](./docs/zh/concepts/03-memory.md) |
+| Agent 评测与回放 · Agent evaluation and replay | 用真实任务检验持续学习的效果。对新失败用例和历史成功用例做 A/B 回归测试，逐条排查平均分掩盖的退化。 | [真实回放](./docs/zh/concepts/04-true-replay.md) |
+| 深度研究辅助技能进化 · Research-assisted skill evolution | 用方舟 Managed Agents 调研纠正意见、核对外部来源、寻找反例。预览研究建议后再生成 Skill 候选。 | [深度研究](./docs/zh/guides/01-configuration.md) |
 
 <a name="loop"></a>
 ## 一轮进化，是怎么闭环的
