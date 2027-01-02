@@ -5,7 +5,8 @@
 <h1 align="center">TeamEvolver</h1>
 
 <p align="center">
-  <b>让 Skill 从多个真实交互任务里进化，用真实回放验证进化真实有效，再把好版本分享给每个 Agent。</b>
+  <b>团队 Skill 自进化与共享技能库</b><br>
+  TeamEvolver 是面向个人和团队的开源平台。它从真实会话中提取反馈，生成 <code>SKILL.md</code> 修改建议，用真实任务回放检查效果，审核通过后即可发布新版。你可以在自己的多台设备上同步 Skill，也可以与团队成员共享。
 </p>
 
 <p align="center">
@@ -58,11 +59,11 @@
 </p>
 
 
-> **TeamEvolver 是个人与团队共用的 Skill 大脑中台（SkillHub）：把多个真实交互任务里的优秀做法沉淀成 Skill，同步到所有电脑、Agent 和团队成员，并用真实回放保证进化真实有效。**
->
-> 个人 OPC 用它统一管理多个 Agent 和多台电脑，团队用它把优秀经验变成所有人的能力；不换模型，不改 Agent 工作方式。
+## 团队里的 Agent Skills 如何自进化？
 
-**如果只记四件事：**
+假设两位同事做调研时，都指出 Agent 引用了二手摘要，要求补上原始出处。TeamEvolver 可以根据这些会话，为调研 Skill [提出修改建议](./docs/zh/concepts/02-evolution-loop.md)，让 Agent 在引用前先核对原文。
+
+[真实回放（True Replay）](./docs/zh/concepts/04-true-replay.md)让基线版和候选版分别执行相同的任务。新版补上原始出处了吗？过去做对的任务还能做对吗？审核人可以对照两次执行结果再决定是否发布。发布后，团队成员就能从共享技能库（SkillHub）拉取新版，在 Codex、Claude Code 等已接入的 Agent 中使用。
 
 | 你能得到什么 | 怎么做到 |
 | --- | --- |

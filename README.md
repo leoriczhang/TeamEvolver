@@ -5,11 +5,12 @@
 <h1 align="center">TeamEvolver</h1>
 
 <p align="center">
-  <b>Skills evolve from real interaction tasks. True Replay proves every change is real and effective — then the best version is shared with every Agent.</b>
+  <b>Self-evolving skills for AI agents and teams</b><br>
+  TeamEvolver is an open source platform for team skill evolution. It turns feedback from real sessions into changes to <code>SKILL.md</code>, replays tasks to check for regressions, and publishes reviewed versions to a shared skill library. You can sync Skills across your own devices or share them with teammates.
 </p>
 
 <p align="center">
-  English · <a href="./README.zh-CN.md">简体中文</a>
+  English · <a href="./README.zh-CN.md" lang="zh-CN">简体中文 · 团队 Skill 自进化开源平台</a>
 </p>
 
 <p align="center">
@@ -58,11 +59,11 @@
 </p>
 
 
-> **TeamEvolver is a shared Skill hub (SkillHub) for individuals and teams: it distills what works in real interaction tasks into Skills, syncs them to all your computers, Agents and teammates, and uses True Replay to guarantee every evolution is real and effective.**
->
-> For solo OPC builders, one hub to manage multiple Agents and computers; for teams, excellent practices become everyone's capability — without changing models or how Agents work.
+## How do self-improving Agent Skills work across a team?
 
-**If you remember four things:**
+Suppose two teammates each ask a research Agent to replace a citation to a summary with a link to the original study. TeamEvolver can [propose a change](./docs/en/concepts/02-evolution-loop.md) to the research Skill that asks the Agent to check the primary source before citing it.
+
+[True Replay](./docs/en/concepts/04-true-replay.md) runs the same tasks with the baseline and the proposed version. Does the new version cite the original? Does it still handle earlier tasks correctly? Reviewers can inspect both runs before publishing. Teammates can then pull the new version from the shared Skill hub (SkillHub) for use in Codex, Claude Code or other connected Agents.
 
 | What you get | How it works |
 | --- | --- |
